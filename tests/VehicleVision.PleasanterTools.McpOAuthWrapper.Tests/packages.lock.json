@@ -1367,7 +1367,6 @@
           "OpenIddict.EntityFrameworkCore": "[7.9.0, )",
           "StackExchange.Redis": "[3.4.35, )",
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )",
-          "System.Security.Cryptography.Pkcs": "[11.0.0, )",
           "Yarp.ReverseProxy": "[2.3.0, )"
         }
       }

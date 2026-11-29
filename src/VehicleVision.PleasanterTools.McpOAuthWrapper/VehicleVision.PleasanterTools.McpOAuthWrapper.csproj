@@ -33,7 +33,6 @@
     <!-- 推移的依存の既知脆弱性(NU1902/NU1903)を直接参照で修正版へ引き上げる。 -->
     <!-- SqlClient 8 の推移的な下限が System.IdentityModel.Tokens.Jwt を 6.x へ下げるため、OpenIddict の Microsoft.IdentityModel.* (8.23.0) に揃えて 8.x に固定する。 -->
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
   </ItemGroup>
 
