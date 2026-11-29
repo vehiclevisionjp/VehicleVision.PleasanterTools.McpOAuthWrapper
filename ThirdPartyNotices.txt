@@ -270,7 +270,7 @@ Components:
   Microsoft.IdentityModel.Logging 8.23.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.IdentityModel.Protocols 8.23.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.IdentityModel.Tokens 8.23.0  [© Microsoft Corporation. All rights reserved.]
-  System.IdentityModel.Tokens.Jwt 6.35.0  [© Microsoft Corporation. All rights reserved.]
+  System.IdentityModel.Tokens.Jwt 8.23.0  [© Microsoft Corporation. All rights reserved.]
 
 License text source: https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/dev/LICENSE.txt
 
