@@ -52,7 +52,7 @@ Copyright (C) PMC Co., Ltd. IT Solution Div.
 本ソフトウェアの配置物（SQL Server に接続する Windows 向け）には、Microsoft の
 `Microsoft.Data.SqlClient.SNI.runtime`（Microsoft Software License Terms）が含まれます。
 この許諾は頒布者に、頒布先へ次の条件への同意を求めることを義務づけています。
-**個別の契約書にも、同程度以上の条件を盛り込みます**（出典: パッケージ 7.1.0 内の `LICENSE.txt`、参照日 2026-10-27）。
+**個別の契約書にも、同程度以上の条件を盛り込みます**（出典: パッケージ 8.0.0 内の `LICENSE.txt`。7.1.0 の全文と同一であることを 2026-11-29 に確認）。
 
 - 当該部品を本ソフトウェアの一部としてのみ利用し、単体で共有・公開・貸与・再配布しないこと
 - 当該部品を逆コンパイル・逆アセンブルせず、Microsoft の表示を削除・変更しないこと

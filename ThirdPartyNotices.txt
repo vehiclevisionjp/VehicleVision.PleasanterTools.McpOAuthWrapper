@@ -48,9 +48,9 @@ Contents
 ==============================================================================
 
 Components:
-  Microsoft.Data.SqlClient.SNI.runtime 7.1.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Data.SqlClient.SNI.runtime 8.0.0  [© Microsoft Corporation. All rights reserved.]
 
-License text source: LICENSE.txt in the Microsoft.Data.SqlClient.SNI.runtime 7.1.0 package
+License text source: LICENSE.txt in the Microsoft.Data.SqlClient.SNI.runtime 8.0.0 package
 
 MICROSOFT SOFTWARE LICENSE TERMS
 
@@ -105,17 +105,17 @@ IF YOU COMPLY WITH THESE LICENSE TERMS, YOU HAVE THE RIGHTS BELOW.
 ==============================================================================
 
 Components:
-  Microsoft.AspNetCore.DataProtection.StackExchangeRedis 10.0.14  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.AspNetCore.DataProtection.StackExchangeRedis 10.0.15  [© Microsoft Corporation. All rights reserved.]
   Microsoft.Bcl.AsyncInterfaces 10.0.10  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Bcl.Cryptography 10.0.2  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Extensions.DependencyModel 10.0.14  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Bcl.Cryptography 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.DependencyModel 10.0.15  [© Microsoft Corporation. All rights reserved.]
   Microsoft.Extensions.Http.Polly 10.0.15  [© Microsoft Corporation. All rights reserved.]
   System.CodeDom 7.0.0  [© Microsoft Corporation. All rights reserved.]
-  System.Configuration.ConfigurationManager 9.0.18  [© Microsoft Corporation. All rights reserved.]
+  System.Configuration.ConfigurationManager 10.0.15  [© Microsoft Corporation. All rights reserved.]
   System.IO.Hashing 10.0.13  [© Microsoft Corporation. All rights reserved.]
   System.Management 7.0.2  [© Microsoft Corporation. All rights reserved.]
   System.Memory.Data 10.0.10  [© Microsoft Corporation. All rights reserved.]
-  System.Security.Cryptography.ProtectedData 9.0.18  [© Microsoft Corporation. All rights reserved.]
+  System.Security.Cryptography.ProtectedData 10.0.15  [© Microsoft Corporation. All rights reserved.]
   Yarp.ReverseProxy 2.3.0  [© Microsoft Corporation. All rights reserved.]
 
 License text source: https://github.com/dotnet/runtime/blob/main/LICENSE.TXT (the same text is in https://github.com/dotnet/aspnetcore and https://github.com/dotnet/yarp)
@@ -150,11 +150,11 @@ SOFTWARE.
 ==============================================================================
 
 Components:
-  Microsoft.Data.Sqlite.Core 10.0.14  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.EntityFrameworkCore 10.0.14  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.EntityFrameworkCore.Abstractions 10.0.14  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.EntityFrameworkCore.Relational 10.0.14  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.EntityFrameworkCore.Sqlite.Core 10.0.14  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Data.Sqlite.Core 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.EntityFrameworkCore 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.EntityFrameworkCore.Abstractions 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.EntityFrameworkCore.Relational 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.EntityFrameworkCore.Sqlite.Core 10.0.15  [© Microsoft Corporation. All rights reserved.]
 
 License text source: https://github.com/dotnet/efcore/blob/main/LICENSE.txt
 
@@ -269,9 +269,8 @@ Components:
   Microsoft.IdentityModel.JsonWebTokens 8.23.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.IdentityModel.Logging 8.23.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.IdentityModel.Protocols 8.23.0  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.IdentityModel.Protocols.OpenIdConnect 8.16.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.IdentityModel.Tokens 8.23.0  [© Microsoft Corporation. All rights reserved.]
-  System.IdentityModel.Tokens.Jwt 8.16.0  [© Microsoft Corporation. All rights reserved.]
+  System.IdentityModel.Tokens.Jwt 6.35.0  [© Microsoft Corporation. All rights reserved.]
 
 License text source: https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/dev/LICENSE.txt
 
@@ -336,9 +335,9 @@ SOFTWARE.
 ==============================================================================
 
 Components:
-  Microsoft.Data.SqlClient 7.1.1  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Data.SqlClient.Extensions.Abstractions 7.1.1  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Data.SqlClient.Internal.Logging 7.1.1  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Data.SqlClient 8.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Data.SqlClient.Extensions.Abstractions 8.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Data.SqlClient.Internal.Logging 8.0.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.SqlServer.Server 1.0.0  [© Microsoft Corporation. All rights reserved.]
 
 License text source: https://github.com/dotnet/SqlClient/blob/main/LICENSE
@@ -371,8 +370,8 @@ License text source: https://github.com/dotnet/SqlClient/blob/main/LICENSE
 ==============================================================================
 
 Components:
-  StackExchange.Redis 3.4.29  [2014 - 2026 Stack Exchange, Inc.]
-  RESPite 3.4.29  [2025 - 2026 Marc Gravell]
+  StackExchange.Redis 3.4.35  [2014 - 2026 Stack Exchange, Inc.]
+  RESPite 3.4.35  [2025 - 2026 Marc Gravell]
 
 License text source: https://github.com/StackExchange/StackExchange.Redis/blob/main/LICENSE
 
