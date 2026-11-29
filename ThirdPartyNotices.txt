@@ -105,17 +105,31 @@ IF YOU COMPLY WITH THESE LICENSE TERMS, YOU HAVE THE RIGHTS BELOW.
 ==============================================================================
 
 Components:
-  Microsoft.AspNetCore.DataProtection.StackExchangeRedis 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.AspNetCore.Cryptography.Internal 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.AspNetCore.DataProtection 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.AspNetCore.DataProtection.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.AspNetCore.DataProtection.StackExchangeRedis 11.0.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.Bcl.AsyncInterfaces 10.0.10  [© Microsoft Corporation. All rights reserved.]
   Microsoft.Bcl.Cryptography 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Configuration.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.DependencyInjection.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.Extensions.DependencyModel 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Diagnostics.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.FileProviders.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Hosting.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.Extensions.Http.Polly 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Logging.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Options 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Primitives 11.0.0  [© Microsoft Corporation. All rights reserved.]
   System.CodeDom 7.0.0  [© Microsoft Corporation. All rights reserved.]
   System.Configuration.ConfigurationManager 10.0.15  [© Microsoft Corporation. All rights reserved.]
-  System.IO.Hashing 10.0.13  [© Microsoft Corporation. All rights reserved.]
+  System.Diagnostics.DiagnosticSource 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  System.Formats.Asn1 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  System.IO.Hashing 11.0.0  [© Microsoft Corporation. All rights reserved.]
   System.Management 7.0.2  [© Microsoft Corporation. All rights reserved.]
   System.Memory.Data 10.0.10  [© Microsoft Corporation. All rights reserved.]
   System.Security.Cryptography.ProtectedData 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  System.Security.Cryptography.Xml 11.0.0  [© Microsoft Corporation. All rights reserved.]
   Yarp.ReverseProxy 2.3.0  [© Microsoft Corporation. All rights reserved.]
 
 License text source: https://github.com/dotnet/runtime/blob/main/LICENSE.TXT (the same text is in https://github.com/dotnet/aspnetcore and https://github.com/dotnet/yarp)
@@ -519,7 +533,7 @@ OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWA
 ==============================================================================
 
 Components:
-  Npgsql 10.0.4  [Copyright 2025 © The Npgsql Development Team]
+  Npgsql 11.0.0  [Copyright 2026 © The Npgsql Development Team]
 
 License text source: https://github.com/npgsql/npgsql/blob/main/LICENSE
 
@@ -547,8 +561,9 @@ OR MODIFICATIONS.
 ==============================================================================
 
 Components:
-  AWSSDK.Core 4.0.103
-  AWSSDK.SecretsManager 4.0.100.26
+  AWSSDK.Core 4.1.1.1
+  AWSSDK.Extensions.Numerics 4.1.0
+  AWSSDK.SecretsManager 4.1.1.2
   Google.Apis 1.73.0  [Copyright 2021 Google LLC]
   Google.Apis.Auth 1.73.0  [Copyright 2021 Google LLC]
   Google.Apis.Core 1.73.0  [Copyright 2021 Google LLC]
