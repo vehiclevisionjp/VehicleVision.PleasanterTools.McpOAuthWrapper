@@ -10,6 +10,9 @@
   </Folder>
   <Folder Name="/_development/" />
   <Folder Name="/_development/tests/" />
+  <Folder Name="/_development/tests/apikey-issuer/">
+    <Project Path="_development/tests/apikey-issuer/IntegrationTests/IntegrationTests.csproj" />
+  </Folder>
   <Folder Name="/_development/tests/database-smoke/">
     <Project Path="_development/tests/database-smoke/DatabaseSmoke.csproj" />
   </Folder>

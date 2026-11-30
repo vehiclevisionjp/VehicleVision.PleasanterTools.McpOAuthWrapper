@@ -10,7 +10,6 @@
     <AssemblyName>apikey-issuer</AssemblyName>
     <RootNamespace>VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer</RootNamespace>
     <IsPackable>false</IsPackable>
-    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
   <ItemGroup>
