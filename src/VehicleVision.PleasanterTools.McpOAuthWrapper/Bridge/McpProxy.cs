@@ -68,6 +68,8 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
             string destinationPrefix, CancellationToken cancellationToken)
         {
             await base.TransformRequestAsync(context, request, destinationPrefix, cancellationToken);
+            // 公開のパス（McpPath）に関係なく、上流の Pleasanter へは常に /mcp で中継する。
+            request.RequestUri = RequestUtilities.MakeDestinationAddress(destinationPrefix, new PathString("/mcp"), context.Request.QueryString);
             foreach (var header in new[] { "Authorization", "Proxy-Authorization", "X-API-Key", "Cookie", "Mcp-Session-Id", "Forwarded",
                          "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto" })
             {

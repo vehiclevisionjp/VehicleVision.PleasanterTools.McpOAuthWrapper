@@ -37,7 +37,17 @@ public sealed class RegistrationController(BridgeOptions options, IOpenIddictApp
         // 同じ名前・redirect URI の登録は同じ client_id にして、繰り返しの登録でストアを肥大化させない。
         var id = "dcr-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             request.ClientName + "\n" + string.Join("\n", redirects.Order(StringComparer.Ordinal))))).ToLowerInvariant()[..32];
-        if (await applications.FindByClientIdAsync(id, cancellationToken) is null)
+        var existing = await applications.FindByClientIdAsync(id, cancellationToken);
+        if (existing is not null)
+        {
+            // McpPath の変更などでリソースが変わった場合、同じクライアントの許可リソースを現在の値へ更新する（再登録で追従できる）。
+            var permissions = await applications.GetPermissionsAsync(existing, cancellationToken);
+            if (!permissions.Contains(OpenIddict.Abstractions.OpenIddictConstants.Permissions.Prefixes.Resource + options.Resource))
+            {
+                await applications.UpdateAsync(existing, BridgeSetup.DescribeClient(id, request.ClientName, redirects, options.Resource), cancellationToken);
+            }
+        }
+        else
         {
             if (await applications.CountAsync(cancellationToken) >= options.Clients.Count + options.MaxDynamicClients)
             {

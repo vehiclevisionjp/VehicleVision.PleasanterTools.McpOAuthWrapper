@@ -57,7 +57,19 @@ public sealed class BridgeOptions
     // 利用者へ見せるリンクと表示用の接続先。内部の経路を PleasanterUrl に指定した構成では PublicUrl を使う。
     public string PleasanterDisplayUrl => string.IsNullOrWhiteSpace(PleasanterSession.PublicUrl) ? PleasanterUrl : PleasanterSession.PublicUrl;
 
-    public string Resource => new Uri(new Uri(Issuer), "mcp").AbsoluteUri;
+    // Issuer のパス（例 https://example.com/wrapper/）を許可する。IIS のサブアプリ・App Service の仮想アプリケーション・
+    // プロキシのサブパス振り分けで使う。既定は false（Issuer は専用ホストのルート URL）。
+    public bool AllowIssuerSubPath { get; set; }
+
+    // Issuer のパス部分（末尾の / なし。ルートなら空）。起動時の検証後に使う。
+    public string PathBase => new Uri(Issuer).AbsolutePath.TrimEnd('/');
+
+    // ラッパーの公開 MCP エンドポイントのパス（Issuer のサブパスからの相対）。既定は /mcp。
+    // Pleasanter 標準の /mcp と同じホストで重ならないよう、別のパスにできる（例 /wrapper/mcp）。
+    // 上流の Pleasanter へは、この設定に関係なく常に /mcp で中継する。
+    public string McpPath { get; set; } = "/mcp";
+
+    public string Resource => new Uri(new Uri(Issuer), McpPath.TrimStart('/')).AbsoluteUri;
 }
 
 // Pleasanter ログイン再利用モード（同一ドメイン構成）の設定。LoginModes に PleasanterSession を含めたときだけ使う。

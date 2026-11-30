@@ -21,6 +21,12 @@ if (bridge.Enabled)
 }
 
 var app = builder.Build();
+// Issuer のサブパスは、ほかのどの処理（静的ファイル・ルーティング・URL の生成）より先に PathBase にする。
+if (bridge.Enabled && bridge.PathBase.Length > 0)
+{
+    app.UseMiddleware<PathBaseMiddleware>(bridge.PathBase, bridge.McpPath);
+}
+
 app.UseRequestLocalization();
 
 app.UseExceptionHandler();
@@ -54,9 +60,9 @@ else
         }
         // 外部から与えられた Host で OAuth の URL を構成しない。
         var issuer = new Uri(bridge.Issuer);
-        if (context.Request.Path == "/mcp" && context.Request.Query.ContainsKey("access_token"))
+        if (context.Request.Path == bridge.McpPath && context.Request.Query.ContainsKey("access_token"))
         { context.Response.StatusCode = 400; return; }
-        if (context.Request.Path == "/mcp" && context.Request.Headers.TryGetValue("Origin", out var origin)
+        if (context.Request.Path == bridge.McpPath && context.Request.Headers.TryGetValue("Origin", out var origin)
             && (origin.Count != 1 || (origin.ToString() != issuer.GetLeftPart(UriPartial.Authority)
                 && !bridge.AllowedOrigins.Contains(origin.ToString(), StringComparer.Ordinal))))
         { context.Response.StatusCode = 403; return; }
@@ -70,7 +76,7 @@ else
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
         context.Response.OnStarting(() =>
         {
-            if (context.Response.StatusCode == 401 && context.Request.Path == "/mcp")
+            if (context.Response.StatusCode == 401 && context.Request.Path == bridge.McpPath)
             {
                 context.Response.Headers.WWWAuthenticate = $"Bearer resource_metadata=\"{new Uri(new Uri(bridge.Issuer), ".well-known/oauth-protected-resource")}\", scope=\"mcp\"";
             }
@@ -84,13 +90,15 @@ else
     app.UseAuthentication();
     app.UseAuthorization();
     app.MapControllers();
-    app.MapGet("/.well-known/oauth-protected-resource", () => Results.Json(new
+    var resourceMetadata = () => Results.Json(new
     {
         resource = bridge.Resource, authorization_servers = new[] { bridge.Issuer },
         scopes_supported = new[] { "mcp" }, bearer_methods_supported = new[] { "header" }
-    }));
-    app.MapGet("/.well-known/oauth-protected-resource/mcp", () => Results.Redirect("/.well-known/oauth-protected-resource"));
-    app.MapMethods("/mcp", ["GET", "POST", "DELETE"], async (HttpContext context, McpProxy proxy) =>
+    });
+    app.MapGet("/.well-known/oauth-protected-resource", resourceMetadata);
+    // RFC 9728 のパス挿入形式（リソースのパスを付けた形）。公開の MCP のパスに連動し、同じメタデータをそのまま返す。
+    app.MapGet("/.well-known/oauth-protected-resource" + bridge.McpPath, resourceMetadata);
+    app.MapMethods(bridge.McpPath, ["GET", "POST", "DELETE"], async (HttpContext context, McpProxy proxy) =>
     {
         await proxy.ForwardAsync(context);
     }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute
