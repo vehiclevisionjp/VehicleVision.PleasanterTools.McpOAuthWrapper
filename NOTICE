@@ -73,6 +73,12 @@ Copyright 2022 The Zen Kaku Gothic Project Authors（https://github.com/googlefo
 上の書体は、使う文字だけに絞って（サブセット化）woff2 に変換している。書体名・デザインは変えていない。このアプリのライセンスとは別に、SIL OFL 1.1 で提供されている。
 Zen Old Mincho・Myrica M（コード用）・Material Symbols は同梱しない（この画面で使わないため）。同梱した書体に対応するライセンスだけを licenses/ に置いている。
 
+API キーの一括発行ツール（src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer、参照日: 2026-11-30。#215）:
+管理者が実行する別プロセスの CLI で、配布 ZIP（scripts/package.ps1）には含めず、NuGet などでも公開しない（今後、公開する場合は、このファイルと ThirdPartyNotices.txt を更新する）。
+直接依存は、上の「アプリの直接依存」と同じ版の Npgsql（PostgreSQL License）・MySqlConnector（MIT）・Microsoft.Data.SqlClient（MIT。推移的に SNI.runtime を伴う）だけで、新しい依存は足していない。
+許可・拒否リストの評価部品（...AccessRules）は外部への依存を持たない。引数の解析・出力・補完は、DesignReference の CLI の共通定義に合わせた自前の実装で、Core.Cli などの外部パッケージは使っていない。
+Pleasanter 本体のコードは取り込んでいない（形式と挙動を参照ソースで確認しただけ）。
+
 テスト用の直接依存（配布する Web アプリには含めない）:
 Microsoft.AspNetCore.Mvc.Testing — MIT（上記 ASP.NET Core）
 Microsoft.NET.Test.Sdk — MIT
