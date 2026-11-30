@@ -1,0 +1,42 @@
+// 項目 5: TOTP（Security.json SecondaryAuthentication = DefaultEnable + Totp）
+const L = require('./lib.cjs');
+const brief = r => ({ http: r.http, sc: r.summary && r.summary.statusCode, total: r.summary && r.summary.totalCount, loginId: r.summary && r.summary.loginId });
+(async () => {
+  const b = await L.launch(); const ctx = await b.newContext(); const page = await ctx.newPage();
+  const who = async l => L.show(l, brief(await L.probe(ctx, '?names=.AspNetCore.Cookies')));
+  const pw = L.secrets.USER2_PASSWORD;
+  await page.goto(L.BASE + '/users/login');
+  await page.locator('#Users_LoginId').fill('vvuser1'); await page.locator('#Users_Password').fill(pw);
+  await page.locator('[data-action="Authenticate"]').click();
+  await page.waitForTimeout(3000);
+  console.log('パスワード送信後の URL', page.url().replace(L.BASE, ''));
+  console.log('画面の入力欄', await page.locator('input:visible').evaluateAll(e => e.map(x => x.id || x.name || x.className)));
+  console.log('Cookie名', (await ctx.cookies()).map(c => c.name));
+  await who('5a パスワードだけ（TOTP 未完了・初回登録画面）');
+  const secret = (await page.locator('#qrCodeText').innerText().catch(() => '')).trim();
+  console.log('秘密鍵の表示あり', !!secret);
+  const type = async code => { await page.locator("#FirstTotpAuthenticationCode").click(); await page.keyboard.type(code); await page.locator("#SecondaryAuthenticate").click(); await page.waitForTimeout(3000); };
+  await type("000000");
+  console.log("誤コード後の URL", page.url().replace(L.BASE, ""), "Cookie名", (await ctx.cookies()).map(c => c.name));
+  await who("5b 誤コード後");
+  console.log("誤コード後の入力値", await page.locator(".totp-authentication-code").evaluateAll(e => e.map(x => x.value)));
+  await page.goto(L.BASE + "/users/login");
+  await page.locator("#Users_LoginId").fill("vvuser1"); await page.locator("#Users_Password").fill(pw);
+  await page.locator("#Login").click(); await page.waitForTimeout(3000);
+  const secret2 = (await page.locator("#qrCodeText").innerText().catch(() => "")).trim(); console.log("誤コード後に鍵が変わったか", secret2 !== secret);
+  await type(L.totp(secret2 || secret));
+  console.log("正コード後の URL", page.url().replace(L.BASE, ""), "Cookie名", (await ctx.cookies()).map(c => c.name));
+  await who("5c 正コード後（初回登録完了）");
+  await page.goto(L.BASE + "/users/logout"); await page.waitForLoadState("networkidle");
+  await who("5d ログアウト後");
+  // 2 回目のログイン（登録済み）
+  await page.goto(L.BASE + "/users/login");
+  await page.locator("#Users_LoginId").fill("vvuser1"); await page.locator("#Users_Password").fill(pw);
+  await page.locator("#Login").click(); await page.waitForTimeout(3000);
+  console.log("2回目: 入力欄", await page.locator("input:visible").evaluateAll(e => e.map(x => x.id || x.className)), "秘密鍵の表示", await page.locator("#qrCodeText").count());
+  await who("5e 2回目 パスワードだけ（TOTP 未完了）");
+  await type(L.totp(L.sql(`select "SecretKey" from "Implem.Pleasanter"."Users" where "LoginId"='vvuser1'`)));
+  console.log("2回目 正コード後の URL", page.url().replace(L.BASE, ""));
+  await who("5f 2回目 正コード後");
+  await b.close();
+})();
