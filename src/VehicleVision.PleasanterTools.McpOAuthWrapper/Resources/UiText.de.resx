@@ -55,4 +55,5 @@
   <data name="SessionNotConfirmed" xml:space="preserve"><value>Ihre Pleasanter-Anmeldung konnte nicht bestätigt werden. Bitten Sie Ihren Administrator zu prüfen, ob Wrapper und Pleasanter unter demselben Hostnamen veröffentlicht sind.</value></data>
   <data name="SessionChanged" xml:space="preserve"><value>Der Anmeldestatus in Pleasanter hat sich geändert, die Verbindung kann nicht genehmigt werden. Beginnen Sie von vorn.</value></data>
   <data name="SecurityNoteSession" xml:space="preserve"><value>Das Pleasanter-Anmelde-Cookie dient nur zur Identifizierung und wird vom Wrapper nicht gespeichert. Eine genehmigte Verbindung kann in der App widerrufen werden.</value></data>
+  <data name="Expired" xml:space="preserve"><value>Die Seite ist abgelaufen oder Sie wurden möglicherweise von Pleasanter abgemeldet. Starten Sie die Verbindung erneut in der KI-App und melden Sie sich neu an.</value></data>
 </root>

@@ -55,4 +55,5 @@
   <data name="SessionNotConfirmed" xml:space="preserve"><value>Không thể xác nhận đăng nhập Pleasanter của bạn. Hãy nhờ quản trị viên kiểm tra xem wrapper và Pleasanter có được công khai cùng một tên máy chủ hay không.</value></data>
   <data name="SessionChanged" xml:space="preserve"><value>Trạng thái đăng nhập Pleasanter đã thay đổi nên không thể phê duyệt kết nối. Hãy bắt đầu lại.</value></data>
   <data name="SecurityNoteSession" xml:space="preserve"><value>Cookie đăng nhập Pleasanter chỉ dùng để xác định bạn và không được wrapper lưu. Bạn có thể thu hồi kết nối đã phê duyệt từ ứng dụng.</value></data>
+  <data name="Expired" xml:space="preserve"><value>Trang đã hết hạn hoặc bạn có thể đã đăng xuất khỏi Pleasanter. Hãy bắt đầu lại kết nối từ ứng dụng AI và đăng nhập lại.</value></data>
 </root>

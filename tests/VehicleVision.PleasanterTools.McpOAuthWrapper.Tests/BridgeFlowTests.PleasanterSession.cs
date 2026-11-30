@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using System.Net;
+using System.Text.RegularExpressions;
 using System.Text;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -351,6 +352,46 @@ public sealed partial class BridgeFlowTests
         var broken = new PleasanterSessionVerifier(new BridgeOptions { PleasanterUrl = "http://pleasanter:8080/" },
             new RecordingHandler(HttpStatusCode.OK, "", throwError: true));
         Assert.Equal(SessionCheck.Failed, (await broken.VerifyAsync("a=b", null, CancellationToken.None)).Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ラッパーの静的ファイルはPleasanterと重ならない接頭辞で配信し画面が参照するすべてを取得できる(bool sessionMode)
+    {
+        using var factory = sessionMode ? SessionFactory(new FakeVerifier(Alice), both: true) : new BridgeFactory();
+        using var browser = factory.Browser();
+        var page = await PageAsync(browser, AuthorizationUrl());
+        var links = Regex.Matches(page, "(?:href|src)=\"(/[^\"]+)\"").Select(m => WebUtility.HtmlDecode(m.Groups[1].Value))
+            .Where(x => !x.StartsWith("/account/login") && !x.StartsWith("/connect")).Distinct().ToList();
+        Assert.Contains(links, x => x.StartsWith("/account/assets/app.css"));
+        Assert.Contains(links, x => x.StartsWith("/account/assets/app.js"));
+        Assert.DoesNotContain(links, x => x.StartsWith("/assets/"));
+        foreach (var link in links.Where(x => x.StartsWith("/account/assets/")))
+        {
+            using var response = await browser.GetAsync(link);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        // 旧い /assets/ は配信しない（同一ホストの Pleasanter の /assets/ と重ならない）。
+        using var old = await browser.GetAsync("/assets/app.css");
+        Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
+    }
+
+    [Fact]
+    public async Task CSRFの検証に失敗したら本文のない400ではなく再接続を促す案内を返す()
+    {
+        using var factory = SessionFactory(new FakeVerifier(Alice));
+        using var browser = SessionBrowser(factory);
+        // ログアウトで CSRF 用 Cookie が消えた状況（トークンも Cookie もない POST）。
+        using var response = await browser.PostAsync("/account/consent?culture=ja", new FormUrlEncodedContent(new Dictionary<string, string>
+        { ["decision"] = "approve", ["ticket"] = "x", ["requestTicket"] = "x" }));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        Assert.Contains("role=\"alert\"", body);
+        Assert.Contains("ログアウトされた可能性", body);
+        Assert.DoesNotContain("<form", body);
+        Assert.Contains("style-src 'self'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
     }
 
     private sealed class FakeVerifier(SessionResult result) : IPleasanterSessionVerifier

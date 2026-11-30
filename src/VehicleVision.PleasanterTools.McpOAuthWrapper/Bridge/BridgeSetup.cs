@@ -235,7 +235,7 @@ public static class BridgeSetup
             });
         builder.Services.AddAuthentication();
         builder.Services.AddAuthorization();
-        builder.Services.AddControllersWithViews();
+        builder.Services.AddControllersWithViews(mvc => mvc.Filters.Add<AntiforgeryFailureFilter>());
         builder.Services.AddHttpForwarder();
         builder.Services.AddSingleton<SessionBinding>();
         builder.Services.AddSingleton(new HttpMessageInvoker(new SocketsHttpHandler

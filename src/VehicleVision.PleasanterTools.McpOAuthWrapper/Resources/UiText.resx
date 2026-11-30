@@ -55,4 +55,5 @@
   <data name="SessionNotConfirmed" xml:space="preserve"><value>Your Pleasanter sign-in could not be confirmed. Ask your administrator to check that the wrapper and Pleasanter are published under the same host name.</value></data>
   <data name="SessionChanged" xml:space="preserve"><value>Your Pleasanter sign-in state changed, so the connection cannot be approved. Start over.</value></data>
   <data name="SecurityNoteSession" xml:space="preserve"><value>Your Pleasanter sign-in cookie is used only to identify you and is not stored by the wrapper. You can revoke an approved connection from the app.</value></data>
+  <data name="Expired" xml:space="preserve"><value>The page has expired, or you may have signed out of Pleasanter. Start the connection again from the AI app and sign in again.</value></data>
 </root>
