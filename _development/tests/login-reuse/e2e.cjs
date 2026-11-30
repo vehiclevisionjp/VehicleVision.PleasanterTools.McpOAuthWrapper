@@ -121,6 +121,13 @@ async function flow() {
   const direct = await fetch(BASE + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': userApiKey('vvuser1'), accept: 'application/json, text/event-stream' }, body: '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' });
   check('S2 公開側の /mcp は API キーの直接接続を受け付けない（ラッパーの OAuth を迂回できない）', direct.status === 401, String(direct.status));
 
+  // S8 静的ファイル: ラッパーの画面は /account/assets/、Pleasanter の画面は /assets/ で、振り分けの個別指定なしに両方が取得できる
+  const css = await fetch(BASE + '/account/assets/app.css'); const font = await fetch(BASE + '/account/assets/fonts/ZenKakuGothicNew-Regular.latin.woff2');
+  const plCss = await fetch(BASE + '/assets/css/style.min.css'); const oldCss = await fetch(BASE + '/assets/app.css');
+  check('S8 ラッパーの静的ファイルは /account/assets/ で取得でき、Pleasanter の /assets/ とは重ならない',
+    css.status === 200 && /css/.test(css.headers.get('content-type') || '') && font.status === 200 && plCss.status === 200 && /css/.test(plCss.headers.get('content-type') || '') && oldCss.status !== 200,
+    `wrapper css ${css.status} font ${font.status} / pleasanter css ${plCss.status}`);
+
   // S3 ログイン済みなら Pleasanter のログインを経ずに同意へ
   const again = authUrl(clientId);
   const visited = []; page.on('framenavigated', f => { if (f === page.mainFrame()) { visited.push(new URL(f.url()).pathname); } });
@@ -134,9 +141,9 @@ async function flow() {
   const before = cb();
   const seen = []; page.on('response', r => { seen.push(r.status() + ' ' + new URL(r.url()).pathname); });
   await page.locator('button[value=approve]').click(); await page.waitForTimeout(2500);
-  // Pleasanter のログアウトは同じホストの Cookie（ラッパーの CSRF Cookie を含む）も消すため、実際の切り替えでは CSRF の検証で 400 になる。
-  // ラッパーの再確認（別人の拒否）は多重の防御で、単体テストで確かめる。ここでは、どちらの経路でもコードが発行されないことを確認する。
-  check('S4 ログアウトして別人でログインした後の同意の確定は拒否される（コードは発行されない）', cb() === before && seen.some(x => /^(400|200) \/account\/consent/.test(x)), seen.join(' > '));
+  // Pleasanter のログアウトは同じホストの Cookie（ラッパーの CSRF 用 Cookie を含む）も消すため、CSRF の検証で拒否される。本文のない 400 ではなく案内画面（#229）を返す。
+  // 再確認での別人の拒否（多重の防御）は単体テストで確かめる。
+  check('S4 ログアウトして別人でログインした後の同意の確定は拒否され、案内画面が出る（コードは発行されない）', cb() === before && seen.some(x => /^400 \/account\/consent/.test(x)) && await page.locator('.alert[role=alert]').count() === 1, seen.join(' > '));
   await ctx.close();
 
   // S5 API キー未発行の利用者（vvuser2）
