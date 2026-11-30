@@ -31,9 +31,18 @@ OAuth の署名用・暗号化用証明書は、未指定の場合に有効期�
 4. 接続する AI アプリと使用するアカウントを確認し、利用を許可します。
 5. AI アプリへ戻ると、Pleasanter の MCP 機能を利用できます。
 
-API キーは接続時の認証に使い、ラッパーには保存しません。MCP 通信のたびに Pleasanter の Users テーブルから読み取ります。キーが未発行のアカウントはログインできません。先に Pleasanter で発行してください。キーの削除・再発行後は古い OAuth トークンを利用できないため、新しいキーで再接続します。
+API キーは接続時の認証に使い、ラッパーには保存しません。MCP 通信のたびに Pleasanter の Users テーブルから読み取ります。キーが未発行のアカウントはログインできません。先に Pleasanter で発行してください。多くの利用者へまとめて発行したい管理者は、別プロセスの [API キーの一括発行ツール](_documents/APIキーの一括発行ツール.md)（`apikey-issuer`）を使えます。キーの削除・再発行後は古い OAuth トークンを利用できないため、新しいキーで再接続します。
 
 個人の API キーでログインした場合は、その本人を識別します。管理者が共通アカウントを設定していれば、その権限で接続することも選べます。共通の API キーを入力してログインした場合、識別・操作の主体は共通アカウントとなり、利用者個人は識別できません。
+
+## API キーの一括発行ツール（管理者向け）
+
+キーが未発行の利用者へ、管理者が許可・拒否リストに沿って一括で発行する CLI です（`src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer`）。ラッパーのサービスとは別のプロセスで、ラッパーの動作中は DB を読み取り専用のままにします。既定は予行（対象の件数と利用者 ID を出すだけ）で、実行には `--execute` と件数の確認（`--expect-count`）が要ります。書き込み用の資格情報は、`Users.ApiKey` の更新だけを許す専用のものを、実行のときだけ環境変数または標準入力で渡します。リリース ZIP には含まれず、NuGet などでも公開していません。手順・権限の例・監査ログは [API キーの一括発行ツール](_documents/APIキーの一括発行ツール.md)、ビルドとテストは [開発者向けガイド](_documents/開発ガイド.md) を参照してください。
+
+```text
+dotnet build src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer -c Release
+dotnet src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer/bin/Release/net10.0/apikey-issuer.dll --help
+```
 
 ## 現在の対応範囲
 
@@ -50,6 +59,7 @@ OAuth の状態は SQLite（既定）または Redis／Valkey 互換 KVS に保�
 - [Claude・ChatGPT の接続手順](_documents/AIアプリ接続手順.md)
 - [画面と接続の流れ](_documents/利用ガイド.md)
 - [管理者向け導入手順](_documents/導入手順.md)
+- [API キーの一括発行ツール](_documents/APIキーの一括発行ツール.md)
 - [開発者向けガイド](_documents/開発ガイド.md)
 - [Pleasanter](https://github.com/Implem/Implem.Pleasanter)
 
