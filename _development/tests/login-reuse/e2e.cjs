@@ -9,6 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
+const VV = process.env.VV || 'vv212';
 const workdir = path.resolve(process.argv[2] || '.');
 const mode = process.argv[3] || 'flow';
 const secrets = Object.fromEntries(fs.readFileSync(path.join(workdir, 'secrets.env'), 'utf8').split(/\r?\n/).filter(Boolean).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
@@ -16,14 +17,14 @@ const { chromium } = require(process.env.PLAYWRIGHT_CORE || path.join(workdir, '
 const BASE = process.env.BASE || 'http://localhost:18212';
 const CALLBACK = 'http://localhost:18299/callback';
 
-const psql = q => execFileSync('docker', ['exec', 'vv212-pg', 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'Implem.Pleasanter', '-At', '-c', q],
+const psql = q => execFileSync('docker', ['exec', VV + '-pg', 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'Implem.Pleasanter', '-At', '-c', q],
   { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' } }).trim();
 const userApiKey = loginId => psql(`SELECT coalesce("ApiKey",'') FROM "Implem.Pleasanter"."Users" WHERE "LoginId"='${loginId}'`);
 const tenantDisableApi = v => psql(`UPDATE "Implem.Pleasanter"."Tenants" SET "DisableApi"=${v} WHERE "TenantId"=1`);
 const show = (label, o) => console.log(label, typeof o === 'string' ? o : JSON.stringify(o));
 const checks = [];
 const check = (name, ok, detail = '') => { checks.push([name, ok]); console.log(ok ? 'OK  ' : 'NG  ', name, detail); };
-const wrapperLogs = () => execFileSync('docker', ['logs', 'vv212-wrapper'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const wrapperLogs = () => execFileSync('docker', ['logs', VV + '-wrapper'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
 async function launch() { return chromium.launch({ channel: 'msedge', headless: true }); }
 async function login(page, loginId, password) {
