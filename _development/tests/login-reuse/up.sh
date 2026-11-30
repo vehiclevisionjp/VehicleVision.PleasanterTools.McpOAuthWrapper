@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# #212 の通し確認用の環境。vv212- で始まる専用のコンテナ・ネットワークだけを扱う（既存の vvdealer-* や k8s_* には触れない）。
+# 使い方: bash up.sh <workdir> <command>
+#   workdir は git 管理外の temp/yyyyMMdd_内容/。secrets.env（自動生成）、Parameters/（Pleasanter の既定の設定をコピーしておく）、
+#   wrapper/（dotnet publish の出力）を置く。秘密は workdir の外へ出さない。
+#   command: secrets | db | pleasanter | wrapper | nginx | all | down
+set -euo pipefail
+export MSYS_NO_PATHCONV=1
+HERE="$(cd "$(dirname "$0")" && pwd -W 2>/dev/null || pwd)"
+WORK="$(cd "$1" && pwd -W 2>/dev/null || pwd)"
+TAG="${PLEASANTER_TAG:-1.5.10.0}"
+PORT="${PORT:-18212}"
+SUBNET=10.252.212.0/24
+NGINX_IP=10.252.212.10
+
+gen() { head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+if [ ! -f "$WORK/secrets.env" ] && [ "${2:-}" != "down" ]; then
+  umask 077
+  printf 'PG_PASSWORD=%s\nOWNER_PASSWORD=%s\nUSER_PASSWORD=%s\nADMIN_PASSWORD=%sAa1!\nUSER1_PASSWORD=%sAa1!\nUSER2_PASSWORD=%sAa1!\n' \
+    "$(gen)" "$(gen)" "$(gen)" "$(gen)" "$(gen)" "$(gen)" > "$WORK/secrets.env"
+fi
+[ -f "$WORK/secrets.env" ] && . "$WORK/secrets.env"
+
+SA="Server=vv212-pg;Database=postgres;UID=postgres;PWD=${PG_PASSWORD:-}"
+OW="Server=vv212-pg;Database=Implem.Pleasanter;UID=Implem.Pleasanter_Owner;PWD=${OWNER_PASSWORD:-}"
+US="Server=vv212-pg;Database=Implem.Pleasanter;UID=Implem.Pleasanter_User;PWD=${USER_PASSWORD:-}"
+dbenv() {
+  printf 'Implem.Pleasanter_Rds_PostgreSQL_SaConnectionString=%s\nImplem.Pleasanter_Rds_PostgreSQL_OwnerConnectionString=%s\nImplem.Pleasanter_Rds_PostgreSQL_UserConnectionString=%s\n' "$SA" "$OW" "$US"
+}
+
+net() { docker network inspect vv212-net >/dev/null 2>&1 || docker network create --subnet $SUBNET vv212-net >/dev/null; }
+
+start_db() {
+  net
+  docker rm -f vv212-pg >/dev/null 2>&1 || true
+  docker run -d --name vv212-pg --network vv212-net -e POSTGRES_PASSWORD="$PG_PASSWORD" postgres:17 >/dev/null
+  for i in $(seq 1 40); do docker exec vv212-pg pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done; sleep 3
+  dbenv > "$WORK/dbenv.tmp"
+  docker run --rm --network vv212-net --env-file "$WORK/dbenv.tmp" \
+    -v "$WORK/Parameters:/app/Implem.Pleasanter/App_Data/Parameters:ro" implem/pleasanter:codedefiner _rds /y
+  rm -f "$WORK/dbenv.tmp"
+}
+
+start_pleasanter() {
+  net
+  docker rm -f vv212-pleasanter >/dev/null 2>&1 || true
+  dbenv > "$WORK/dbenv.tmp"
+  docker run -d --name vv212-pleasanter --network vv212-net --env-file "$WORK/dbenv.tmp" \
+    -v "$WORK/Parameters:/app/App_Data/Parameters:ro" "implem/pleasanter:$TAG" >/dev/null
+  sleep 1; rm -f "$WORK/dbenv.tmp"
+}
+
+# wrapper/ は dotnet publish の出力。設定は workdir の wrapper-config/（General.json・Rds.json）から重ねる。
+start_wrapper() {
+  net
+  mkdir -p "$WORK/wrapper/App_Data/Parameters"
+  cp "$WORK/wrapper-config/General.json" "$WORK/wrapper-config/Rds.json" "$WORK/wrapper/App_Data/Parameters/"
+  docker rm -f vv212-wrapper >/dev/null 2>&1 || true
+  docker run -d --name vv212-wrapper --network vv212-net -v "$WORK/wrapper:/app" -w /app \
+    ${WRAPPER_ENV:-} -e ASPNETCORE_ENVIRONMENT=Development -e ASPNETCORE_URLS=http://0.0.0.0:8080 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+    mcr.microsoft.com/dotnet/sdk:10.0 dotnet VehicleVision.PleasanterTools.McpOAuthWrapper.dll >/dev/null
+}
+
+start_nginx() {
+  net
+  docker rm -f vv212-nginx >/dev/null 2>&1 || true
+  docker run -d --name vv212-nginx --network vv212-net --ip $NGINX_IP -p "127.0.0.1:$PORT:80" \
+    -v "$HERE/nginx.conf:/etc/nginx/conf.d/default.conf:ro" -v "$HERE/vv212-proxy.inc:/etc/nginx/vv212-proxy.inc:ro" nginx:stable >/dev/null
+}
+
+down() {
+  for c in vv212-nginx vv212-wrapper vv212-pleasanter vv212-pg; do docker rm -f "$c" >/dev/null 2>&1 || true; done
+  docker network rm vv212-net >/dev/null 2>&1 || true
+}
+
+case "${2:-all}" in
+  secrets) echo "secrets.env を用意しました（値は表示しません）" ;;
+  db) start_db ;;
+  pleasanter) start_pleasanter ;;
+  wrapper) start_wrapper ;;
+  nginx) start_nginx ;;
+  all) start_pleasanter; start_wrapper; start_nginx ;;
+  down) down ;;
+esac
+echo done
