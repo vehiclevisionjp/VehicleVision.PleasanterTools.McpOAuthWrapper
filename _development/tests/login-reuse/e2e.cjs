@@ -15,6 +15,7 @@ const mode = process.argv[3] || 'flow';
 const secrets = Object.fromEntries(fs.readFileSync(path.join(workdir, 'secrets.env'), 'utf8').split(/\r?\n/).filter(Boolean).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || path.join(workdir, 'browser/node_modules/playwright-core'));
 const BASE = process.env.BASE || 'http://localhost:18212';
+const MCP = process.env.MCP_PATH || '/mcp';
 const CALLBACK = 'http://localhost:18299/callback';
 
 const psql = q => execFileSync('docker', ['exec', VV + '-pg', 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'Implem.Pleasanter', '-At', '-c', q],
@@ -72,7 +73,7 @@ async function register() {
 function authUrl(clientId) {
   const verifier = crypto.randomBytes(32).toString('base64url');
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
-  const q = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: CALLBACK, scope: 'mcp', state: 's212', code_challenge: challenge, code_challenge_method: 'S256', resource: BASE + '/mcp' });
+  const q = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: CALLBACK, scope: 'mcp', state: 's212', code_challenge: challenge, code_challenge_method: 'S256', resource: BASE + MCP });
   return { url: BASE + '/connect/authorize?' + q, verifier };
 }
 async function catchCallback(ctx) {
@@ -81,7 +82,7 @@ async function catchCallback(ctx) {
   return () => callback;
 }
 async function mcp(token, body, session) {
-  const res = await fetch(BASE + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer ' + token, ...(session ? { 'mcp-session-id': session } : {}) }, body: JSON.stringify(body) });
+  const res = await fetch(BASE + MCP, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer ' + token, ...(session ? { 'mcp-session-id': session } : {}) }, body: JSON.stringify(body) });
   const text = await res.text();
   return { status: res.status, type: res.headers.get('content-type'), session: res.headers.get('mcp-session-id'), text };
 }
@@ -109,7 +110,7 @@ async function flow() {
 
   // S2 トークン → MCP
   const tk = await fetch(BASE + '/connect/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: CALLBACK, client_id: clientId, code_verifier: verifier, resource: BASE + '/mcp' }) });
+    body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: CALLBACK, client_id: clientId, code_verifier: verifier, resource: BASE + MCP }) });
   const tj = await tk.json();
   check('S2 トークンを発行し、API キーを含まない', tk.status === 200 && !!tj.access_token && !hexKeys.some(k => JSON.stringify(tj).includes(k)), Object.keys(tj).join(','));
   const init = await mcp(tj.access_token, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'vv212', version: '1' } } });
@@ -120,7 +121,12 @@ async function flow() {
   const noToken = await mcp('invalid', { jsonrpc: '2.0', id: 3, method: 'tools/list' });
   check('S2 不正なトークンは 401', noToken.status === 401, String(noToken.status));
   const direct = await fetch(BASE + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': userApiKey('vvuser1'), accept: 'application/json, text/event-stream' }, body: '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' });
-  check('S2 公開側の /mcp は API キーの直接接続を受け付けない（ラッパーの OAuth を迂回できない）', direct.status === 401, String(direct.status));
+  if (MCP === '/mcp') {
+    check('S2 公開側の /mcp は API キーの直接接続を受け付けない（ラッパーの OAuth を迂回できない）', direct.status === 401, String(direct.status));
+  } else {
+    // 公開パスを変えた構成では、/mcp は Pleasanter 標準の MCP へ届く（API キーでの直接接続は Pleasanter の標準機能）。
+    check('S2 公開パスを変えた構成では、/mcp は Pleasanter 標準の MCP へ届く（ラッパーの公開パスと重ならない）', direct.status === 200, String(direct.status));
+  }
 
   // S8 静的ファイル: ラッパーの画面は /account/assets/、Pleasanter の画面は /assets/ で、振り分けの個別指定なしに両方が取得できる
   const css = await fetch(BASE + '/account/assets/app.css'); const font = await fetch(BASE + '/account/assets/fonts/ZenKakuGothicNew-Regular.latin.woff2');
