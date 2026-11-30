@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer\VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer.csproj" />
     <ProjectReference Include="..\..\src\VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules\VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules.csproj" />
   </ItemGroup>
 

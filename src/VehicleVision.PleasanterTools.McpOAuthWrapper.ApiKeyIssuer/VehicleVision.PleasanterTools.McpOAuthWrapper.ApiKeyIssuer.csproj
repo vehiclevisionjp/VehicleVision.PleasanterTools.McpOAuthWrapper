@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    API キーの一括発行ツール（管理者が実行する別プロセスの CLI。規約 7 の特例 2(a)、#215）。
+    ラッパーのサービス本体とは別のプロセスで、サービスの設定・配布物には含めない。NuGet などでは公開しない。
+    DB ドライバーはラッパー本体と同じ版（新しい依存は足さない）。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>apikey-issuer</AssemblyName>
+    <RootNamespace>VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageReference Include="MySqlConnector" Version="3.0.0" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules\VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules.csproj" />
+  </ItemGroup>
+
+</Project>
