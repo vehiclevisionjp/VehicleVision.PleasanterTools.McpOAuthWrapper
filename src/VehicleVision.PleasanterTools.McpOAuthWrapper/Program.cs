@@ -21,6 +21,12 @@ if (bridge.Enabled)
 }
 
 var app = builder.Build();
+// Issuer のサブパスは、ほかのどの処理（静的ファイル・ルーティング・URL の生成）より先に PathBase にする。
+if (bridge.Enabled && bridge.PathBase.Length > 0)
+{
+    app.UseMiddleware<PathBaseMiddleware>(bridge.PathBase);
+}
+
 app.UseRequestLocalization();
 
 app.UseExceptionHandler();
@@ -89,7 +95,8 @@ else
         resource = bridge.Resource, authorization_servers = new[] { bridge.Issuer },
         scopes_supported = new[] { "mcp" }, bearer_methods_supported = new[] { "header" }
     }));
-    app.MapGet("/.well-known/oauth-protected-resource/mcp", () => Results.Redirect("/.well-known/oauth-protected-resource"));
+    app.MapGet("/.well-known/oauth-protected-resource/mcp", (HttpContext context) =>
+        Results.Redirect(context.Request.PathBase + "/.well-known/oauth-protected-resource"));
     app.MapMethods("/mcp", ["GET", "POST", "DELETE"], async (HttpContext context, McpProxy proxy) =>
     {
         await proxy.ForwardAsync(context);

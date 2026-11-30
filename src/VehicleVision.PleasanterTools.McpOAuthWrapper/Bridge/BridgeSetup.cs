@@ -52,9 +52,16 @@ public static class BridgeSetup
         }
 
         options.Issuer = ValidateUrl(options.Issuer, allowHttp);
-        if (new Uri(options.Issuer).AbsolutePath != "/")
+        var issuerPath = new Uri(options.Issuer).AbsolutePath;
+        if (issuerPath != "/" && !options.AllowIssuerSubPath)
         {
-            throw new InvalidOperationException("Issuer は専用ホストのルート URL を指定してください。");
+            throw new InvalidOperationException("Issuer は専用ホストのルート URL を指定してください（サブパスで公開する場合は AllowIssuerSubPath を true にします）。");
+        }
+
+        // サブパスは 1 つ以上のセグメントで、予約文字や . / .. を含めない。
+        if (issuerPath != "/" && !System.Text.RegularExpressions.Regex.IsMatch(issuerPath, "^(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+/$"))
+        {
+            throw new InvalidOperationException("Issuer のサブパスは、英数字と . _ ~ - だけのセグメントを / で区切って指定してください（例 https://example.com/wrapper/）。");
         }
 
         options.PleasanterUrl = ValidateUrl(options.PleasanterUrl, allowHttp, options.PleasanterSession.AllowInternalHttp);
@@ -149,7 +156,9 @@ public static class BridgeSetup
         builder.Services.AddSingleton<LoginGuard>();
         builder.Services.AddAntiforgery(anti =>
         {
-            anti.Cookie.Name = allowHttp ? "McpBridge.Antiforgery" : "__Host-McpBridge.Antiforgery";
+            // __Host- の Cookie は Path=/ が必須。サブパスでは、サブパスに限定できる __Secure- を使う（Path は要求の PathBase）。
+            anti.Cookie.Name = allowHttp ? "McpBridge.Antiforgery"
+                : options.PathBase.Length > 0 ? "__Secure-McpBridge.Antiforgery" : "__Host-McpBridge.Antiforgery";
             anti.Cookie.SecurePolicy = allowHttp ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
             anti.Cookie.HttpOnly = true;
             anti.Cookie.SameSite = SameSiteMode.Strict;

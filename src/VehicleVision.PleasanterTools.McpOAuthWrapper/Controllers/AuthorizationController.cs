@@ -28,7 +28,9 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
     : Controller
 {
     private ITimeLimitedDataProtector Protector<T>() => protection.CreateProtector("OAuth.Consent.v2", typeof(T).Name).ToTimeLimitedDataProtector();
-    private string ApprovalCookie => Request.IsHttps ? "__Host-McpBridge.Approval" : "McpBridge.Approval";
+    // __Host- の Cookie は Path=/ が必須。サブパスでは、サブパスに限定できる __Secure- を使う。
+    private string ApprovalCookie => !Request.IsHttps ? "McpBridge.Approval"
+        : Request.PathBase.HasValue ? "__Secure-McpBridge.Approval" : "__Host-McpBridge.Approval";
 
     [HttpGet("/connect/authorize")]
     public async Task<IActionResult> Authorize(CancellationToken cancellationToken)
@@ -75,7 +77,8 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
         }
         var app = await applications.FindByClientIdAsync(request.ClientId!, cancellationToken);
         var name = app is null ? request.ClientId! : await applications.GetDisplayNameAsync(app, cancellationToken) ?? request.ClientId!;
-        var info = new AuthorizationInfo(Request.Path + Request.QueryString, request.RedirectUri!, name);
+        // 戻り先（LocalRedirect）は PathBase を含む URL にする。
+        var info = new AuthorizationInfo(Request.PathBase + Request.Path + Request.QueryString, request.RedirectUri!, name);
         // Pleasanter ログインだけが有効なら、API キーの画面を出さずに本人確認へ進む。
         if (!options.UsesApiKeyLogin)
         {
@@ -308,7 +311,7 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
         return new(info.ClientName, info.RedirectUri, CultureUrl("/account/login"), options.PleasanterDisplayUrl,
             options.UsesApiKeyLogin && options.SharedApiKeyUserId.HasValue, Protect(info with { Attempt = 0 }), error,
             ShowApiKey: options.UsesApiKeyLogin,
-            PleasanterLoginUrl: options.UsesPleasanterSessionLogin ? "/account/pleasanter" : null);
+            PleasanterLoginUrl: options.UsesPleasanterSessionLogin ? Request.PathBase + "/account/pleasanter" : null);
     }
 
     // 転送を許した Cookie だけを組み立てて本人を確認する。クライアント IP は信頼できるプロキシ経由の値だけを渡す。
@@ -352,7 +355,8 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
     // ログイン後の戻り先はパスだけにする（Pleasanter は絶対 URL を受け付けない）。TOTP やメールの確認に時間がかかるため、戻りの票は長めにする。
     private string LoginRedirect(AuthorizationInfo info) => options.PleasanterSession.LoginPath
         + "?ReturnUrl=" + Uri.EscapeDataString(SessionUrl(info));
-    private static string CultureUrl(string path) => path + "?culture=" + Uri.EscapeDataString(System.Globalization.CultureInfo.CurrentUICulture.Name);
+    // PathBase（Issuer のサブパス）を含む URL にする。ルート配置では PathBase は空。
+    private string CultureUrl(string path) => Request.PathBase + path + "?culture=" + Uri.EscapeDataString(System.Globalization.CultureInfo.CurrentUICulture.Name);
     private string Protect<T>(T data, TimeSpan? lifetime = null) => Protector<T>().Protect(JsonSerializer.Serialize(data), lifetime ?? TimeSpan.FromMinutes(5));
     private T? Unprotect<T>(string? value)
     {
@@ -365,7 +369,7 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
         catch (Exception ex) when (ex is CryptographicException or JsonException or ArgumentException) { return default; }
     }
     private CookieOptions CookieOptions() => new() { HttpOnly = true, Secure = Request.IsHttps, SameSite = SameSiteMode.Strict,
-        Path = "/", MaxAge = TimeSpan.FromMinutes(2), IsEssential = true };
+        Path = Request.PathBase.HasValue ? Request.PathBase.Value : "/", MaxAge = TimeSpan.FromMinutes(2), IsEssential = true };
     private IActionResult Denied(AuthorizationInfo info)
     {
         var original = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri("http://localhost" + info.AuthorizationUrl).Query);
