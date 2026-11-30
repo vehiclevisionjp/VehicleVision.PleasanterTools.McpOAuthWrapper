@@ -1,9 +1,11 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/VehicleVision.PleasanterTools.McpOAuthWrapper/VehicleVision.PleasanterTools.McpOAuthWrapper.csproj" />
+    <Project Path="src/VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules/VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/VehicleVision.PleasanterTools.McpOAuthWrapper.Tests/VehicleVision.PleasanterTools.McpOAuthWrapper.Tests.csproj" />
+    <Project Path="tests/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer.Tests/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer.Tests.csproj" />
   </Folder>
   <Folder Name="/_development/" />
   <Folder Name="/_development/tests/" />
