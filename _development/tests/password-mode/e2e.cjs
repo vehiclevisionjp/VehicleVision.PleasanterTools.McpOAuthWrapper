@@ -1,0 +1,391 @@
+// ID／パスワードモードの通し確認（#216）。Pleasanter 実機（Docker）の Users を、Docker 上のラッパー（Linux）が照合する。
+// 使い方（作業ディレクトリーは git 管理外の temp 配下）:
+//   node e2e.cjs <workdir> <pg|mssql|mysql> setup     管理者のパスワード変更、検証用の利用者の作成（本体が作る＝本体のハッシュ）、DB の最小権限ロールの作成
+//   node e2e.cjs <workdir> <pg|mssql|mysql> local     ローカルの照合（Provider=Local）。分離した読み取り資格情報（PasswordConnectionString）で動かす
+//   node e2e.cjs <workdir> pg ldap                    LDAP のみ（LDAPS）／LDAP+Local／StartTLS／証明書の検証／LDAP 停止中／ユーザーの状態
+//   node e2e.cjs <workdir> pg limit                   試行制限
+// 前提: up.sh（DB・Pleasanter）、ldap-up.sh（OpenLDAP。ldap のとき）、dotnet publish -c Release -o <workdir>/wrapper を済ませる。
+// 出力にパスワード・ハッシュ・キーの値は含めない。
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { execFileSync } = require('child_process');
+const L = require('./lib.cjs');
+
+const W = L.workdir;
+const ENV = { ...process.env, MSYS_NO_PATHCONV: '1' };
+const docker = (...a) => execFileSync('docker', a, { encoding: 'utf8', env: ENV, stdio: ['ignore', 'pipe', 'pipe'] });
+const PORT = 18216;
+const ISSUER = `http://127.0.0.1:${PORT}/`;
+const CALLBACK = 'http://127.0.0.1:18299/callback';
+const checks = [];
+const check = (name, ok, detail = '') => { checks.push([name, ok]); console.log(ok ? 'OK  ' : 'NG  ', name, detail); };
+
+// 試験用の秘密（利用者のパスワード・ロールのパスワード）。初回に乱数で作り、workdir の users.env に置く。
+const usersEnvFile = path.join(W, 'users.env');
+function userSecrets() {
+  if (!fs.existsSync(usersEnvFile)) {
+    const r = () => 'Aa1!' + crypto.randomBytes(12).toString('hex');
+    fs.writeFileSync(usersEnvFile, ['LOCAL_PW', 'LDAPLOCAL_PW', 'ROLE_READER_PW', 'ROLE_PW_PW'].map(k => `${k}=${r()}`).join('\n') + '\n');
+  }
+  return L.readEnv(usersEnvFile);
+}
+const S = userSecrets();
+const ldapSecrets = () => L.readEnv(path.join(W, 'ldap.env'));
+
+const users = {
+  // [loginId, 状態の設定（SQL の SET 句）, API キーを作るか]
+  vvlocal1: { key: true }, vvlocal2: { key: true, set: 'Disabled', value: true }, vvlocal3: { key: true, set: 'Lockout', value: true },
+  vvlocal4: { key: true, set: 'LoginExpirationLimit', value: "'2000-01-01'" }, vvlocal5: { key: false },
+  vvlocal6: { key: true, blank: true }, vvlocal7: { key: true, settings: '{"DisableApi":true}' },
+  vvlocal8: { key: true, set: 'PasswordExpirationTime', value: "'2000-01-01'" }, vvlocal9: { key: true },
+  ldapuser1: { key: true, blank: true }, ldapuser22: { key: true, ldapLocal: true }, ['dom\\ldapuser3']: { key: true, blank: true }
+};
+
+async function setup() {
+  const adm = new L.Session();
+  await adm.login('Administrator', 'pleasanter');
+  await adm.post('/users/changepasswordatlogin', { Users_LoginId: 'Administrator', Users_Password: 'pleasanter', Users_ChangedPassword: L.secrets.ADMIN_NEW_PASSWORD, Users_ChangedPasswordValidator: L.secrets.ADMIN_NEW_PASSWORD, ControlId: 'ChangePasswordAtLogin' });
+  await adm.post('/users/createapikey', { ControlId: 'CreateApiKey' });
+  const adminKey = L.sql(`SELECT ${L.C('ApiKey')} FROM ${L.T('Users')} WHERE ${L.C('UserId')} = 1`);
+  for (const [loginId, def] of Object.entries(users)) {
+    const password = def.ldapLocal ? S.LDAPLOCAL_PW : S.LOCAL_PW;
+    const r = await L.apiPost('/api/users/create', { ApiKey: adminKey, LoginId: loginId, Name: loginId, Password: password, MailAddress: `${loginId.replace(/\\/g, '_')}@example.invalid`, TenantId: 1 });
+    console.log('作成', loginId, r.json && r.json.StatusCode);
+    if (def.key) {
+      const s = new L.Session();
+      await s.login(loginId, password);
+      await s.post('/users/createapikey', { ControlId: 'CreateApiKey' });
+    }
+  }
+  // 状態の設定（SQL）。LDAP が作る行と同じく、Password が空の行も作る。
+  const t = L.T('Users'), q = s => s.replace(/'/g, "''");
+  for (const [loginId, def] of Object.entries(users)) {
+    const where = `${L.C('LoginId')} = '${q(loginId)}'`;
+    if (def.set) { L.sql(`UPDATE ${t} SET ${L.C(def.set)} = ${typeof def.value === 'boolean' ? L.BOOL(def.value) : def.value} WHERE ${where}`); }
+    if (def.blank) { L.sql(`UPDATE ${t} SET ${L.C('Password')} = '' WHERE ${where}`); }
+    if (def.settings) { L.sql(`UPDATE ${t} SET ${L.C('UserSettings')} = '${def.settings}' WHERE ${where}`); }
+  }
+  roles();
+  console.log('setup 完了');
+}
+
+function roles() {
+  // 最小権限のロール。ほかのモードの読み取り（9 列）と、Password などの読み取り（6 列）を分ける。
+  const reader = ['TenantId', 'UserId', 'LoginId', 'ApiKey', 'Disabled', 'Lockout', 'LoginExpirationLimit', 'LoginExpirationPeriod', 'LastLoginTime'];
+  const pw = ['TenantId', 'UserId', 'LoginId', 'Password', 'PasswordExpirationTime', 'UserSettings'];
+  roleSql('vv216_reader', S.ROLE_READER_PW, reader);
+  roleSql('vv216_pw', S.ROLE_PW_PW, pw);
+}
+
+function roleSql(name, password, columns) {
+  const cols = columns.map(L.C).join(', ');
+  if (L.kind === 'pg') {
+    L.sql(`DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='${name}') THEN CREATE ROLE ${name} LOGIN PASSWORD '${password}'; END IF; END $$`);
+    L.sql(`GRANT CONNECT ON DATABASE "Implem.Pleasanter" TO ${name}`);
+    L.sql(`GRANT USAGE ON SCHEMA "Implem.Pleasanter" TO ${name}`);
+    L.sql(`GRANT SELECT (${cols}) ON ${L.T('Users')} TO ${name}`);
+  } else if (L.kind === 'mssql') {
+    L.sql(`IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name='${name}') CREATE LOGIN ${name} WITH PASSWORD='${password}', CHECK_POLICY=OFF`);
+    L.sql(`IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name='${name}') CREATE USER ${name} FOR LOGIN ${name}`);
+    L.sql(`GRANT SELECT ON ${L.T('Users')} (${cols}) TO ${name}`);
+  } else {
+    L.sql(`CREATE USER IF NOT EXISTS '${name}'@'%' IDENTIFIED BY '${password}'`);
+    L.sql(`GRANT SELECT (${cols}) ON \`Implem.Pleasanter\`.\`Users\` TO '${name}'@'%'`);
+  }
+}
+
+function connString(role, password) {
+  const db = `vv216-${L.kind}-db`;
+  if (L.kind === 'pg') { return `Server=${db};Database=Implem.Pleasanter;UID=${role};PWD=${password};Search Path='"Implem.Pleasanter"'`; }
+  if (L.kind === 'mssql') { return `Server=${db},1433;Database=Implem.Pleasanter;UID=${role};PWD=${password};TrustServerCertificate=True`; }
+  return `Server=${db};Database=Implem.Pleasanter;UID=${role};PWD=${password}`;
+}
+
+// ---- ラッパー（Docker、Linux）----
+let certB64;
+function certificate() {
+  if (certB64) { return certB64; }
+  const dir = path.join(W, 'wrapper-cert');
+  fs.mkdirSync(dir, { recursive: true });
+  const run = (...a) => execFileSync('openssl', a, { stdio: 'ignore' });
+  run('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', path.join(dir, 'k.pem'), '-out', path.join(dir, 'c.pem'), '-days', '2', '-subj', '/CN=vv216 oauth');
+  run('pkcs12', '-export', '-inkey', path.join(dir, 'k.pem'), '-in', path.join(dir, 'c.pem'), '-out', path.join(dir, 'c.pfx'), '-passout', 'pass:');
+  certB64 = fs.readFileSync(path.join(dir, 'c.pfx')).toString('base64');
+  return certB64;
+}
+
+function startWrapper(general, { separatePasswordRole = true, logLevel = 'Information' } = {}) {
+  const dir = path.join(W, 'wrapper');
+  fs.rmSync(path.join(dir, 'App_Data', 'Wrapper'), { recursive: true, force: true });
+  fs.mkdirSync(path.join(dir, 'App_Data', 'Parameters'), { recursive: true });
+  const g = {
+    Enabled: true, Issuer: ISSUER, PleasanterUrl: `http://vv216-${L.kind}-app:8080/`, TenantId: 1, AllowDevelopmentHttp: true,
+    SigningCertificateBase64: certificate(), EncryptionCertificateBase64: certificate(),
+    Clients: [{ ClientId: 'vv216', DisplayName: 'vv216 test', RedirectUris: [CALLBACK] }],
+    PleasanterSession: { AllowInternalHttp: true }, LoginModes: ['Password'], ...general
+  };
+  fs.writeFileSync(path.join(dir, 'App_Data', 'Parameters', 'General.json'), JSON.stringify(g));
+  const rds = { Dbms: { pg: 'PostgreSQL', mssql: 'SQLServer', mysql: 'MySQL' }[L.kind], Provider: 'Local', UserConnectionString: connString('vv216_reader', S.ROLE_READER_PW), SqlCommandTimeOut: 30 };
+  if (separatePasswordRole) { rds.PasswordConnectionString = connString('vv216_pw', S.ROLE_PW_PW); }
+  fs.writeFileSync(path.join(dir, 'App_Data', 'Parameters', 'Rds.json'), JSON.stringify(rds));
+  try { docker('rm', '-f', 'vv216-wrapper'); } catch { /* なし */ }
+  const args = ['run', '-d', '--name', 'vv216-wrapper', '--network', 'vv216-net', '-p', `127.0.0.1:${PORT}:8080`, '-v', `${dir}:/app`, '-v', `${path.join(W, 'ldap-certs')}:/certs:ro`, '-w', '/app',
+    '-e', 'ASPNETCORE_ENVIRONMENT=Development', '-e', 'ASPNETCORE_URLS=http://0.0.0.0:8080', '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1',
+    '-e', `Logging__LogLevel__Default=${logLevel}`, 'mcr.microsoft.com/dotnet/sdk:10.0', 'dotnet', 'VehicleVision.PleasanterTools.McpOAuthWrapper.dll'];
+  docker(...args);
+}
+async function waitWrapper() {
+  for (let i = 0; i < 60; i++) {
+    try { const r = await fetch(ISSUER + 'health/live'); if (r.ok) { return; } } catch { /* 待つ */ }
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  throw new Error('wrapper did not start: ' + wrapperLogsAll().slice(-2000));
+}
+const wrapperLogs = () => { try { const r = execFileSync('docker', ['logs', 'vv216-wrapper'], { encoding: 'utf8', env: ENV, stdio: ['ignore', 'pipe', 'pipe'] }); return r; } catch (e) { return String(e.stdout || '') + String(e.stderr || ''); } };
+const wrapperLogsAll = () => { const r = require('child_process').spawnSync('docker', ['logs', 'vv216-wrapper'], { encoding: 'utf8', env: ENV }); return (r.stdout || '') + (r.stderr || ''); };
+
+// ---- OAuth クライアント（ブラウザーの代わりに Cookie の入れ物だけを持つ）----
+class Browser {
+  constructor() { this.jar = new Map(); }
+  header() { return [...this.jar].map(([k, v]) => `${k}=${v}`).join('; '); }
+  store(res) {
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(';'); const i = pair.indexOf('=');
+      const name = pair.slice(0, i), value = pair.slice(i + 1);
+      if (/expires=Thu, 01 Jan 1970/i.test(c) || value === '') { this.jar.delete(name); } else { this.jar.set(name, value); }
+    }
+  }
+  async req(url, init = {}) {
+    // ラッパーの OAuth の入口には、接続元ごとに 1 分 30 回の制限がある。試験の連続送信では、待ってやり直す。
+    for (let i = 0; i < 12; i++) {
+      const res = await this.once(url, init);
+      if (res.status !== 429) { return res; }
+      await new Promise(r => setTimeout(r, 10000));
+    }
+    throw new Error('429 が続きました');
+  }
+  async once(url, init) {
+    const res = await fetch(url.startsWith('http') ? url : ISSUER.replace(/\/$/, '') + url, { redirect: 'manual', ...init, headers: { cookie: this.header(), ...(init.headers || {}) } });
+    this.store(res);
+    return res;
+  }
+  async post(url, form) { return this.req(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form).toString() }); }
+}
+const decode = s => s.replace(/&#x([0-9A-F]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+const hidden = (html, name) => decode((html.match(new RegExp(`name="${name}"[^>]*value="([^"]*)"`)) || [])[1] || '');
+const alertText = html => { const m = html.match(/role="alert">([\s\S]*?)<\/div>/); return m ? decode(m[1]).trim() : ''; };
+const verifier = 'v'.repeat(43);
+const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+const authorizeUrl = () => `${ISSUER}connect/authorize?` + new URLSearchParams({ client_id: 'vv216', response_type: 'code', redirect_uri: CALLBACK, scope: 'mcp offline_access', state: 'st', code_challenge: challenge, code_challenge_method: 'S256', resource: ISSUER + 'mcp' });
+
+// パスワードのログインを送る。戻り値: { html, consent（同意画面なら true）, alert }
+async function passwordLogin(b, loginId, password, { page } = {}) {
+  const res = await b.req(authorizeUrl());
+  const html = page ?? await res.text();
+  const action = decode((html.match(/<form[^>]*action="([^"]*account\/password[^"]*)"/) || [])[1] || '');
+  const form = { __RequestVerificationToken: hidden(html, '__RequestVerificationToken'), requestTicket: hidden(html, 'requestTicket'), decision: 'login', loginId };
+  if (password !== undefined) { form.password = password; }
+  const post = await b.post(action, form);
+  const body = await post.text();
+  if (process.env.DEBUG) { console.log('DEBUG', post.status, action, body.slice(0, 1500)); }
+  return { status: post.status, html: body, consent: /name="ticket"/.test(body), alert: alertText(body) };
+}
+// 同意からトークン・MCP まで。成功なら { token, mcp, tools }。
+async function approveAndUse(b, r) {
+  const action = decode((r.html.match(/<form[^>]*action="([^"]*account\/consent[^"]*)"/) || [])[1] || '');
+  const post = await b.post(action, { __RequestVerificationToken: hidden(r.html, '__RequestVerificationToken'), requestTicket: hidden(r.html, 'requestTicket'), ticket: hidden(r.html, 'ticket'), decision: 'approve' });
+  const step = await b.req(post.headers.get('location'));
+  const code = new URL(step.headers.get('location')).searchParams.get('code');
+  const tokenRes = await fetch(ISSUER + 'connect/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', client_id: 'vv216', code, redirect_uri: CALLBACK, code_verifier: verifier, resource: ISSUER + 'mcp' }).toString() });
+  const tokenText = await tokenRes.text();
+  const access = JSON.parse(tokenText).access_token;
+  const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer ' + access };
+  const init = await fetch(ISSUER + 'mcp', { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'vv216', version: '1' } } }) });
+  const session = init.headers.get('mcp-session-id');
+  await init.text();
+  const list = await fetch(ISSUER + 'mcp', { method: 'POST', headers: { ...headers, 'mcp-session-id': session }, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) });
+  const text = await list.text();
+  const tools = (text.match(/"name"\s*:/g) || []).length;
+  return { tokenText, mcp: init.status, tools };
+}
+const ok = async (loginId, password) => { const b = new Browser(); return passwordLogin(b, loginId, password).then(r => ({ r, b })); };
+
+function sqlSnapshot(loginId) {
+  return L.sql(`SELECT ${['Password', 'Lockout', 'LockoutCounter', 'LastLoginTime', 'UpdatedTime', 'Ver'].map(L.C).join(', ')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = '${loginId}'`);
+}
+
+async function local() {
+  startWrapper({ PasswordLogin: { Provider: 'Local', MaxAttemptsPerIp: 500, MaxAttemptsPerLoginId: 500, MaxAttemptsPerLoginIdAndIp: 100 } }, { logLevel: 'Trace' });
+  await waitWrapper();
+  const FAIL = 'ログインできません。ID とパスワードを確認し、時間を置いて再試行してください。';
+  const before = sqlSnapshot('vvlocal1');
+  const { r, b } = await ok('vvlocal1', S.LOCAL_PW);
+  check('本体が作ったユーザーのパスワードで同意画面へ進む（ハッシュ方式の一致）', r.consent, r.alert);
+  const used = await approveAndUse(b, r);
+  check('トークンを取得でき、MCP の initialize が 200 で tools/list が 20 件', used.mcp === 200 && used.tools === 20, `mcp=${used.mcp} tools=${used.tools}`);
+  const upper = await ok('VVLOCAL1', S.LOCAL_PW);
+  check('ID の大文字小文字を区別しない', upper.r.consent);
+  const wrong = (await ok('vvlocal1', S.LOCAL_PW + 'x')).r, ghost = (await ok('nobody-here', S.LOCAL_PW)).r;
+  check('誤パスワード・存在しない ID は同じメッセージ', wrong.alert === FAIL && ghost.alert === FAIL && !wrong.consent && !ghost.consent, wrong.alert === ghost.alert ? '' : 'differ');
+  check('空のパスワード・パスワード未送信は拒否', !(await ok('vvlocal1', '')).r.consent && !(await ok('vvlocal1', undefined)).r.consent);
+  check('許可文字外（* ( ) 空白）の ID は拒否', (await Promise.all(['vvlocal*', 'a)(b', 'a b'].map(i => ok(i, S.LOCAL_PW)))).every(x => !x.r.consent));
+  for (const id of ['vvlocal2', 'vvlocal3', 'vvlocal4', 'vvlocal7']) {
+    const x = (await ok(id, S.LOCAL_PW)).r;
+    check(`${{ vvlocal2: '無効', vvlocal3: 'ロック', vvlocal4: '利用期限切れ', vvlocal7: 'API 禁止' }[id]}は正パスワードでも同じメッセージで拒否`, !x.consent && x.alert === FAIL, x.alert.slice(0, 40));
+  }
+  const empty = (await ok('vvlocal6', S.LOCAL_PW)).r;
+  check('Password が空の行は照合の対象にしない', !empty.consent && empty.alert === FAIL, empty.alert.slice(0, 40) + ' ' + empty.status);
+  const expired = (await ok('vvlocal8', S.LOCAL_PW)).r;
+  check('パスワード期限切れは認証後に変更の案内（同意へ進まない）', !expired.consent && /パスワードの有効期限が切れています/.test(expired.alert), expired.alert.slice(0, 30));
+  check('期限切れの利用者でも誤パスワードでは案内しない', (await ok('vvlocal8', 'x')).r.alert === FAIL);
+  const nokey = (await ok('vvlocal5', S.LOCAL_PW)).r;
+  check('API キーが未発行の利用者は案内（同意へ進まない）', !nokey.consent && /API キーが未発行/.test(nokey.alert), nokey.alert.slice(0, 30));
+  // 本体の失敗回数・最終ログインを更新しない（読み取り専用）
+  const after = sqlSnapshot('vvlocal1');
+  check('Users の Password・Lockout・LockoutCounter・LastLoginTime・UpdatedTime・Ver が変わらない', before === after, before === after ? '' : 'changed');
+  // 秘密がどこにも残らない
+  const logs = wrapperLogsAll();
+  const hash = crypto.createHash('sha512').update(S.LOCAL_PW).digest('hex');
+  const leaks = [S.LOCAL_PW, S.LOCAL_PW + 'x', hash, 'vvlocal1', 'VVLOCAL1', 'nobody-here'].filter(x => logs.includes(x));
+  check('ラッパーのログ（Trace）にパスワード・ハッシュ・ID が出ない', leaks.length === 0, leaks.map(x => x.slice(0, 4) + '…').join(','));
+  check('ログに成功と失敗の分類（UserId・経路）は残る', /パスワードログインを確認しました（UserId \d+、経路 Local）/.test(logs) && /パスワードログインに失敗しました/.test(logs));
+  check('トークンの応答にパスワード・ハッシュ・API キーが無い', !used.tokenText.includes(S.LOCAL_PW) && !used.tokenText.includes(hash) && !/[0-9a-f]{128}/.test(used.tokenText));
+  const stateDir = path.join(W, 'wrapper', 'App_Data', 'Wrapper');
+  const files = [];
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); e.isDirectory() ? walk(p) : files.push(p); } };
+  walk(stateDir);
+  const apiKey = L.sql(`SELECT ${L.C('ApiKey')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = 'vvlocal1'`);
+  const stateLeaks = files.filter(f => { const c = fs.readFileSync(f).toString('latin1'); return c.includes(S.LOCAL_PW) || c.includes(hash) || c.includes(apiKey); });
+  check('OAuth の状態（SQLite・鍵）にパスワード・ハッシュ・API キーが残らない', stateLeaks.length === 0, `${files.length} ファイル`);
+  // OAuth のエンドポイントへ送られたパスワードの拒否
+  const bad = await fetch(ISSUER + 'connect/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'password', client_id: 'vv216', username: 'vvlocal1', password: S.LOCAL_PW }).toString() });
+  check('/connect/token へ送られたパスワードは 400 で拒否', bad.status === 400 && !(await bad.text()).includes(S.LOCAL_PW));
+  check('/connect/authorize のクエリのパスワードは 400 で拒否', (await fetch(authorizeUrl() + '&password=x')).status === 400);
+  // 最小権限の確認
+  if (L.kind === 'pg') {
+    const denied = (() => { try { execFileSync('docker', ['exec', '-e', 'PGPASSWORD=' + S.ROLE_READER_PW, 'vv216-pg-db', 'psql', '-h', 'localhost', '-U', 'vv216_reader', '-d', 'Implem.Pleasanter', '-At', '-c', 'SELECT "Password" FROM "Implem.Pleasanter"."Users" LIMIT 1'], { env: ENV, stdio: 'pipe' }); return false; } catch { return true; } })();
+    check('通常の読み取りロールは Password 列を読めない（分離した資格情報だけが読める）', denied);
+  }
+}
+
+async function limit() {
+  startWrapper({ PasswordLogin: { Provider: 'Local', MaxAttemptsPerIp: 12, MaxAttemptsPerLoginId: 8, MaxAttemptsPerLoginIdAndIp: 3 } });
+  await waitWrapper();
+  const LIMIT = '試行回数が上限';
+  for (let i = 0; i < 3; i++) { await ok('vvlocal9', 'bad' + i); }
+  const blocked = (await ok('vvlocal9', S.LOCAL_PW)).r;
+  check('同じ ID・同じ接続元の 3 回の失敗の後は、正パスワードでも拒否', !blocked.consent && blocked.alert.includes(LIMIT), blocked.alert.slice(0, 20));
+  check('別の ID は影響を受けない', (await ok('vvlocal1', S.LOCAL_PW)).r.consent);
+  for (let i = 0; i < 3; i++) { await ok('ghost-user', 'bad'); }
+  check('存在しない ID も同じ上限で数える（ID の存在を区別させない）', (await ok('ghost-user', 'bad')).r.alert.includes(LIMIT));
+  // 接続元ごとの上限（12）。ここまでで 3+1+1+3+1=9 回
+  for (let i = 0; i < 5; i++) { await ok('spray' + i, 'bad'); }
+  check('接続元ごとの上限は ID を変えても超えられない', (await ok('vvlocal2', S.LOCAL_PW)).r.alert.includes(LIMIT));
+  const logs = wrapperLogsAll();
+  check('上限の発動がログに残り、パスワード・ID は含まない', logs.includes('試行回数が上限に達しました') && !logs.includes(S.LOCAL_PW) && !logs.includes('ghost-user'));
+}
+
+async function ldap() {
+  const ls = ldapSecrets();
+  const base = 'dc=example,dc=test';
+  const ldapGeneral = (provider, root, extra = {}) => ({
+    PasswordLogin: {
+      Provider: provider, MaxAttemptsPerIp: 500, MaxAttemptsPerLoginId: 500, MaxAttemptsPerLoginIdAndIp: 100,
+      Ldap: { LdapSearchRoot: root, LdapSearchProperty: 'uid', LdapSyncUser: `cn=search,${base}`, LdapSyncPassword: ls.LDAP_SEARCH_PASSWORD, CaCertificatePath: '/certs/ca.crt', TimeoutSeconds: 10,
+        LdapLoginPattern: '{loginId}@example.test', LdapAuthenticationType: 'Secure', NetBiosDomainName: 'EXAMPLE', ...extra }
+    }
+  });
+  const FAIL = 'ログインできません。ID とパスワードを確認し、時間を置いて再試行してください。';
+  const attempt = async (id, pw) => (await ok(id, pw)).r;
+
+  // 1. LDAP のみ（LDAPS）
+  startWrapper(ldapGeneral('LDAP', `ldaps://vv216-ldap:636/${base}`), { logLevel: 'Trace' });
+  await waitWrapper();
+  let r = await ok('ldapuser1', ls.LDAP_USER_PASSWORD);
+  check('[LDAP/LDAPS] 正しい LDAP パスワードで同意へ進む（Users の行あり・Password は空）', r.r.consent, r.r.alert);
+  const used = await approveAndUse(r.b, r.r);
+  check('[LDAP/LDAPS] トークンと MCP（tools/list 20 件）', used.mcp === 200 && used.tools === 20);
+  check('[LDAP] 誤パスワード・存在しない ID・空パスワードは同じメッセージ',
+    (await attempt('ldapuser1', ls.LDAP_USER_PASSWORD + 'x')).alert === FAIL && (await attempt('nobody', ls.LDAP_USER_PASSWORD)).alert === FAIL && !(await attempt('ldapuser1', '')).consent);
+  const ghost = await attempt('ldapuser2', ls.LDAP_USER2_PASSWORD);
+  check('[LDAP] LDAP が通っても Users に行がない利用者は拒否（同じメッセージ。ラッパーは Users を作らない）', !ghost.consent && ghost.alert === FAIL);
+  check('[LDAP] Users に行は作られていない', L.sql(`SELECT COUNT(*) FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = 'ldapuser2'`) === '0');
+  const inj = await Promise.all(['ldapuser*', 'ldapuser1)(uid=*', '*'].map(i => attempt(i, ls.LDAP_USER_PASSWORD)));
+  check('[LDAP] フィルターの特殊文字を含む ID は拒否（入口の許可文字とエスケープ）', inj.every(x => !x.consent));
+  check('[LDAP] LDAP のみのとき、ローカルのパスワードは使われない', !(await attempt('ldapuser22', S.LDAPLOCAL_PW)).consent && (await attempt('ldapuser22', ls.LDAP_USER2_PASSWORD)).consent);
+  check('[LDAP] バックスラッシュを含む ID（エスケープ対象）が通る', (await attempt('dom\\ldapuser3', ls.LDAP_USER3_PASSWORD)).consent);
+  L.sql(`UPDATE ${L.T('Users')} SET ${L.C('Disabled')} = ${L.BOOL(true)} WHERE ${L.C('LoginId')} = 'ldapuser22'`);
+  const dis = await attempt('ldapuser22', ls.LDAP_USER2_PASSWORD);
+  check('[LDAP] LDAP が通っても Users が無効なら拒否（本体は LDAP 成功でも無効なら使えない）', !dis.consent && dis.alert === FAIL);
+  L.sql(`UPDATE ${L.T('Users')} SET ${L.C('Disabled')} = ${L.BOOL(false)} WHERE ${L.C('LoginId')} = 'ldapuser22'`);
+  let logs = wrapperLogsAll();
+  const secrets = [ls.LDAP_USER_PASSWORD, ls.LDAP_USER2_PASSWORD, ls.LDAP_USER3_PASSWORD, ls.LDAP_SEARCH_PASSWORD, S.LDAPLOCAL_PW];
+  check('[LDAP] ログ（Trace）に LDAP・ローカルのパスワード・検索用アカウントのパスワードが出ない', !secrets.some(x => logs.includes(x)));
+  check('[LDAP] ログに ID（ldapuser1 など）が出ない', !['ldapuser1', 'ldapuser2', 'ldapuser22', 'nobody'].some(x => logs.includes(x)));
+  check('[LDAP] ADSI だけの項目を設定したときは起動時の警告（使われない）', /LdapLoginPattern/.test(logs) && /LdapAuthenticationType/.test(logs) && /NetBiosDomainName/.test(logs));
+  const stateDir = path.join(W, 'wrapper', 'App_Data', 'Wrapper'); const files = [];
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); e.isDirectory() ? walk(p) : files.push(p); } };
+  walk(stateDir);
+  check('[LDAP] OAuth の状態に LDAP のパスワードが残らない', !files.some(f => secrets.some(x => fs.readFileSync(f).toString('latin1').includes(x))));
+
+  // 2. LDAP 停止中（LDAP のみ）
+  docker('stop', 'vv216-ldap');
+  const down = await attempt('ldapuser1', ls.LDAP_USER_PASSWORD);
+  check('[LDAP] LDAP の停止中は、同じメッセージで拒否', !down.consent && down.alert === FAIL);
+  check('[LDAP] 停止がログに接続エラーとして区別して残る', /LDAP を検証できませんでした/.test(wrapperLogsAll()));
+  docker('start', 'vv216-ldap');
+  await new Promise(res => setTimeout(res, 8000));
+
+  // 3. LDAP+Local
+  startWrapper(ldapGeneral('LDAP+Local', `ldaps://vv216-ldap:636/${base}`));
+  await waitWrapper();
+  check('[LDAP+Local] LDAP のパスワードで入れる', (await attempt('ldapuser22', ls.LDAP_USER2_PASSWORD)).consent);
+  check('[LDAP+Local] LDAP が失敗しても、ローカルのパスワードが正しければ入れる（本体に合わせる）', (await attempt('ldapuser22', S.LDAPLOCAL_PW)).consent);
+  check('[LDAP+Local] どちらでもないパスワードは拒否', !(await attempt('ldapuser22', 'wrong-pw')).consent);
+  check('[LDAP+Local] LDAP にいないローカルの利用者（vvlocal1）はローカルで入れる', (await attempt('vvlocal1', S.LOCAL_PW)).consent);
+  check('[LDAP+Local] LDAP が作る行（Password が空）は LDAP の誤パスワードで入れない', !(await attempt('ldapuser1', S.LOCAL_PW)).consent);
+  docker('stop', 'vv216-ldap');
+  check('[LDAP+Local] LDAP の停止中も、ローカルの利用者は入れる', (await attempt('ldapuser22', S.LDAPLOCAL_PW)).consent && (await attempt('vvlocal1', S.LOCAL_PW)).consent);
+  check('[LDAP+Local] LDAP の停止中、LDAP だけの利用者（Password が空）は入れない', !(await attempt('ldapuser1', ls.LDAP_USER_PASSWORD)).consent && !(await attempt('ldapuser1', '')).consent);
+  docker('start', 'vv216-ldap');
+  await new Promise(res => setTimeout(res, 8000));
+
+  // 4. StartTLS
+  startWrapper(ldapGeneral('LDAP', `ldap://vv216-ldap:389/${base}`));
+  await waitWrapper();
+  check('[StartTLS] ldap:// でも StartTLS を張って認証できる', (await attempt('ldapuser1', ls.LDAP_USER_PASSWORD)).consent);
+  check('[StartTLS] 誤パスワードは拒否', !(await attempt('ldapuser1', 'wrong-pw')).consent);
+
+  // 5. 証明書の検証
+  const rejects = async (label, general, stage = '(接続|StartTLS)') => {
+    startWrapper(general); await waitWrapper();
+    const x = await attempt('ldapuser1', ls.LDAP_USER_PASSWORD);
+    const logText = wrapperLogsAll();
+    check(label, !x.consent && x.alert === FAIL && new RegExp('LDAP を検証できませんでした（段階 ' + stage).test(logText), (logText.match(/段階 [^、]+、[^）]+/) || [''])[0]);
+  };
+  await rejects('[TLS] ホスト名が証明書と一致しない（別名 vv216-ldap-alt、LDAPS）は拒否', ldapGeneral('LDAP', `ldaps://vv216-ldap-alt:636/${base}`));
+  await rejects('[TLS] ホスト名が証明書と一致しない（StartTLS）は拒否', ldapGeneral('LDAP', `ldap://vv216-ldap-alt:389/${base}`));
+  await rejects('[TLS] 信頼されない CA（LDAPS）は拒否', ldapGeneral('LDAP', `ldaps://vv216-ldap:636/${base}`, { CaCertificatePath: '/certs/other-ca.crt' }));
+  await rejects('[TLS] 信頼されない CA（StartTLS）は拒否', ldapGeneral('LDAP', `ldap://vv216-ldap:389/${base}`, { CaCertificatePath: '' }));
+  await rejects('[TLS] CA を指定せずシステムの信頼に無い証明書（LDAPS）は拒否', ldapGeneral('LDAP', `ldaps://vv216-ldap:636/${base}`, { CaCertificatePath: '' }));
+  // 6. 検索用アカウントの誤り
+  await rejects('[LDAP] 検索用アカウントのパスワード誤りは、検証できない扱いで拒否', ldapGeneral('LDAP', `ldaps://vv216-ldap:636/${base}`, { LdapSyncPassword: 'wrong-sync-pw' }), '検索用アカウントのバインド');
+  // 7. 設定の誤り（起動時に拒否）
+  startWrapper({ PasswordLogin: { Provider: 'LDAP', Ldap: { LdapSearchRoot: 'http://x/dc=y' } } });
+  await new Promise(res => setTimeout(res, 6000));
+  check('[設定] LdapSearchRoot が ldap(s):// でなければ起動を拒否', /LdapSearchRoot/.test(wrapperLogsAll()) && !(await fetch(ISSUER + 'health/live').then(r => r.ok, () => false)));
+}
+
+(async () => {
+  const cmd = process.argv[4];
+  if (cmd === 'setup') { await setup(); }
+  else if (cmd === 'roles') { roles(); }
+  else if (cmd === 'local') { await local(); }
+  else if (cmd === 'limit') { await limit(); }
+  else if (cmd === 'ldap') { await ldap(); }
+  else { console.log('unknown command'); process.exit(2); }
+  const ng = checks.filter(c => !c[1]);
+  if (checks.length) { console.log(`\n${checks.length - ng.length}/${checks.length} 項目 OK`); }
+  process.exit(ng.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

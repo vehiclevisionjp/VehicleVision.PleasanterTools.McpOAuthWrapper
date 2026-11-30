@@ -355,6 +355,29 @@ public sealed partial class BridgeFlowTests
     }
 
     [Fact]
+    public async Task サブパス構成でもパスワードのフォームの送信先と戻り先にサブパスが付き同意まで通る()
+    {
+        using var factory = new BridgeFactory(issuer: SubIssuer, dynamicRegistration: true, configure: o =>
+        {
+            o.AllowIssuerSubPath = true;
+            o.LoginModes = ["Password"];
+        });
+        using var browser = factory.Browser();
+        var page = await PageAsync(browser, SubAuthorizationUrl());
+        var action = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(page, "<form[^>]*action=\"([^\"]*account/password[^\"]*)\"").Groups[1].Value);
+        Assert.StartsWith(Sub + "/account/password?culture=", action);
+        Assert.Contains("/wrapper/account/assets/", page);
+        using var post = await browser.PostAsync(action, new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["decision"] = "login", ["loginId"] = "alice", ["password"] = GoodPassword, ["requestTicket"] = Hidden(page, "requestTicket"),
+            ["__RequestVerificationToken"] = Hidden(page, "__RequestVerificationToken")
+        }));
+        var consent = await post.Content.ReadAsStringAsync();
+        Assert.Contains("name=\"ticket\"", consent);
+        Assert.Contains("action=\"" + Sub + "/account/consent", consent);
+    }
+
+    [Fact]
     public void 本体と同じ方式のハッシュと既知の値が一致する()
     {
         // SHA-512（UTF-8、16 進小文字）。"abc" の既知の値（FIPS 180-4 の例）。
