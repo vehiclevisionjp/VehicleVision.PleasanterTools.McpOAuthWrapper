@@ -48,4 +48,11 @@
   <data name="SecurityNote" xml:space="preserve">
     <value>El wrapper no almacena su clave API. Puede desconectarse desde la aplicación en cualquier momento.</value>
   </data>
+  <data name="StepLoginPleasanter" xml:space="preserve"><value>Iniciar sesión con Pleasanter</value></data>
+  <data name="LoginWithPleasanter" xml:space="preserve"><value>Iniciar sesión con Pleasanter</value></data>
+  <data name="Retry" xml:space="preserve"><value>Reintentar</value></data>
+  <data name="SessionUnavailable" xml:space="preserve"><value>No se puede verificar la conexión. Póngase en contacto con el administrador.</value></data>
+  <data name="SessionNotConfirmed" xml:space="preserve"><value>No se pudo confirmar su inicio de sesión en Pleasanter. Pida al administrador que compruebe que el contenedor y Pleasanter se publican con el mismo nombre de host.</value></data>
+  <data name="SessionChanged" xml:space="preserve"><value>El estado de inicio de sesión en Pleasanter cambió, por lo que no se puede aprobar la conexión. Empiece de nuevo.</value></data>
+  <data name="SecurityNoteSession" xml:space="preserve"><value>La cookie de inicio de sesión de Pleasanter solo se usa para identificarle y el contenedor no la almacena. Puede revocar una conexión aprobada desde la aplicación.</value></data>
 </root>

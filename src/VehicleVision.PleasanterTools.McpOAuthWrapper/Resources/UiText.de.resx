@@ -48,4 +48,11 @@
   <data name="SecurityNote" xml:space="preserve">
     <value>Der Wrapper speichert Ihren API-Schlüssel nicht. Sie können die Verbindung jederzeit in der App trennen.</value>
   </data>
+  <data name="StepLoginPleasanter" xml:space="preserve"><value>Mit Pleasanter anmelden</value></data>
+  <data name="LoginWithPleasanter" xml:space="preserve"><value>Mit Pleasanter anmelden</value></data>
+  <data name="Retry" xml:space="preserve"><value>Erneut versuchen</value></data>
+  <data name="SessionUnavailable" xml:space="preserve"><value>Die Verbindung kann nicht überprüft werden. Wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="SessionNotConfirmed" xml:space="preserve"><value>Ihre Pleasanter-Anmeldung konnte nicht bestätigt werden. Bitten Sie Ihren Administrator zu prüfen, ob Wrapper und Pleasanter unter demselben Hostnamen veröffentlicht sind.</value></data>
+  <data name="SessionChanged" xml:space="preserve"><value>Der Anmeldestatus in Pleasanter hat sich geändert, die Verbindung kann nicht genehmigt werden. Beginnen Sie von vorn.</value></data>
+  <data name="SecurityNoteSession" xml:space="preserve"><value>Das Pleasanter-Anmelde-Cookie dient nur zur Identifizierung und wird vom Wrapper nicht gespeichert. Eine genehmigte Verbindung kann in der App widerrufen werden.</value></data>
 </root>

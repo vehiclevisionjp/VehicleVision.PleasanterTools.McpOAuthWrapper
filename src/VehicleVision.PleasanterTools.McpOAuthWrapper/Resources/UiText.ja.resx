@@ -48,4 +48,11 @@
   <data name="SecurityNote" xml:space="preserve">
     <value>API キーはラッパーに保存されません。許可した接続はアプリ側から解除できます。</value>
   </data>
+  <data name="StepLoginPleasanter" xml:space="preserve"><value>Pleasanter でログイン</value></data>
+  <data name="LoginWithPleasanter" xml:space="preserve"><value>Pleasanter でログイン</value></data>
+  <data name="Retry" xml:space="preserve"><value>もう一度試す</value></data>
+  <data name="SessionUnavailable" xml:space="preserve"><value>接続を確認できません。管理者へ連絡してください。</value></data>
+  <data name="SessionNotConfirmed" xml:space="preserve"><value>Pleasanter のログインを確認できませんでした。管理者へ、ラッパーと Pleasanter の公開の構成（同じホスト名か）の確認を依頼してください。</value></data>
+  <data name="SessionChanged" xml:space="preserve"><value>Pleasanter のログイン状態が変わったため、接続を許可できません。最初からやり直してください。</value></data>
+  <data name="SecurityNoteSession" xml:space="preserve"><value>Pleasanter のログイン情報（Cookie）は本人の確認にだけ使い、ラッパーに保存されません。許可した接続はアプリ側から解除できます。</value></data>
 </root>

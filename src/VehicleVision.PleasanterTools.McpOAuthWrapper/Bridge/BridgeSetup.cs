@@ -43,6 +43,7 @@ public static class BridgeSetup
             throw new InvalidOperationException("MaxDynamicClients は 1～10000 で設定してください。");
         }
 
+        ValidateLoginModes(options);
         _ = TimeZoneInfo.FindSystemTimeZoneById(options.DatabaseTimeZoneId);
         var allowHttp = options.AllowDevelopmentHttp && builder.Environment.IsDevelopment();
         if (options.AllowDevelopmentHttp && !builder.Environment.IsDevelopment())
@@ -56,7 +57,11 @@ public static class BridgeSetup
             throw new InvalidOperationException("Issuer は専用ホストのルート URL を指定してください。");
         }
 
-        options.PleasanterUrl = ValidateUrl(options.PleasanterUrl, allowHttp);
+        options.PleasanterUrl = ValidateUrl(options.PleasanterUrl, allowHttp, options.PleasanterSession.AllowInternalHttp);
+        if (!string.IsNullOrWhiteSpace(options.PleasanterSession.PublicUrl))
+        {
+            options.PleasanterSession.PublicUrl = ValidateUrl(options.PleasanterSession.PublicUrl, allowHttp);
+        }
         foreach (var uri in options.AllowedRedirectUris.Concat(options.Clients.SelectMany(c => c.RedirectUris)))
         {
             ValidateRedirect(uri, allowHttp);
@@ -97,6 +102,8 @@ public static class BridgeSetup
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton(rds);
         builder.Services.AddSingleton<IPleasanterConnectionFactory, PleasanterConnectionFactory>();
+        // 利用者の Cookie を扱う専用の HTTP クライアント。中継用の共有クライアントとは分ける。
+        builder.Services.AddSingleton<IPleasanterSessionVerifier>(_ => new PleasanterSessionVerifier(options));
         builder.Services.AddScoped<IPleasanterUserStore, PleasanterUserStore>();
         var redis = options.StateStore.Equals("Redis", StringComparison.OrdinalIgnoreCase);
         if (!redis && !options.StateStore.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
@@ -256,6 +263,7 @@ public static class BridgeSetup
             await scope.ServiceProvider.GetRequiredService<OAuthState>().Database.EnsureCreatedAsync();
         }
 
+        WarnSessionConfiguration(app, options);
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
         foreach (var client in options.Clients)
         {
@@ -278,6 +286,24 @@ public static class BridgeSetup
                 }
                 catch (OpenIddictExceptions.ConcurrencyException) when (retry < 2) { }
             }
+        }
+    }
+
+    // Cookie は同じホスト名でしか届かない（Pleasanter は Domain を付けない）。別ホストなら本人確認が常に失敗する。
+    private static void WarnSessionConfiguration(WebApplication app, BridgeOptions options)
+    {
+        if (!options.UsesPleasanterSessionLogin)
+        {
+            return;
+        }
+
+        var issuerHost = new Uri(options.Issuer).Host;
+        var publicHost = new Uri(options.PleasanterDisplayUrl).Host;
+        if (!string.Equals(issuerHost, publicHost, StringComparison.OrdinalIgnoreCase))
+        {
+            app.Logger.LogWarning("Pleasanter ログイン再利用モードでは、Issuer のホスト（{IssuerHost}）と Pleasanter の公開ホスト（{PublicHost}）が"
+                + "同じ名前でないと Cookie が届かず、本人確認が常に失敗します。同じホスト名でパスにより振り分けてください。"
+                + "PleasanterUrl に内部の URL を指定する場合は PleasanterSession:PublicUrl に公開 URL を指定してください。", issuerHost, publicHost);
         }
     }
 
@@ -363,13 +389,84 @@ public static class BridgeSetup
         return certificate;
     }
 
-    private static string ValidateUrl(string value, bool allowHttp)
+    private static void ValidateLoginModes(BridgeOptions options)
+    {
+        foreach (var mode in options.LoginModes)
+        {
+            if (!mode.Equals(BridgeOptions.ApiKeyMode, StringComparison.OrdinalIgnoreCase)
+                && !mode.Equals(BridgeOptions.PleasanterSessionMode, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("LoginModes は ApiKey、PleasanterSession のいずれかを指定してください。");
+            }
+        }
+
+        if (options.LoginModes.Select(x => x.ToUpperInvariant()).Distinct().Count() != options.LoginModes.Count)
+        {
+            throw new InvalidOperationException("LoginModes に同じモードを重複して指定できません。");
+        }
+
+        if (!options.UsesPleasanterSessionLogin)
+        {
+            return;
+        }
+
+        var session = options.PleasanterSession;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(session.CookieName, "^[A-Za-z0-9._-]{1,64}$"))
+        {
+            throw new InvalidOperationException("PleasanterSession の CookieName は英数字と . _ - の 64 文字以内で指定してください。");
+        }
+
+        // ReturnUrl に付けるのは同一ホストのパスだけ。絶対 URL・// 始まり・クエリは受け付けない。
+        if (!session.LoginPath.StartsWith('/') || session.LoginPath.StartsWith("//") || session.LoginPath.Contains('?')
+            || session.LoginPath.Contains('#') || session.LoginPath.Contains('\\') || session.LoginPath.Any(char.IsControl))
+        {
+            throw new InvalidOperationException("PleasanterSession の LoginPath は / で始まる同一ホストのパスを指定してください。");
+        }
+
+        if (session.TimeoutSeconds is < 1 or > 60)
+        {
+            throw new InvalidOperationException("PleasanterSession の TimeoutSeconds は 1～60 で設定してください。");
+        }
+    }
+
+    // コンテナ間の HTTP として許す接続先。ループバック、プライベート・リンクローカルの IP、ドットを含まない名前（Docker・Kubernetes のサービス名）、
+    // .internal・.local・.localhost・.svc・.cluster.local で終わる名前に限る。公開の名前や IP は許可しない。
+    internal static bool IsInternalHost(Uri uri)
+    {
+        if (uri.IsLoopback)
+        {
+            return true;
+        }
+
+        if (System.Net.IPAddress.TryParse(uri.Host.Trim('[', ']'), out var address))
+        {
+            if (address.IsIPv4MappedToIPv6)
+            {
+                address = address.MapToIPv4();
+            }
+
+            if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+            {
+                return address.IsIPv6LinkLocal || address.IsIPv6UniqueLocal;
+            }
+
+            var bytes = address.GetAddressBytes();
+            return bytes[0] == 10 || (bytes[0] == 172 && bytes[1] is >= 16 and <= 31) || (bytes[0] == 192 && bytes[1] == 168)
+                || (bytes[0] == 169 && bytes[1] == 254);
+        }
+
+        var host = uri.IdnHost.ToLowerInvariant();
+        return !host.Contains('.') || new[] { ".internal", ".local", ".localhost", ".svc", ".cluster.local" }.Any(host.EndsWith);
+    }
+
+    private static string ValidateUrl(string value, bool allowHttp, bool allowInternalHttp = false)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || !string.IsNullOrEmpty(uri.UserInfo)
             || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)
-            || (uri.Scheme != "https" && !(allowHttp && uri.Scheme == "http" && uri.IsLoopback)))
+            || (uri.Scheme != "https" && !(allowHttp && uri.Scheme == "http" && uri.IsLoopback)
+                && !(allowInternalHttp && uri.Scheme == "http" && IsInternalHost(uri))))
         {
-            throw new InvalidOperationException("接続 URL は HTTPS URL が必要です。HTTP はローカル開発専用です。");
+            throw new InvalidOperationException("接続 URL は HTTPS URL が必要です。HTTP はローカル開発専用です（コンテナ間の HTTP は PleasanterSession:AllowInternalHttp と内部ホストの指定が必要です）。");
         }
         // redirect URI は完全一致が必要なため、この補完の対象にしない。
         return value.EndsWith('/') ? value : value + "/";

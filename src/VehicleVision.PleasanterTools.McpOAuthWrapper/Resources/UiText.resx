@@ -48,4 +48,11 @@
   <data name="SecurityNote" xml:space="preserve">
     <value>Your API key is not stored by the wrapper. You can disconnect from the app at any time.</value>
   </data>
+  <data name="StepLoginPleasanter" xml:space="preserve"><value>Sign in with Pleasanter</value></data>
+  <data name="LoginWithPleasanter" xml:space="preserve"><value>Sign in with Pleasanter</value></data>
+  <data name="Retry" xml:space="preserve"><value>Try again</value></data>
+  <data name="SessionUnavailable" xml:space="preserve"><value>The connection cannot be verified. Contact your administrator.</value></data>
+  <data name="SessionNotConfirmed" xml:space="preserve"><value>Your Pleasanter sign-in could not be confirmed. Ask your administrator to check that the wrapper and Pleasanter are published under the same host name.</value></data>
+  <data name="SessionChanged" xml:space="preserve"><value>Your Pleasanter sign-in state changed, so the connection cannot be approved. Start over.</value></data>
+  <data name="SecurityNoteSession" xml:space="preserve"><value>Your Pleasanter sign-in cookie is used only to identify you and is not stored by the wrapper. You can revoke an approved connection from the app.</value></data>
 </root>
