@@ -351,4 +351,34 @@ public sealed partial class BridgeFlowTests
         using var factory = new BridgeFactory(configure: o => o.McpPath = mcpPath);
         Assert.Throws<InvalidOperationException>(() => factory.Browser());
     }
+
+    [Fact]
+    public async Task 公開のMCPのパスを変えたあとの動的登録の再登録は_許可リソースを現在の値へ更新する()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mcp-bridge-test-" + Guid.NewGuid().ToString("N"));
+        var body = new StringContent("{\"client_name\":\"dcr\",\"redirect_uris\":[\"" + Callback + "\"],\"token_endpoint_auth_method\":\"none\"}", System.Text.Encoding.UTF8, "application/json");
+        string clientId;
+        using (var first = new BridgeFactory(root: root, dynamicRegistration: true))
+        using (var browser = first.Browser())
+        {
+            using var response = await browser.PostAsync("/connect/register", body);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            clientId = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("client_id").GetString()!;
+            using var ok = await browser.GetAsync(AuthorizationUrl().Replace("client_id=test-client", "client_id=" + clientId));
+            Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        }
+
+        // 公開のパスを変えて再起動。登録済みのクライアントは、古いリソースのままなので、そのままでは認可できない。
+        using var second = new BridgeFactory(root: root, dynamicRegistration: true, configure: o => o.McpPath = "/wrapper/mcp");
+        using var secondBrowser = second.Browser();
+        var url = SubAuthorizationUrl("", "/wrapper/mcp").Replace("client_id=test-client", "client_id=" + clientId);
+        using var stale = await secondBrowser.GetAsync(url);
+        Assert.NotEqual(HttpStatusCode.OK, stale.StatusCode);
+        // 同じ内容で再登録すると、同じ client_id のまま、許可リソースが更新される。
+        using var again = await secondBrowser.PostAsync("/connect/register", new StringContent(await body.ReadAsStringAsync(), System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.Created, again.StatusCode);
+        Assert.Equal(clientId, JsonDocument.Parse(await again.Content.ReadAsStringAsync()).RootElement.GetProperty("client_id").GetString());
+        using var fresh = await secondBrowser.GetAsync(url);
+        Assert.Equal(HttpStatusCode.OK, fresh.StatusCode);
+    }
 }
