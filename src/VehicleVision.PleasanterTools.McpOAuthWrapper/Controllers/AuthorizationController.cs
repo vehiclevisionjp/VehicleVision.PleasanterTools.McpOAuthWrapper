@@ -17,14 +17,14 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers;
 public sealed record ConsentView(string ClientName, string RedirectUri, string ActionUrl,
     string PleasanterUrl, bool AllowSharedKey, string RequestTicket, string? Error = null,
     string? Ticket = null, string? LoginId = null, string? KeyDescription = null,
-    bool ShowApiKey = true, string? PleasanterLoginUrl = null);
+    bool ShowApiKey = true, string? PleasanterLoginUrl = null, bool ShowPassword = false, string? PasswordActionUrl = null);
 
 [EnableRateLimiting("oauth")]
 [RequestSizeLimit(16384)]
 public sealed class AuthorizationController(BridgeOptions options, IPleasanterUserStore users,
     IOpenIddictApplicationManager applications, LoginGuard guard, IBridgeState state, IDataProtectionProvider protection,
     Microsoft.Extensions.Localization.IStringLocalizer<UiText> text, IPleasanterSessionVerifier verifier,
-    ILogger<AuthorizationController> logger)
+    ILogger<AuthorizationController> logger, PasswordLoginService? passwordLogin = null)
     : Controller
 {
     private ITimeLimitedDataProtector Protector<T>() => protection.CreateProtector("OAuth.Consent.v2", typeof(T).Name).ToTimeLimitedDataProtector();
@@ -80,7 +80,7 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
         // 戻り先（LocalRedirect）は PathBase を含む URL にする。
         var info = new AuthorizationInfo(Request.PathBase + Request.Path + Request.QueryString, request.RedirectUri!, name);
         // Pleasanter ログインだけが有効なら、API キーの画面を出さずに本人確認へ進む。
-        if (!options.UsesApiKeyLogin)
+        if (!options.UsesApiKeyLogin && !options.UsesPasswordLogin)
         {
             return Redirect(SessionUrl(info));
         }
@@ -199,6 +199,95 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
         return await ConsentViewAsync(info, authenticated, owner, BridgeOptions.ApiKeyMode, cancellationToken);
     }
 
+    // ID／パスワードモード（規約 7 の特例 1）。パスワードはこの POST だけで受け、OAuth のエンドポイントへは送らない。
+    // 検証の直後に参照を手放し、ログ・状態・トークン・エラーへ出さない。失敗の理由は利用者に区別して見せない。
+    [HttpPost("/account/password")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> PasswordLogin([FromForm] string? requestTicket, [FromForm] string? decision, CancellationToken cancellationToken)
+    {
+        // ID とパスワードはアクションの引数にしない。MVC は Trace レベルで引数の値を記録するため、引数にすると
+        // ログの設定次第でパスワードが残る。フォームから直接読み、ローカル変数だけで扱う。
+        var form = await Request.ReadFormAsync(cancellationToken);
+        var loginId = form["loginId"].ToString();
+        var password = form["password"].ToString();
+        if (!options.UsesPasswordLogin || passwordLogin is null)
+        {
+            return NotFound();
+        }
+
+        var info = Unprotect<AuthorizationInfo>(requestTicket);
+        if (info is null)
+        {
+            return BadRequest();
+        }
+
+        if (decision == "deny")
+        {
+            return Denied(info);
+        }
+
+        var limits = options.PasswordLogin;
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var normalized = loginId.Trim().ToLowerInvariant();
+        var keys = new List<string> { $"pw-ip:{ip}" };
+        var capacities = new List<int> { limits.MaxAttemptsPerIp };
+        if (normalized.Length is > 0 and <= 256)
+        {
+            // 存在しない ID も同じ鍵で数える（ID の存在を応答で区別させない）。
+            keys.Add($"pw-idip:{options.TenantId}:{normalized}|{ip}");
+            capacities.Add(limits.MaxAttemptsPerLoginIdAndIp);
+            keys.Add($"pw-id:{options.TenantId}:{normalized}");
+            capacities.Add(limits.MaxAttemptsPerLoginId);
+        }
+
+        var allowed = true;
+        for (var i = 0; i < keys.Count && allowed; i++)
+        {
+            allowed = await guard.TryAttemptKeyAsync(keys[i], capacities[i], cancellationToken);
+        }
+
+        if (!allowed)
+        {
+            logger.LogWarning("パスワードログインの試行回数が上限に達しました（接続元 {Ip}）。", ip);
+            return View("Consent", ViewFor(info, text["PasswordLimited"].Value));
+        }
+
+        if (decision != "login" || !passwordLogin.IsAcceptableInput(loginId, password))
+        {
+            return View("Consent", ViewFor(info, text["PasswordLoginFailed"].Value));
+        }
+
+        // 検証が済んだらパスワードの参照を手放す（この先で使わない）。
+        var result = await passwordLogin.AuthenticateAsync(loginId, password, cancellationToken);
+        password = "";
+        if (result.Status == PasswordLoginStatus.Failed)
+        {
+            logger.LogInformation("パスワードログインに失敗しました（経路 {Route}、{Reason}、接続元 {Ip}）。", result.Route, result.Reason, ip);
+            return View("Consent", ViewFor(info, text["PasswordLoginFailed"].Value));
+        }
+
+        foreach (var key in keys)
+        {
+            await guard.ReleaseKeyAsync(key, cancellationToken);
+        }
+
+        if (result.Status == PasswordLoginStatus.PasswordExpired)
+        {
+            logger.LogInformation("パスワードログインは認証できましたが、パスワードの期限が切れています（経路 {Route}）。", result.Route);
+            return View("Consent", ViewFor(info, text["PasswordExpired"].Value));
+        }
+
+        var user = result.User!;
+        if (string.IsNullOrWhiteSpace(user.ApiKey))
+        {
+            logger.LogInformation("パスワードログインを確認しましたが、API キーが未発行です（UserId {UserId}）。", user.UserId);
+            return View("Consent", ViewFor(info, text["MissingKeyPassword"].Value));
+        }
+
+        logger.LogInformation("パスワードログインを確認しました（UserId {UserId}、経路 {Route}）。", user.UserId, result.Route);
+        return await ConsentViewAsync(info, user, user, BridgeOptions.PasswordMode, cancellationToken);
+    }
+
     private async Task<IActionResult> ConsentViewAsync(AuthorizationInfo info, PleasanterUser authenticated, PleasanterUser owner,
         string mode, CancellationToken cancellationToken)
     {
@@ -246,6 +335,14 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
                 await state.ConsumeConsentAsync(identity.Nonce, cancellationToken);
                 logger.LogWarning("同意の確定時に Pleasanter のログイン状態が変わっていたため拒否しました（{Status}）。", check.Status);
                 return View("Consent", ViewFor(info, text["SessionChanged"].Value));
+            }
+        }
+        else if (identity.LoginMode == BridgeOptions.PasswordMode)
+        {
+            if (!options.UsesPasswordLogin)
+            {
+                await state.ConsumeConsentAsync(identity.Nonce, cancellationToken);
+                return BadRequest();
             }
         }
         else if (identity.LoginMode != BridgeOptions.ApiKeyMode)
@@ -311,7 +408,8 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
         return new(info.ClientName, info.RedirectUri, CultureUrl("/account/login"), options.PleasanterDisplayUrl,
             options.UsesApiKeyLogin && options.SharedApiKeyUserId.HasValue, Protect(info with { Attempt = 0 }), error,
             ShowApiKey: options.UsesApiKeyLogin,
-            PleasanterLoginUrl: options.UsesPleasanterSessionLogin ? Request.PathBase + "/account/pleasanter" : null);
+            PleasanterLoginUrl: options.UsesPleasanterSessionLogin ? Request.PathBase + "/account/pleasanter" : null,
+            ShowPassword: options.UsesPasswordLogin, PasswordActionUrl: CultureUrl("/account/password"));
     }
 
     // 転送を許した Cookie だけを組み立てて本人を確認する。クライアント IP は信頼できるプロキシ経由の値だけを渡す。

@@ -23,7 +23,7 @@ public static class BridgeSetup
             .AddEnvironmentVariables("MCP_RDS_").Build();
         var rds = rdsConfig.Get<RdsOptions>() ?? throw new InvalidOperationException("Rds.json が必要です。");
         if (rds.Provider != "Local" || string.IsNullOrWhiteSpace(rds.UserConnectionString)
-            || rds.UserConnectionString.Contains('#') || rds.SqlCommandTimeOut is < 1 or > 120)
+            || rds.UserConnectionString.Contains('#') || rds.PasswordConnectionString.Contains('#') || rds.SqlCommandTimeOut is < 1 or > 120)
         {
             throw new InvalidOperationException("Rds.json に読み取り専用 UserConnectionString と 1～120 秒のタイムアウトを設定してください。");
         }
@@ -113,6 +113,18 @@ public static class BridgeSetup
         // 利用者の Cookie を扱う専用の HTTP クライアント。中継用の共有クライアントとは分ける。
         builder.Services.AddSingleton<IPleasanterSessionVerifier>(_ => new PleasanterSessionVerifier(options));
         builder.Services.AddScoped<IPleasanterUserStore, PleasanterUserStore>();
+        if (options.UsesPasswordLogin)
+        {
+            builder.Services.AddScoped<IPleasanterCredentialStore, PleasanterCredentialStore>();
+            if (options.PasswordLogin.UsesLdap)
+            {
+                builder.Services.AddSingleton<ILdapAuthenticator, NovellLdapAuthenticator>();
+            }
+
+            builder.Services.AddScoped<PasswordLoginService>(provider => new PasswordLoginService(options,
+                provider.GetRequiredService<IPleasanterCredentialStore>(), provider.GetRequiredService<IPleasanterUserStore>(),
+                provider.GetService<ILdapAuthenticator>()));
+        }
         var redis = options.StateStore.Equals("Redis", StringComparison.OrdinalIgnoreCase);
         if (!redis && !options.StateStore.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
         {
@@ -274,6 +286,14 @@ public static class BridgeSetup
         }
 
         WarnSessionConfiguration(app, options);
+        if (options.UsesPasswordLogin && options.PasswordLogin.UsesLdap)
+        {
+            foreach (var name in options.PasswordLogin.Ldap.IgnoredSettings())
+            {
+                app.Logger.LogWarning("PasswordLogin:Ldap の {Name} は、本体では ADSI（Windows）だけが使う項目で、ラッパーは使いません（検索用アカウントで DN を引いて再バインドします）。", name);
+            }
+        }
+
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
         foreach (var client in options.Clients)
         {
@@ -419,15 +439,21 @@ public static class BridgeSetup
         foreach (var mode in options.LoginModes)
         {
             if (!mode.Equals(BridgeOptions.ApiKeyMode, StringComparison.OrdinalIgnoreCase)
-                && !mode.Equals(BridgeOptions.PleasanterSessionMode, StringComparison.OrdinalIgnoreCase))
+                && !mode.Equals(BridgeOptions.PleasanterSessionMode, StringComparison.OrdinalIgnoreCase)
+                && !mode.Equals(BridgeOptions.PasswordMode, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("LoginModes は ApiKey、PleasanterSession のいずれかを指定してください。");
+                throw new InvalidOperationException("LoginModes は ApiKey、PleasanterSession、Password のいずれかを指定してください。");
             }
         }
 
         if (options.LoginModes.Select(x => x.ToUpperInvariant()).Distinct().Count() != options.LoginModes.Count)
         {
             throw new InvalidOperationException("LoginModes に同じモードを重複して指定できません。");
+        }
+
+        if (options.UsesPasswordLogin)
+        {
+            options.PasswordLogin.Validate();
         }
 
         if (!options.UsesPleasanterSessionLogin)

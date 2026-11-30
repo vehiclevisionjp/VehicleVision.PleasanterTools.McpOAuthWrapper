@@ -56,4 +56,14 @@
   <data name="SessionChanged" xml:space="preserve"><value>Your Pleasanter sign-in state changed, so the connection cannot be approved. Start over.</value></data>
   <data name="SecurityNoteSession" xml:space="preserve"><value>Your Pleasanter sign-in cookie is used only to identify you and is not stored by the wrapper. You can revoke an approved connection from the app.</value></data>
   <data name="Expired" xml:space="preserve"><value>The page has expired, or you may have signed out of Pleasanter. Start the connection again from the AI app and sign in again.</value></data>
+  <data name="StepLoginAny" xml:space="preserve"><value>Sign in</value></data>
+  <data name="StepLoginPassword" xml:space="preserve"><value>Sign in with ID and password</value></data>
+  <data name="LoginId" xml:space="preserve"><value>Login ID</value></data>
+  <data name="Password" xml:space="preserve"><value>Password</value></data>
+  <data name="PasswordHelp" xml:space="preserve"><value>Enter your Pleasanter login ID and password. The password is used only for verification and is never stored.</value></data>
+  <data name="PasswordLoginFailed" xml:space="preserve"><value>Unable to sign in. Check your ID and password and try again later.</value></data>
+  <data name="PasswordLimited" xml:space="preserve"><value>Too many attempts. Wait a while and try again.</value></data>
+  <data name="PasswordExpired" xml:space="preserve"><value>Your password has expired. Change it in Pleasanter and sign in again.</value></data>
+  <data name="MissingKeyPassword" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then sign in again.</value></data>
+  <data name="SecurityNotePassword" xml:space="preserve"><value>Passwords and API keys are not stored by the wrapper. The password is used only in memory for verification and discarded immediately. You can disconnect from the app at any time.</value></data>
 </root>

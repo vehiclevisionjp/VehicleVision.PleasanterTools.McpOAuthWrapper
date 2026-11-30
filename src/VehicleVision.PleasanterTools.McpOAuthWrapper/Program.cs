@@ -70,6 +70,11 @@ else
             (!string.Equals(context.Request.Host.Value, issuer.Authority, StringComparison.OrdinalIgnoreCase)
              || context.Request.Scheme != issuer.Scheme))
         { context.Response.StatusCode = 400; return; }
+        // パスワードは、ラッパーのログイン画面の POST だけで受ける。OAuth のエンドポイントへ送られた場合は、処理せず拒否する（規約 7 の特例 1）。
+        if (context.Request.Path.StartsWithSegments("/connect")
+            && (context.Request.Query.ContainsKey("password")
+                || (context.Request.HasFormContentType && (await context.Request.ReadFormAsync()).ContainsKey("password"))))
+        { context.Response.StatusCode = 400; return; }
         context.Response.Headers.CacheControl = "no-store";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";
         context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";

@@ -3,10 +3,10 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge.Kvs;
 
 public sealed class KvsBridgeState(KvsBackend backend) : IBridgeState
 {
-    public async Task<bool> TryAttemptAsync(string id, CancellationToken ct)
+    public async Task<bool> TryAttemptAsync(string id, CancellationToken ct, int limit = 5)
     {
         const string script = "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('PEXPIRE',KEYS[1],900000) end; return n";
-        return (long)await backend.Database.ScriptEvaluateAsync(script, [backend.Key("attempt:" + id)]).WaitAsync(ct) <= 5;
+        return (long)await backend.Database.ScriptEvaluateAsync(script, [backend.Key("attempt:" + id)]).WaitAsync(ct) <= limit;
     }
     // 成功した試行の 1 回分だけを戻す。過去の失敗は残し、成功で制限を回避させない。
     public async Task ReleaseAsync(string id, CancellationToken ct)

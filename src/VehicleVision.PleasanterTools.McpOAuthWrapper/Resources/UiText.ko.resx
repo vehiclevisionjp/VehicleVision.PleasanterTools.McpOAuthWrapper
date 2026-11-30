@@ -56,4 +56,14 @@
   <data name="SessionChanged" xml:space="preserve"><value>Pleasanter의 로그인 상태가 바뀌어 연결을 허용할 수 없습니다. 처음부터 다시 시도하세요.</value></data>
   <data name="SecurityNoteSession" xml:space="preserve"><value>Pleasanter 로그인 쿠키는 본인 확인에만 사용하며 래퍼에 저장되지 않습니다. 허용한 연결은 앱에서 해제할 수 있습니다.</value></data>
   <data name="Expired" xml:space="preserve"><value>페이지가 만료되었거나 Pleasanter에서 로그아웃되었을 수 있습니다. AI 앱에서 연결을 다시 시작하고 다시 로그인하세요.</value></data>
+  <data name="StepLoginAny" xml:space="preserve"><value>로그인</value></data>
+  <data name="StepLoginPassword" xml:space="preserve"><value>ID와 비밀번호로 로그인</value></data>
+  <data name="LoginId" xml:space="preserve"><value>로그인 ID</value></data>
+  <data name="Password" xml:space="preserve"><value>비밀번호</value></data>
+  <data name="PasswordHelp" xml:space="preserve"><value>Pleasanter의 로그인 ID와 비밀번호를 입력하세요. 비밀번호는 확인에만 사용하며 저장하지 않습니다.</value></data>
+  <data name="PasswordLoginFailed" xml:space="preserve"><value>로그인할 수 없습니다. ID와 비밀번호를 확인하고 잠시 후 다시 시도하세요.</value></data>
+  <data name="PasswordLimited" xml:space="preserve"><value>시도 횟수가 한도에 도달했습니다. 잠시 후 다시 시도하세요.</value></data>
+  <data name="PasswordExpired" xml:space="preserve"><value>비밀번호가 만료되었습니다. Pleasanter에서 비밀번호를 변경한 뒤 다시 로그인하세요.</value></data>
+  <data name="MissingKeyPassword" xml:space="preserve"><value>로그인했지만 API 키가 발급되지 않았습니다. Pleasanter에서 발급하거나 관리자에게 요청한 뒤 다시 로그인하세요.</value></data>
+  <data name="SecurityNotePassword" xml:space="preserve"><value>래퍼는 비밀번호와 API 키를 저장하지 않습니다. 비밀번호는 확인을 위해 메모리에서만 사용하고 즉시 폐기합니다. 허용한 연결은 앱에서 해제할 수 있습니다.</value></data>
 </root>
