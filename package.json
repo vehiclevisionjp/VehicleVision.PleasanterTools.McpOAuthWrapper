@@ -7,8 +7,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "tsc --noEmit && sass --no-source-map --style=compressed frontend/styles.scss src/VehicleVision.PleasanterTools.McpOAuthWrapper/wwwroot/assets/app.css && esbuild frontend/app.ts --bundle --minify --target=es2022 --outfile=src/VehicleVision.PleasanterTools.McpOAuthWrapper/wwwroot/assets/app.js",
-    "check": "npm run build && git diff --exit-code -- src/VehicleVision.PleasanterTools.McpOAuthWrapper/wwwroot/assets",
+    "build": "tsc --noEmit && sass --no-source-map --style=compressed frontend/styles.scss src/VehicleVision.PleasanterTools.McpOAuthWrapper/wwwroot/account/assets/app.css && esbuild frontend/app.ts --bundle --minify --target=es2022 --outfile=src/VehicleVision.PleasanterTools.McpOAuthWrapper/wwwroot/account/assets/app.js",
+    "check": "npm run build && git diff --exit-code -- src/VehicleVision.PleasanterTools.McpOAuthWrapper/wwwroot/account/assets",
     "lint:ts": "eslint .",
     "audit": "npm audit --audit-level=moderate",
     "lint:md": "node scripts/markdownlint.mjs",

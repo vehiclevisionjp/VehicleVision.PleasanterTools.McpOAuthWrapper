@@ -16,13 +16,15 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers;
 
 public sealed record ConsentView(string ClientName, string RedirectUri, string ActionUrl,
     string PleasanterUrl, bool AllowSharedKey, string RequestTicket, string? Error = null,
-    string? Ticket = null, string? LoginId = null, string? KeyDescription = null);
+    string? Ticket = null, string? LoginId = null, string? KeyDescription = null,
+    bool ShowApiKey = true, string? PleasanterLoginUrl = null);
 
 [EnableRateLimiting("oauth")]
 [RequestSizeLimit(16384)]
 public sealed class AuthorizationController(BridgeOptions options, IPleasanterUserStore users,
     IOpenIddictApplicationManager applications, LoginGuard guard, IBridgeState state, IDataProtectionProvider protection,
-    Microsoft.Extensions.Localization.IStringLocalizer<UiText> text)
+    Microsoft.Extensions.Localization.IStringLocalizer<UiText> text, IPleasanterSessionVerifier verifier,
+    ILogger<AuthorizationController> logger)
     : Controller
 {
     private ITimeLimitedDataProtector Protector<T>() => protection.CreateProtector("OAuth.Consent.v2", typeof(T).Name).ToTimeLimitedDataProtector();
@@ -74,7 +76,74 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
         var app = await applications.FindByClientIdAsync(request.ClientId!, cancellationToken);
         var name = app is null ? request.ClientId! : await applications.GetDisplayNameAsync(app, cancellationToken) ?? request.ClientId!;
         var info = new AuthorizationInfo(Request.Path + Request.QueryString, request.RedirectUri!, name);
+        // Pleasanter ログインだけが有効なら、API キーの画面を出さずに本人確認へ進む。
+        if (!options.UsesApiKeyLogin)
+        {
+            return Redirect(SessionUrl(info));
+        }
+
         return View("Consent", ViewFor(info));
+    }
+
+    // Pleasanter ログイン再利用モード。利用者の Cookie（転送を許した名前だけ）で本人を確認する。
+    // 未ログインなら Pleasanter のログインへ転送し、ログイン後にこのパスへ戻す。Cookie・応答本文は保存・記録しない。
+    [HttpGet("/account/pleasanter")]
+    public async Task<IActionResult> PleasanterLogin([FromQuery] string? requestTicket, CancellationToken cancellationToken)
+    {
+        if (!options.UsesPleasanterSessionLogin)
+        {
+            return NotFound();
+        }
+
+        var info = Unprotect<AuthorizationInfo>(requestTicket);
+        if (info is null)
+        {
+            return BadRequest();
+        }
+
+        var (check, cookieSent) = await CheckSessionAsync(cancellationToken);
+        if (check.Status == SessionCheck.NotLoggedIn)
+        {
+            // 一度ログインへ送っても戻ってなお未ログインなら、Cookie が届いていない構成の誤りなので、繰り返さない。
+            if (info.Attempt >= 1)
+            {
+                logger.LogWarning("Pleasanter のログイン後も本人を確認できません（Cookie 送信 {CookieSent}）。"
+                    + "ラッパーを Pleasanter と同じホスト名で公開し、Cookie が届く構成か確認してください。", cookieSent);
+                return View("Consent", ViewFor(info, text["SessionNotConfirmed"].Value));
+            }
+
+            return Redirect(LoginRedirect(info with { Attempt = info.Attempt + 1 }));
+        }
+
+        if (check.Status != SessionCheck.Verified)
+        {
+            // 内部ログでは API 無効（403）と想定外の応答を区別し、利用者には一般的な案内だけを返す。
+            logger.LogWarning("Pleasanter の本人確認ができません（{Status}）。API の有効化・テナントと利用者の API 禁止・IP 制限・接続先を確認してください。", check.Status);
+            return View("Consent", ViewFor(info, text["SessionUnavailable"].Value));
+        }
+
+        var user = await VerifiedUserAsync(check, cancellationToken);
+        if (user is null)
+        {
+            logger.LogWarning("Pleasanter の本人確認の結果が Users と一致しません（テナントまたは ID）。");
+            return View("Consent", ViewFor(info, text["SessionUnavailable"].Value));
+        }
+
+        if (!user.CanUseApi(options.DatabaseNow))
+        {
+            logger.LogInformation("Pleasanter のログインを確認しましたが、利用できない状態です（UserId {UserId}）。", user.UserId);
+            return View("Consent", ViewFor(info, text["SessionUnavailable"].Value));
+        }
+
+        if (string.IsNullOrWhiteSpace(user.ApiKey))
+        {
+            logger.LogInformation("Pleasanter のログインを確認しましたが、API キーが未発行です（UserId {UserId}）。", user.UserId);
+            return View("Consent", ViewFor(info, text["MissingKey"].Value));
+        }
+
+        logger.LogInformation("Pleasanter のログインを確認しました（UserId {UserId}）。", user.UserId);
+        // 共通アカウントの選択は API キーモードだけ。ここでは本人のキーを使う。
+        return await ConsentViewAsync(info, user, user, BridgeOptions.PleasanterSessionMode, cancellationToken);
     }
 
     // API キーは OAuth エンドポイントへ送らず、プロトコルのログに混入させない。
@@ -84,6 +153,11 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
         [FromForm] string? keyMode, [FromForm] string? requestTicket, [FromForm] string? decision,
         CancellationToken cancellationToken)
     {
+        if (!options.UsesApiKeyLogin)
+        {
+            return NotFound();
+        }
+
         var info = Unprotect<AuthorizationInfo>(requestTicket);
         if (info is null)
         {
@@ -119,14 +193,20 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
                 text["MissingKey"].Value));
         }
 
+        return await ConsentViewAsync(info, authenticated, owner, BridgeOptions.ApiKeyMode, cancellationToken);
+    }
+
+    private async Task<IActionResult> ConsentViewAsync(AuthorizationInfo info, PleasanterUser authenticated, PleasanterUser owner,
+        string mode, CancellationToken cancellationToken)
+    {
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         await state.CreateConsentAsync(nonce, cancellationToken);
-        var approved = new ApprovedIdentity(authenticated.TenantId, authenticated.UserId, ownerId,
-            McpProxy.Stamp(authenticated.ApiKey), McpProxy.Stamp(owner.ApiKey), Hash(new Uri("http://localhost" + info.AuthorizationUrl).Query), nonce);
+        var approved = new ApprovedIdentity(authenticated.TenantId, authenticated.UserId, owner.UserId,
+            McpProxy.Stamp(authenticated.ApiKey), McpProxy.Stamp(owner.ApiKey), Hash(new Uri("http://localhost" + info.AuthorizationUrl).Query), nonce, mode);
         return View("Consent", ViewFor(info) with
         {
             ActionUrl = CultureUrl("/account/consent"), Ticket = Protect(approved), LoginId = authenticated.LoginId,
-            KeyDescription = ownerId == authenticated.UserId ? text["PersonalPermission"].Value : text["SharedPermission"].Value
+            KeyDescription = owner.UserId == authenticated.UserId ? text["PersonalPermission"].Value : text["SharedPermission"].Value
         });
     }
 
@@ -151,6 +231,23 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
         {
             await state.ConsumeConsentAsync(identity.Nonce, cancellationToken);
             return Denied(info);
+        }
+
+        if (identity.LoginMode == BridgeOptions.PleasanterSessionMode)
+        {
+            // 確認画面の表示後にログアウト・別人へ切り替えた場合に、前の利用者の許可を通さない。
+            var (check, _) = await CheckSessionAsync(cancellationToken);
+            if (!options.UsesPleasanterSessionLogin || check.Status != SessionCheck.Verified || check.UserId != identity.UserId
+                || (check.TenantId is { } tenant && tenant != identity.TenantId))
+            {
+                await state.ConsumeConsentAsync(identity.Nonce, cancellationToken);
+                logger.LogWarning("同意の確定時に Pleasanter のログイン状態が変わっていたため拒否しました（{Status}）。", check.Status);
+                return View("Consent", ViewFor(info, text["SessionChanged"].Value));
+            }
+        }
+        else if (identity.LoginMode != BridgeOptions.ApiKeyMode)
+        {
+            return BadRequest();
         }
         Response.Cookies.Append(ApprovalCookie, ticket!, CookieOptions());
         return LocalRedirect(info.AuthorizationUrl);
@@ -208,11 +305,55 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
         // OpenIddict が登録と完全一致を検証済みの戻り先だけを許可する。
         var callback = new Uri(info.RedirectUri).GetLeftPart(UriPartial.Authority);
         Response.Headers["Content-Security-Policy"] = $"default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; form-action 'self' {callback}; frame-ancestors 'none'; base-uri 'none'";
-        return new(info.ClientName, info.RedirectUri, CultureUrl("/account/login"), options.PleasanterUrl,
-            options.SharedApiKeyUserId.HasValue, Protect(info), error);
+        return new(info.ClientName, info.RedirectUri, CultureUrl("/account/login"), options.PleasanterDisplayUrl,
+            options.UsesApiKeyLogin && options.SharedApiKeyUserId.HasValue, Protect(info with { Attempt = 0 }), error,
+            ShowApiKey: options.UsesApiKeyLogin,
+            PleasanterLoginUrl: options.UsesPleasanterSessionLogin ? "/account/pleasanter" : null);
     }
+
+    // 転送を許した Cookie だけを組み立てて本人を確認する。クライアント IP は信頼できるプロキシ経由の値だけを渡す。
+    private async Task<(SessionResult Result, bool CookieSent)> CheckSessionAsync(CancellationToken cancellationToken)
+    {
+        var cookie = PleasanterSessionCookies.Select(Request.Headers.Cookie.Select(x => x ?? ""), options.PleasanterSession.CookieName);
+        if (cookie is null)
+        {
+            return (new SessionResult(SessionCheck.NotLoggedIn), false);
+        }
+
+        string? clientIp = null;
+        if (options.TrustedProxyAddresses.Count > 0 && HttpContext.Connection.RemoteIpAddress is { } address)
+        {
+            clientIp = (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
+        }
+
+        return (await verifier.VerifyAsync(cookie, clientIp, cancellationToken), true);
+    }
+
+    // 応答のテナントと ID、ログイン ID を Users と突き合わせる。一致しなければ null。
+    private async Task<PleasanterUser?> VerifiedUserAsync(SessionResult check, CancellationToken cancellationToken)
+    {
+        if (check.TenantId is { } tenant && tenant != options.TenantId)
+        {
+            return null;
+        }
+
+        var user = await users.FindByIdAsync(options.TenantId, check.UserId, cancellationToken);
+        if (user is null || (check.LoginId.Length > 0 && !string.Equals(user.LoginId, check.LoginId, StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        return user;
+    }
+
+    private string SessionUrl(AuthorizationInfo info) => CultureUrl("/account/pleasanter") + "&requestTicket="
+        + Uri.EscapeDataString(Protect(info, TimeSpan.FromMinutes(15)));
+
+    // ログイン後の戻り先はパスだけにする（Pleasanter は絶対 URL を受け付けない）。TOTP やメールの確認に時間がかかるため、戻りの票は長めにする。
+    private string LoginRedirect(AuthorizationInfo info) => options.PleasanterSession.LoginPath
+        + "?ReturnUrl=" + Uri.EscapeDataString(SessionUrl(info));
     private static string CultureUrl(string path) => path + "?culture=" + Uri.EscapeDataString(System.Globalization.CultureInfo.CurrentUICulture.Name);
-    private string Protect<T>(T data) => Protector<T>().Protect(JsonSerializer.Serialize(data), TimeSpan.FromMinutes(5));
+    private string Protect<T>(T data, TimeSpan? lifetime = null) => Protector<T>().Protect(JsonSerializer.Serialize(data), lifetime ?? TimeSpan.FromMinutes(5));
     private T? Unprotect<T>(string? value)
     {
         if (string.IsNullOrEmpty(value) || value.Length > 16384)
@@ -234,6 +375,8 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
     private static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     private ForbidResult Reject(string error) => Forbid(new AuthenticationProperties(new Dictionary<string, string?>
     { [OpenIddictServerAspNetCoreConstants.Properties.Error] = error }), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
-    private sealed record ApprovedIdentity(int TenantId, int UserId, int KeyOwnerId, string ApiKeyStamp, string KeyOwnerStamp, string RequestHash, string Nonce);
-    private sealed record AuthorizationInfo(string AuthorizationUrl, string RedirectUri, string ClientName);
+    private sealed record ApprovedIdentity(int TenantId, int UserId, int KeyOwnerId, string ApiKeyStamp, string KeyOwnerStamp, string RequestHash, string Nonce,
+        string LoginMode = BridgeOptions.ApiKeyMode);
+    // Attempt は Pleasanter のログインへ転送した回数。Cookie が届かない構成での転送の繰り返しを止める。
+    private sealed record AuthorizationInfo(string AuthorizationUrl, string RedirectUri, string ClientName, int Attempt = 0);
 }

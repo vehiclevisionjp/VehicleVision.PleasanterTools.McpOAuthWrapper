@@ -44,7 +44,35 @@ public sealed class BridgeOptions
     // 動的登録で作るクライアントの上限。同じ名前と redirect URI は同じクライアントを返す。
     public int MaxDynamicClients { get; set; } = 100;
 
+    // 有効にするログインモード（ApiKey／PleasanterSession）。未指定は ApiKey だけ。
+    // 設定の結合は既定値へ追記されるため、既定を持たせず、読み取り側で補う。
+    public List<string> LoginModes { get; set; } = [];
+    public PleasanterSessionOptions PleasanterSession { get; set; } = new();
+
+    public const string ApiKeyMode = "ApiKey";
+    public const string PleasanterSessionMode = "PleasanterSession";
+
+    public bool UsesApiKeyLogin => LoginModes.Count == 0 || LoginModes.Contains(ApiKeyMode, StringComparer.OrdinalIgnoreCase);
+    public bool UsesPleasanterSessionLogin => LoginModes.Contains(PleasanterSessionMode, StringComparer.OrdinalIgnoreCase);
+    // 利用者へ見せるリンクと表示用の接続先。内部の経路を PleasanterUrl に指定した構成では PublicUrl を使う。
+    public string PleasanterDisplayUrl => string.IsNullOrWhiteSpace(PleasanterSession.PublicUrl) ? PleasanterUrl : PleasanterSession.PublicUrl;
+
     public string Resource => new Uri(new Uri(Issuer), "mcp").AbsoluteUri;
+}
+
+// Pleasanter ログイン再利用モード（同一ドメイン構成）の設定。LoginModes に PleasanterSession を含めたときだけ使う。
+public sealed class PleasanterSessionOptions
+{
+    // 本人確認のために Pleasanter へ渡す Cookie の名前（分割された名前 + C1, C2... も含める）。ほかの Cookie は渡さない。
+    public string CookieName { get; set; } = ".AspNetCore.Cookies";
+    // 未ログインのときに転送する Pleasanter のログインのパス（同一ホスト）。戻り先はラッパーのパスだけを付ける。
+    public string LoginPath { get; set; } = "/users/login";
+    // 利用者に見せる Pleasanter の公開 URL。空なら PleasanterUrl。Cookie が届く条件（同じホスト名）の確認にも使う。
+    public string PublicUrl { get; set; } = "";
+    // PleasanterUrl にコンテナ間の HTTP（内部ホストのみ）を許可する。既定は拒否。
+    public bool AllowInternalHttp { get; set; }
+    // 本人確認の API 呼び出しのタイムアウト（秒）。
+    public int TimeoutSeconds { get; set; } = 10;
 }
 
 public sealed class CloudCertificateOptions

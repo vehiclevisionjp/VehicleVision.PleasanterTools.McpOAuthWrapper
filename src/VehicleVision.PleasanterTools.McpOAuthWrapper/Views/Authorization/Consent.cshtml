@@ -6,13 +6,13 @@
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@Text["Title"] | Pleasanter</title>
-    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-    <link rel="icon" href="/assets/favicon.ico" sizes="any">
-    <link rel="preload" href="/assets/fonts/ZenKakuGothicNew-Regular.latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="/assets/fonts/ZenKakuGothicNew-Regular.kana.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/assets/app-fonts.css" asp-append-version="true">
-    <link rel="stylesheet" href="/assets/app.css" asp-append-version="true">
-    <script src="/assets/app.js" asp-append-version="true" defer></script>
+    <link rel="icon" href="/account/assets/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="/account/assets/favicon.ico" sizes="any">
+    <link rel="preload" href="/account/assets/fonts/ZenKakuGothicNew-Regular.latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/account/assets/fonts/ZenKakuGothicNew-Regular.kana.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/account/assets/app-fonts.css" asp-append-version="true">
+    <link rel="stylesheet" href="/account/assets/app.css" asp-append-version="true">
+    <script src="/account/assets/app.js" asp-append-version="true" defer></script>
 </head>
 <body>
 <main class="shell">
@@ -23,7 +23,7 @@
             <h1 id="page-title">@Text["Title"]</h1>
             <p>@Text["Scope"]</p>
             <ol class="steps" aria-label="@Text["Steps"]">
-                <li aria-current="@(Model.Ticket is null ? "step" : null)"><span>1</span>@Text["StepLogin"]</li>
+                <li aria-current="@(Model.Ticket is null ? "step" : null)"><span>1</span>@(Model.ShowApiKey ? Text["StepLogin"] : Text["StepLoginPleasanter"])</li>
                 <li aria-current="@(Model.Ticket is not null ? "step" : null)"><span>2</span>@Text["StepConsent"]</li>
             </ol>
             <dl class="details">
@@ -45,12 +45,17 @@
                 }
                 </nav>
             }
-            <h2 id="card-title">@(Model.Ticket is null ? Text["StepLogin"] : Text["StepConsent"])</h2>
+            <h2 id="card-title">@(Model.Ticket is null ? (Model.ShowApiKey ? Text["StepLogin"] : Text["StepLoginPleasanter"]) : Text["StepConsent"])</h2>
             @if (Model.Error is not null) { <div class="alert" role="alert">@Model.Error</div> }
             <form method="post" action="@Model.ActionUrl" data-auth-form>
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="requestTicket" value="@Model.RequestTicket">
-                @if (Model.Ticket is null)
+                @if (Model.Ticket is not null)
+                {
+                    <div class="identity"><p><small>@Text["User"]</small><strong>@Model.LoginId</strong></p><p><small>@Text["Permissions"]</small>@Model.KeyDescription</p></div>
+                    <input type="hidden" name="ticket" value="@Model.Ticket">
+                }
+                else if (Model.ShowApiKey)
                 {
                     <div class="field">
                         <label for="api-key">@Text["ApiKey"]</label>
@@ -65,21 +70,24 @@
                         </fieldset>
                     }
                 }
-                else
-                {
-                    <div class="identity"><p><small>@Text["User"]</small><strong>@Model.LoginId</strong></p><p><small>@Text["Permissions"]</small>@Model.KeyDescription</p></div>
-                    <input type="hidden" name="ticket" value="@Model.Ticket">
-                }
                 <div class="actions">
-                    @if (Model.Ticket is null) { <button class="primary" type="submit" name="decision" value="login">@Text["Login"]</button> }
+                    @if (Model.Ticket is null) { if (Model.ShowApiKey) { <button class="primary" type="submit" name="decision" value="login">@Text["Login"]</button> } }
                     else { <button class="primary" type="submit" name="decision" value="approve">@Text["Approve"]</button> }
                     <button type="submit" name="decision" value="deny" formnovalidate>@Text["Cancel"]</button>
                 </div>
             </form>
+            @if (Model.Ticket is null && Model.PleasanterLoginUrl is not null)
+            {
+                <form method="get" action="@Model.PleasanterLoginUrl" class="actions">
+                    <input type="hidden" name="culture" value="@culture">
+                    <input type="hidden" name="requestTicket" value="@Model.RequestTicket">
+                    <button class="@(Model.ShowApiKey ? "" : "primary")" type="submit">@(Model.Error is null ? Text["LoginWithPleasanter"] : Text["Retry"])</button>
+                </form>
+            }
             <p class="support">@Text["MissingBefore"]<a href="@Model.PleasanterUrl" target="_blank" rel="noopener noreferrer">Pleasanter</a>@Text["MissingAfter"]</p>
         </section>
     </div>
-    <footer class="footer">@Text["SecurityNote"]</footer>
+    <footer class="footer">@(Model.ShowApiKey ? Text["SecurityNote"] : Text["SecurityNoteSession"])</footer>
 </main>
 </body>
 </html>

@@ -14,7 +14,7 @@ using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
 
-public sealed class BridgeFlowTests
+public sealed partial class BridgeFlowTests
 {
     [KvsFact]
     public async Task Kvsの別インスタンスと再起動後もトークンを使え失効を共有する()
@@ -896,10 +896,12 @@ public sealed class BridgeFlowTests
         private readonly bool _dynamicRegistration;
         private readonly string _issuer;
         private readonly string _upstream;
+        private readonly Action<IServiceCollection>? _configureServices;
         public BridgeFactory(bool shared = false, bool dynamicRegistration = false,
             string issuer = "http://localhost/", string upstream = "http://localhost/pleasanter/", string? kvsPrefix = null, int maxDynamicClients = 100,
-            string? root = null, Action<BridgeOptions>? configure = null)
+            string? root = null, Action<BridgeOptions>? configure = null, Action<IServiceCollection>? configureServices = null)
         {
+            _configureServices = configureServices;
             Root = root ?? Path.Combine(Path.GetTempPath(), "mcp-bridge-test-" + Guid.NewGuid().ToString("N"));
             KvsPrefix = kvsPrefix ?? "test-" + Guid.NewGuid().ToString("N");
             _shared = shared;
@@ -953,6 +955,7 @@ public sealed class BridgeFlowTests
                 services.AddSingleton<IPleasanterConnectionFactory>(new TestConnectionFactory(this));
                 services.RemoveAll<HttpMessageInvoker>();
                 services.AddSingleton(new HttpMessageInvoker(Upstream));
+                _configureServices?.Invoke(services);
             });
         }
         public HttpClient Browser() => CreateClient(new WebApplicationFactoryClientOptions

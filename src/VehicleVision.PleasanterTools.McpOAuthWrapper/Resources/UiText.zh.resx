@@ -48,4 +48,12 @@
   <data name="SecurityNote" xml:space="preserve">
     <value>包装器不会存储 API 密钥。您可以随时在应用中断开连接。</value>
   </data>
+  <data name="StepLoginPleasanter" xml:space="preserve"><value>使用 Pleasanter 登录</value></data>
+  <data name="LoginWithPleasanter" xml:space="preserve"><value>使用 Pleasanter 登录</value></data>
+  <data name="Retry" xml:space="preserve"><value>重试</value></data>
+  <data name="SessionUnavailable" xml:space="preserve"><value>无法确认连接。请联系管理员。</value></data>
+  <data name="SessionNotConfirmed" xml:space="preserve"><value>无法确认您的 Pleasanter 登录。请管理员检查包装器与 Pleasanter 是否发布在同一主机名下。</value></data>
+  <data name="SessionChanged" xml:space="preserve"><value>Pleasanter 的登录状态已变化，无法批准连接。请重新开始。</value></data>
+  <data name="SecurityNoteSession" xml:space="preserve"><value>Pleasanter 的登录 Cookie 仅用于确认身份，不会保存在包装器中。已批准的连接可在应用端撤销。</value></data>
+  <data name="Expired" xml:space="preserve"><value>页面已过期，或您可能已退出 Pleasanter。请从 AI 应用重新发起连接并重新登录。</value></data>
 </root>
