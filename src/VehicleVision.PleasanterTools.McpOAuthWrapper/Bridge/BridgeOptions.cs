@@ -64,7 +64,12 @@ public sealed class BridgeOptions
     // Issuer のパス部分（末尾の / なし。ルートなら空）。起動時の検証後に使う。
     public string PathBase => new Uri(Issuer).AbsolutePath.TrimEnd('/');
 
-    public string Resource => new Uri(new Uri(Issuer), "mcp").AbsoluteUri;
+    // ラッパーの公開 MCP エンドポイントのパス（Issuer のサブパスからの相対）。既定は /mcp。
+    // Pleasanter 標準の /mcp と同じホストで重ならないよう、別のパスにできる（例 /wrapper/mcp）。
+    // 上流の Pleasanter へは、この設定に関係なく常に /mcp で中継する。
+    public string McpPath { get; set; } = "/mcp";
+
+    public string Resource => new Uri(new Uri(Issuer), McpPath.TrimStart('/')).AbsoluteUri;
 }
 
 // Pleasanter ログイン再利用モード（同一ドメイン構成）の設定。LoginModes に PleasanterSession を含めたときだけ使う。

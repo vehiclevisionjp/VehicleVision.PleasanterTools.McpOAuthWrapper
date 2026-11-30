@@ -9,7 +9,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 // - プロキシが接頭辞を外して届く: 外された接頭辞とみなし、PathBase を設定する
 // - ルートの発見用 URL（RFC 8414・RFC 9728 のパス挿入形式。例 /.well-known/oauth-authorization-server/wrapper）: 同じサブパスのものだけ、
 //   サブパス内の発見用 URL として扱う（他のサブパスのものは通さない）
-public sealed partial class PathBaseMiddleware(RequestDelegate next, string pathBase)
+public sealed partial class PathBaseMiddleware(RequestDelegate next, string pathBase, string mcpPath)
 {
     private readonly PathString _base = new(pathBase);
 
@@ -28,7 +28,7 @@ public sealed partial class PathBaseMiddleware(RequestDelegate next, string path
         {
             var suffix = wellKnown.Groups[2].Value;
             var name = wellKnown.Groups[1].Value;
-            var resource = suffix.Equals(_base.Value + "/mcp", StringComparison.OrdinalIgnoreCase);
+            var resource = suffix.Equals(_base.Value + mcpPath, StringComparison.OrdinalIgnoreCase);
             if (suffix.Equals(_base.Value, StringComparison.OrdinalIgnoreCase) || (name == "oauth-protected-resource" && resource))
             {
                 request.PathBase = _base;

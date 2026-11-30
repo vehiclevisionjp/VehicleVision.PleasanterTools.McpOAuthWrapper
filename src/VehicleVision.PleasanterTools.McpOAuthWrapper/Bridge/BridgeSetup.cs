@@ -44,6 +44,7 @@ public static class BridgeSetup
         }
 
         ValidateLoginModes(options);
+        ValidateMcpPath(options);
         _ = TimeZoneInfo.FindSystemTimeZoneById(options.DatabaseTimeZoneId);
         var allowHttp = options.AllowDevelopmentHttp && builder.Environment.IsDevelopment();
         if (options.AllowDevelopmentHttp && !builder.Environment.IsDevelopment())
@@ -396,6 +397,21 @@ public static class BridgeSetup
             throw new InvalidOperationException($"{purpose}証明書の秘密鍵と有効期限を確認してください。");
         }
         return certificate;
+    }
+
+    // 公開 MCP エンドポイントのパス。/ で始まり、安全なセグメントだけ（末尾の / なし）。ラッパー自身のパスと重ならない。
+    private static void ValidateMcpPath(BridgeOptions options)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(options.McpPath, "^(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$"))
+        {
+            throw new InvalidOperationException("McpPath は / で始まり、英数字と . _ ~ - だけのセグメントを / で区切って指定してください（末尾の / なし。例 /wrapper/mcp）。");
+        }
+
+        var first = options.McpPath.Split('/', StringSplitOptions.RemoveEmptyEntries)[0];
+        if (first is "connect" or "account" or "health")
+        {
+            throw new InvalidOperationException("McpPath は、ラッパーの OAuth・画面・ヘルスチェックのパス（/connect・/account・/health）の下には置けません。");
+        }
     }
 
     private static void ValidateLoginModes(BridgeOptions options)
