@@ -56,4 +56,14 @@
   <data name="SessionChanged" xml:space="preserve"><value>El estado de inicio de sesión en Pleasanter cambió, por lo que no se puede aprobar la conexión. Empiece de nuevo.</value></data>
   <data name="SecurityNoteSession" xml:space="preserve"><value>La cookie de inicio de sesión de Pleasanter solo se usa para identificarle y el contenedor no la almacena. Puede revocar una conexión aprobada desde la aplicación.</value></data>
   <data name="Expired" xml:space="preserve"><value>La página ha caducado o es posible que haya cerrado sesión en Pleasanter. Inicie de nuevo la conexión desde la aplicación de IA e inicie sesión otra vez.</value></data>
+  <data name="StepLoginAny" xml:space="preserve"><value>Iniciar sesión</value></data>
+  <data name="StepLoginPassword" xml:space="preserve"><value>Iniciar sesión con ID y contraseña</value></data>
+  <data name="LoginId" xml:space="preserve"><value>ID de inicio de sesión</value></data>
+  <data name="Password" xml:space="preserve"><value>Contraseña</value></data>
+  <data name="PasswordHelp" xml:space="preserve"><value>Introduzca su ID de inicio de sesión y su contraseña de Pleasanter. La contraseña solo se usa para verificar y no se guarda.</value></data>
+  <data name="PasswordLoginFailed" xml:space="preserve"><value>No se puede iniciar sesión. Compruebe el ID y la contraseña e inténtelo de nuevo más tarde.</value></data>
+  <data name="PasswordLimited" xml:space="preserve"><value>Demasiados intentos. Espere un momento e inténtelo de nuevo.</value></data>
+  <data name="PasswordExpired" xml:space="preserve"><value>Su contraseña ha caducado. Cámbiela en Pleasanter e inicie sesión de nuevo.</value></data>
+  <data name="MissingKeyPassword" xml:space="preserve"><value>Ha iniciado sesión, pero no se ha emitido ninguna clave de API. Emítala en Pleasanter o consulte a su administrador e inicie sesión de nuevo.</value></data>
+  <data name="SecurityNotePassword" xml:space="preserve"><value>El wrapper no guarda las contraseñas ni las claves de API. La contraseña se usa solo en memoria para verificar y se descarta de inmediato. Puede desconectarse desde la aplicación en cualquier momento.</value></data>
 </root>

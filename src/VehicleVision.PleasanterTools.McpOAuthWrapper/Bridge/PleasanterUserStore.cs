@@ -34,21 +34,28 @@ public interface IPleasanterUserStore
 public interface IPleasanterConnectionFactory
 {
     DbConnection Create();
+    // ID／パスワードモードが Password などを読む接続。PasswordConnectionString が未設定なら通常の読み取り接続を使う。
+    DbConnection CreatePasswordReader() => Create();
 }
 
 public sealed class PleasanterConnectionFactory(RdsOptions options) : IPleasanterConnectionFactory
 {
-    public DbConnection Create() => options.Dbms.ToLowerInvariant() switch
+    public DbConnection Create() => Create(options.UserConnectionString);
+
+    public DbConnection CreatePasswordReader() => Create(string.IsNullOrWhiteSpace(options.PasswordConnectionString)
+        ? options.UserConnectionString : options.PasswordConnectionString);
+
+    private DbConnection Create(string connectionString) => options.Dbms.ToLowerInvariant() switch
     {
-        "postgresql" => new NpgsqlConnection(options.UserConnectionString),
-        "sqlserver" => CreateSqlServer(),
-        "mysql" => new MySqlConnection(options.UserConnectionString),
+        "postgresql" => new NpgsqlConnection(connectionString),
+        "sqlserver" => CreateSqlServer(connectionString),
+        "mysql" => new MySqlConnection(connectionString),
         _ => throw new InvalidOperationException("対応していない Dbms です。")
     };
 
-    private SqlConnection CreateSqlServer()
+    private static SqlConnection CreateSqlServer(string connectionString)
     {
-        var builder = new SqlConnectionStringBuilder { ConnectionString = options.UserConnectionString };
+        var builder = new SqlConnectionStringBuilder { ConnectionString = connectionString };
         // Strict の指定は維持し、それ以外は暗号化を必須にする。
         if (builder.Encrypt != SqlConnectionEncryptOption.Strict)
         {

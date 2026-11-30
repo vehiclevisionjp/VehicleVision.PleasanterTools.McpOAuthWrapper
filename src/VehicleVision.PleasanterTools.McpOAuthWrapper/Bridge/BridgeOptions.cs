@@ -48,12 +48,16 @@ public sealed class BridgeOptions
     // 設定の結合は既定値へ追記されるため、既定を持たせず、読み取り側で補う。
     public List<string> LoginModes { get; set; } = [];
     public PleasanterSessionOptions PleasanterSession { get; set; } = new();
+    // ID／パスワードモード（規約 7 の特例 1）の設定。LoginModes に Password を含めたときだけ使う。
+    public PasswordLoginOptions PasswordLogin { get; set; } = new();
 
     public const string ApiKeyMode = "ApiKey";
     public const string PleasanterSessionMode = "PleasanterSession";
+    public const string PasswordMode = "Password";
 
     public bool UsesApiKeyLogin => LoginModes.Count == 0 || LoginModes.Contains(ApiKeyMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesPleasanterSessionLogin => LoginModes.Contains(PleasanterSessionMode, StringComparer.OrdinalIgnoreCase);
+    public bool UsesPasswordLogin => LoginModes.Contains(PasswordMode, StringComparer.OrdinalIgnoreCase);
     // 利用者へ見せるリンクと表示用の接続先。内部の経路を PleasanterUrl に指定した構成では PublicUrl を使う。
     public string PleasanterDisplayUrl => string.IsNullOrWhiteSpace(PleasanterSession.PublicUrl) ? PleasanterUrl : PleasanterSession.PublicUrl;
 
@@ -110,5 +114,8 @@ public sealed class RdsOptions
     public string Dbms { get; set; } = "PostgreSQL";
     public string Provider { get; set; } = "Local";
     public string UserConnectionString { get; set; } = "";
+    // 任意。ID／パスワードモードが Users の Password などを読むための、別の読み取り専用の接続文字列。
+    // 未設定なら UserConnectionString を使う。設定すると、ほかのモードの接続（UserConnectionString）に Password 列の権限を与えずに済む。
+    public string PasswordConnectionString { get; set; } = "";
     public int SqlCommandTimeOut { get; set; } = 30;
 }

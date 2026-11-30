@@ -9,7 +9,7 @@ public sealed class SqliteBridgeState(IDbContextFactory<OAuthState> factory) : I
     private readonly SemaphoreSlim _gate = new(1);
 
     // 失敗回数を OAuth 用 DB に保持し、再起動や IP の変更でも制限を維持する。
-    public async Task<bool> TryAttemptAsync(string id, CancellationToken cancellationToken)
+    public async Task<bool> TryAttemptAsync(string id, CancellationToken cancellationToken, int limit = 5)
     {
         await _gate.WaitAsync(cancellationToken);
         try
@@ -29,7 +29,7 @@ public sealed class SqliteBridgeState(IDbContextFactory<OAuthState> factory) : I
                 attempt.WindowStart = now;
                 attempt.Count = 0;
             }
-            if (attempt.Count >= 5)
+            if (attempt.Count >= limit)
             {
                 return false;
             }
@@ -84,7 +84,7 @@ public sealed class SqliteBridgeState(IDbContextFactory<OAuthState> factory) : I
 
 public interface IBridgeState
 {
-    Task<bool> TryAttemptAsync(string id, CancellationToken ct);
+    Task<bool> TryAttemptAsync(string id, CancellationToken ct, int limit = 5);
     Task ReleaseAsync(string id, CancellationToken ct);
     Task CreateConsentAsync(string id, CancellationToken ct);
     Task<bool> ConsumeConsentAsync(string id, CancellationToken ct);
@@ -94,5 +94,9 @@ public sealed class LoginGuard(IBridgeState state)
 {
     public Task<bool> TryAttemptAsync(int tenantId, string loginId, CancellationToken cancellationToken, int? userId = null) => state.TryAttemptAsync(Key(tenantId, loginId, userId), cancellationToken);
     public Task ReleaseAsync(int tenantId, string loginId, CancellationToken cancellationToken, int? userId = null) => state.ReleaseAsync(Key(tenantId, loginId, userId), cancellationToken);
+    // ID／パスワードモード用。名前空間付きの鍵ごとに上限を指定する（MCP・API キーのログインとは別枠）。
+    public Task<bool> TryAttemptKeyAsync(string key, int limit, CancellationToken cancellationToken) => state.TryAttemptAsync(KeyHash(key), cancellationToken, limit);
+    public Task ReleaseKeyAsync(string key, CancellationToken cancellationToken) => state.ReleaseAsync(KeyHash(key), cancellationToken);
+    private static string KeyHash(string key) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
     private static string Key(int tenantId, string loginId, int? userId) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{tenantId}:" + (userId.HasValue ? $"user:{userId.Value}" : $"login:{loginId.ToUpperInvariant()}"))));
 }

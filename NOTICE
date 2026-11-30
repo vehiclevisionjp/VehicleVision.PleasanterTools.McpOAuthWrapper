@@ -52,6 +52,11 @@ https://www.nuget.org/packages/Microsoft.Data.SqlClient.SNI.runtime/8.0.0
 MySqlConnector — MIT
 https://github.com/mysql-net/MySqlConnector/blob/master/LICENSE
 
+ID／パスワードモード（#216、参照日: 2026-12-01）の直接依存:
+Novell.Directory.Ldap.NETStandard 4.0.0 — MIT（Copyright (c) 2003 Novell Inc.。NuGet の .nuspec の license 式は MIT）
+https://github.com/dsbenghe/Novell.Directory.Ldap.NETStandard/blob/master/LICENSE
+Pleasanter 本体と同じライブラリー（本体は 3.6.0）だが、本体のコードは取り込んでいない。リポジトリの NOTICE.md が Bouncy Castle（MIT）の利用を記している（Portable.BouncyCastle は ThirdPartyNotices.txt に記載済み）。
+
 証明書のクラウド取得用の直接依存（参照日: 2026-10-10）:
 Azure.Identity / Azure.Security.KeyVault.Secrets — MIT
 https://github.com/Azure/azure-sdk-for-net/blob/main/LICENSE.txt

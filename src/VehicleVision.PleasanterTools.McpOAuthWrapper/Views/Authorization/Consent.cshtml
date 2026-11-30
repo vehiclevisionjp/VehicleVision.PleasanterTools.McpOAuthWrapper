@@ -1,6 +1,11 @@
 @model VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers.ConsentView
 @inject Microsoft.Extensions.Localization.IStringLocalizer<VehicleVision.PleasanterTools.McpOAuthWrapper.UiText> Text
-@{ var culture = System.Globalization.CultureInfo.CurrentUICulture.Name; }
+@{
+    var culture = System.Globalization.CultureInfo.CurrentUICulture.Name;
+    var loginTitle = Model.ShowPassword && Model.ShowApiKey ? Text["StepLoginAny"] : Model.ShowPassword ? Text["StepLoginPassword"]
+        : Model.ShowApiKey ? Text["StepLogin"] : Text["StepLoginPleasanter"];
+    var showApiForm = Model.Ticket is not null || Model.ShowApiKey || !Model.ShowPassword;
+}
 <!DOCTYPE html>
 <html lang="@culture">
 <head>
@@ -23,7 +28,7 @@
             <h1 id="page-title">@Text["Title"]</h1>
             <p>@Text["Scope"]</p>
             <ol class="steps" aria-label="@Text["Steps"]">
-                <li aria-current="@(Model.Ticket is null ? "step" : null)"><span>1</span>@(Model.ShowApiKey ? Text["StepLogin"] : Text["StepLoginPleasanter"])</li>
+                <li aria-current="@(Model.Ticket is null ? "step" : null)"><span>1</span>@loginTitle</li>
                 <li aria-current="@(Model.Ticket is not null ? "step" : null)"><span>2</span>@Text["StepConsent"]</li>
             </ol>
             <dl class="details">
@@ -45,8 +50,32 @@
                 }
                 </nav>
             }
-            <h2 id="card-title">@(Model.Ticket is null ? (Model.ShowApiKey ? Text["StepLogin"] : Text["StepLoginPleasanter"]) : Text["StepConsent"])</h2>
+            <h2 id="card-title">@(Model.Ticket is null ? loginTitle : Text["StepConsent"])</h2>
             @if (Model.Error is not null) { <div class="alert" role="alert">@Model.Error</div> }
+            @if (Model.Ticket is null && Model.ShowPassword)
+            {
+                <form method="post" action="@Model.PasswordActionUrl" data-auth-form>
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="requestTicket" value="@Model.RequestTicket">
+                    @if (Model.ShowApiKey) { <h3>@Text["StepLoginPassword"]</h3> }
+                    <div class="field">
+                        <label for="login-id">@Text["LoginId"]</label>
+                        <input id="login-id" name="loginId" type="text" required maxlength="256" autocomplete="username" autocapitalize="none" spellcheck="false">
+                    </div>
+                    <div class="field">
+                        <label for="password">@Text["Password"]</label>
+                        <div class="key-control"><input id="password" name="password" type="password" required maxlength="1024" autocomplete="current-password" spellcheck="false" data-secret-input><button type="button" data-key-toggle data-show="@Text["ShowKey"]" data-hide="@Text["HideKey"]" aria-controls="password" aria-pressed="false" hidden>@Text["ShowKey"]</button></div>
+                    </div>
+                    <p class="hint">@Text["PasswordHelp"]</p>
+                    <div class="actions">
+                        <button class="primary" type="submit" name="decision" value="login">@Text["Login"]</button>
+                        <button type="submit" name="decision" value="deny" formnovalidate>@Text["Cancel"]</button>
+                    </div>
+                </form>
+            }
+            @if (showApiForm)
+            {
+            @if (Model.Ticket is null && Model.ShowPassword) { <h3>@Text["StepLogin"]</h3> }
             <form method="post" action="@Model.ActionUrl" data-auth-form>
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="requestTicket" value="@Model.RequestTicket">
@@ -76,6 +105,7 @@
                     <button type="submit" name="decision" value="deny" formnovalidate>@Text["Cancel"]</button>
                 </div>
             </form>
+            }
             @if (Model.Ticket is null && Model.PleasanterLoginUrl is not null)
             {
                 <form method="get" action="@Model.PleasanterLoginUrl" class="actions">
@@ -87,7 +117,7 @@
             <p class="support">@Text["MissingBefore"]<a href="@Model.PleasanterUrl" target="_blank" rel="noopener noreferrer">Pleasanter</a>@Text["MissingAfter"]</p>
         </section>
     </div>
-    <footer class="footer">@(Model.ShowApiKey ? Text["SecurityNote"] : Text["SecurityNoteSession"])</footer>
+    <footer class="footer">@(Model.ShowPassword ? Text["SecurityNotePassword"] : Model.ShowApiKey ? Text["SecurityNote"] : Text["SecurityNoteSession"])</footer>
 </main>
 </body>
 </html>

@@ -56,4 +56,14 @@
   <data name="SessionChanged" xml:space="preserve"><value>Pleasanter のログイン状態が変わったため、接続を許可できません。最初からやり直してください。</value></data>
   <data name="SecurityNoteSession" xml:space="preserve"><value>Pleasanter のログイン情報（Cookie）は本人の確認にだけ使い、ラッパーに保存されません。許可した接続はアプリ側から解除できます。</value></data>
   <data name="Expired" xml:space="preserve"><value>ページの有効期限が切れたか、Pleasanter からログアウトされた可能性があります。接続を試みた AI アプリから、もう一度接続を開始し、ログインし直してください。</value></data>
+  <data name="StepLoginAny" xml:space="preserve"><value>ログイン</value></data>
+  <data name="StepLoginPassword" xml:space="preserve"><value>ID とパスワードでログイン</value></data>
+  <data name="LoginId" xml:space="preserve"><value>ログイン ID</value></data>
+  <data name="Password" xml:space="preserve"><value>パスワード</value></data>
+  <data name="PasswordHelp" xml:space="preserve"><value>Pleasanter のログイン ID とパスワードを入力してください。パスワードは確認のためだけに使い、保存しません。</value></data>
+  <data name="PasswordLoginFailed" xml:space="preserve"><value>ログインできません。ID とパスワードを確認し、時間を置いて再試行してください。</value></data>
+  <data name="PasswordLimited" xml:space="preserve"><value>試行回数が上限に達しました。しばらく待ってから再試行してください。</value></data>
+  <data name="PasswordExpired" xml:space="preserve"><value>パスワードの有効期限が切れています。Pleasanter でパスワードを変更してから、もう一度ログインしてください。</value></data>
+  <data name="MissingKeyPassword" xml:space="preserve"><value>ログインできましたが、API キーが未発行です。Pleasanter で API キーを発行するか管理者へ依頼してから、もう一度ログインしてください。</value></data>
+  <data name="SecurityNotePassword" xml:space="preserve"><value>パスワードと API キーはラッパーに保存されません。パスワードは確認のためだけにメモリ上で使い、すぐに破棄します。許可した接続はアプリ側から解除できます。</value></data>
 </root>

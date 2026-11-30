@@ -56,4 +56,14 @@
   <data name="SessionChanged" xml:space="preserve"><value>Pleasanter 的登录状态已变化，无法批准连接。请重新开始。</value></data>
   <data name="SecurityNoteSession" xml:space="preserve"><value>Pleasanter 的登录 Cookie 仅用于确认身份，不会保存在包装器中。已批准的连接可在应用端撤销。</value></data>
   <data name="Expired" xml:space="preserve"><value>页面已过期，或您可能已退出 Pleasanter。请从 AI 应用重新发起连接并重新登录。</value></data>
+  <data name="StepLoginAny" xml:space="preserve"><value>登录</value></data>
+  <data name="StepLoginPassword" xml:space="preserve"><value>使用 ID 和密码登录</value></data>
+  <data name="LoginId" xml:space="preserve"><value>登录 ID</value></data>
+  <data name="Password" xml:space="preserve"><value>密码</value></data>
+  <data name="PasswordHelp" xml:space="preserve"><value>请输入 Pleasanter 的登录 ID 和密码。密码仅用于验证，不会被保存。</value></data>
+  <data name="PasswordLoginFailed" xml:space="preserve"><value>无法登录。请检查 ID 和密码，稍后重试。</value></data>
+  <data name="PasswordLimited" xml:space="preserve"><value>尝试次数已达上限。请稍等片刻后重试。</value></data>
+  <data name="PasswordExpired" xml:space="preserve"><value>密码已过期。请先在 Pleasanter 中修改密码，然后重新登录。</value></data>
+  <data name="MissingKeyPassword" xml:space="preserve"><value>已登录，但尚未签发 API 密钥。请在 Pleasanter 中签发或联系管理员，然后重新登录。</value></data>
+  <data name="SecurityNotePassword" xml:space="preserve"><value>包装器不会存储密码和 API 密钥。密码仅在内存中用于验证并立即丢弃。您可以随时在应用中断开连接。</value></data>
 </root>
