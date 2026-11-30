@@ -14,11 +14,13 @@ public sealed partial class BridgeFlowTests
     private const string Sub = "/wrapper";
     private const string SubIssuer = "http://localhost/wrapper/";
 
-    private static BridgeFactory SubFactory(FakeVerifier? verifier = null, bool both = false, bool dynamicRegistration = true, bool stripped = false) => new(
-        issuer: SubIssuer, dynamicRegistration: dynamicRegistration,
+    private static BridgeFactory SubFactory(FakeVerifier? verifier = null, bool both = false, bool dynamicRegistration = true, bool stripped = false,
+        string issuer = SubIssuer, string mcpPath = "/mcp") => new(
+        issuer: issuer, dynamicRegistration: dynamicRegistration,
         configure: o =>
         {
             o.AllowIssuerSubPath = true;
+            o.McpPath = mcpPath;
             if (verifier is not null)
             {
                 o.LoginModes = both ? ["ApiKey", "PleasanterSession"] : ["PleasanterSession"];
@@ -58,39 +60,51 @@ public sealed partial class BridgeFlowTests
         };
     }
 
-    private static string SubAuthorizationUrl() => "/wrapper/connect/authorize?client_id=test-client&response_type=code&scope=mcp%20offline_access"
-        + $"&redirect_uri={Uri.EscapeDataString(Callback)}&state=test-state&resource={Uri.EscapeDataString("http://localhost/wrapper/mcp")}&code_challenge_method=S256&code_challenge="
+    // prefix: ラッパーのエンドポイントの接頭辞（サブパスなら /wrapper、ルート配置なら空）、mcpPath: 公開の MCP のパス（prefix からの相対）。
+    private static string SubAuthorizationUrl(string prefix = Sub, string mcpPath = "/mcp") => prefix + "/connect/authorize?client_id=test-client&response_type=code&scope=mcp%20offline_access"
+        + $"&redirect_uri={Uri.EscapeDataString(Callback)}&state=test-state&resource={Uri.EscapeDataString("http://localhost" + prefix + mcpPath)}&code_challenge_method=S256&code_challenge="
         + Base64Url(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(Verifier)));
 
-    private static async Task<HttpResponseMessage> SubPostAsync(HttpClient browser, string html, Dictionary<string, string> form, bool stripped)
+    private static async Task<HttpResponseMessage> SubPostAsync(HttpClient browser, string html, Dictionary<string, string> form, bool stripped, string prefix = Sub)
     {
         form["__RequestVerificationToken"] = Hidden(html, "__RequestVerificationToken");
         form["requestTicket"] = Hidden(html, "requestTicket");
         var action = WebUtility.HtmlDecode(Regex.Match(html, "<form[^>]*method=\"post\"[^>]*action=\"([^\"]+)\"").Groups[1].Value);
-        Assert.StartsWith("/wrapper/account/", action);
+        Assert.StartsWith(prefix + "/account/", action);
         return await browser.PostAsync(P(action, stripped), new FormUrlEncodedContent(form));
     }
 
     // 同意画面から、認可コード・トークン・POST /mcp（上流の MCP）まで通す。
-    private static async Task SubFinishAsync(BridgeFactory factory, HttpClient browser, string consent, bool stripped)
+    private static async Task SubFinishAsync(BridgeFactory factory, HttpClient browser, string consent, bool stripped, string prefix = Sub, string mcpPath = "/mcp")
     {
-        var approval = await SubPostAsync(browser, consent, new() { ["decision"] = "approve", ["ticket"] = Hidden(consent, "ticket") }, stripped);
+        var approval = await SubPostAsync(browser, consent, new() { ["decision"] = "approve", ["ticket"] = Hidden(consent, "ticket") }, stripped, prefix);
         Assert.Equal(HttpStatusCode.Redirect, approval.StatusCode);
         // 同意後の戻り先は PathBase を含む（承認の Cookie はサブパスに限定されている）。
-        Assert.StartsWith("/wrapper/connect/authorize?", approval.Headers.Location!.OriginalString);
+        Assert.StartsWith(prefix + "/connect/authorize?", approval.Headers.Location!.OriginalString);
         var back = await browser.GetAsync(P(approval.Headers.Location.OriginalString, stripped));
         Assert.Equal(HttpStatusCode.Redirect, back.StatusCode);
         var values = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(back.Headers.Location!.Query);
         Assert.Equal("test-state", values["state"]);
-        var token = await browser.PostAsync(P("/wrapper/connect/token", stripped), new FormUrlEncodedContent(new Dictionary<string, string>
+        var token = await browser.PostAsync(P(prefix + "/connect/token", stripped), new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["grant_type"] = "authorization_code", ["client_id"] = "test-client", ["code"] = values["code"].ToString(),
-            ["redirect_uri"] = Callback, ["code_verifier"] = Verifier, ["resource"] = "http://localhost/wrapper/mcp"
+            ["redirect_uri"] = Callback, ["code_verifier"] = Verifier, ["resource"] = "http://localhost" + prefix + mcpPath
         }));
         var payload = await token.Content.ReadAsStringAsync();
         Assert.True(token.IsSuccessStatusCode, payload);
         var access = JsonDocument.Parse(payload).RootElement.GetProperty("access_token").GetString()!;
-        var request = new HttpRequestMessage(HttpMethod.Post, P("/wrapper/mcp", stripped)) { Content = new StringContent("{\"jsonrpc\":\"2.0\",\"id\":1}", System.Text.Encoding.UTF8, "application/json") };
+        // 旧パス（既定の /mcp）は、公開のパスを変えた構成ではラッパーが受けず、上流へも中継しない。
+        if (mcpPath != "/mcp")
+        {
+            var legacy = new HttpRequestMessage(HttpMethod.Post, P(prefix + "/mcp", stripped)) { Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json") };
+            legacy.Headers.Authorization = new("Bearer", access);
+            legacy.Headers.Accept.ParseAdd("application/json, text/event-stream");
+            using var old = await browser.SendAsync(legacy);
+            Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
+            Assert.Empty(factory.Upstream.Keys);
+        }
+
+        var request = new HttpRequestMessage(HttpMethod.Post, P(prefix + mcpPath, stripped)) { Content = new StringContent("{\"jsonrpc\":\"2.0\",\"id\":1}", System.Text.Encoding.UTF8, "application/json") };
         request.Headers.Authorization = new("Bearer", access);
         request.Headers.Accept.ParseAdd("application/json, text/event-stream");
         using var mcp = await browser.SendAsync(request);
@@ -199,9 +213,9 @@ public sealed partial class BridgeFlowTests
         // 別のサブパスを指す発見用 URL は通さない。
         using var other = await browser.GetAsync("/.well-known/oauth-authorization-server/other");
         Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
-        // /mcp 付きの旧形式はサブパスの中へ転送する。
-        using var redirect = await browser.GetAsync("/wrapper/.well-known/oauth-protected-resource/mcp");
-        Assert.Equal("/wrapper/.well-known/oauth-protected-resource", redirect.Headers.Location!.OriginalString);
+        // /mcp 付きのパス挿入形式は、サブパスの中でも同じメタデータを返す。
+        using var insertion = await browser.GetAsync("/wrapper/.well-known/oauth-protected-resource/mcp");
+        Assert.Equal(HttpStatusCode.OK, insertion.StatusCode);
         // 401 の案内はサブパス内のメタデータを指す。
         using var unauthorized = await browser.PostAsync("/wrapper/mcp", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
         Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
@@ -245,5 +259,96 @@ public sealed partial class BridgeFlowTests
         {
             Assert.Throws<InvalidOperationException>(() => factory.Browser());
         }
+    }
+
+    [Theory]
+    [InlineData("http://localhost/", "", "/wrapper/mcp", false)]
+    [InlineData("http://localhost/", "", "/gateway/mcp", false)]
+    [InlineData("http://localhost/wrapper/", "/wrapper", "/api/mcp", false)]
+    [InlineData("http://localhost/wrapper/", "/wrapper", "/api/mcp", true)]
+    public async Task 公開のMCPのパスを変えても_API_キーのログインからトークンと中継まで通る(string issuer, string prefix, string mcpPath, bool stripped)
+    {
+        using var factory = SubFactory(issuer: issuer, mcpPath: mcpPath, stripped: stripped);
+        using var browser = factory.Browser();
+        var page = await PageAsync(browser, SubAuthorizationUrl(prefix, mcpPath));
+        var login = await SubPostAsync(browser, page, new() { ["decision"] = "login", ["apiKey"] = "original-key", ["keyMode"] = "personal" }, stripped, prefix);
+        var consent = await login.Content.ReadAsStringAsync();
+        Assert.Contains("name=\"ticket\"", consent);
+        await SubFinishAsync(factory, browser, consent, stripped, prefix, mcpPath);
+    }
+
+    [Theory]
+    [InlineData("http://localhost/", "", "/wrapper/mcp", false)]
+    [InlineData("http://localhost/wrapper/", "/wrapper", "/api/mcp", false)]
+    [InlineData("http://localhost/wrapper/", "/wrapper", "/api/mcp", true)]
+    public async Task 公開のMCPのパスを変えても_Pleasanterログイン再利用モードで通る(string issuer, string prefix, string mcpPath, bool stripped)
+    {
+        using var factory = SubFactory(new FakeVerifier(Alice), issuer: issuer, mcpPath: mcpPath, stripped: stripped);
+        using var browser = SessionBrowser(factory);
+        using var start = await browser.GetAsync(SubAuthorizationUrl(prefix, mcpPath));
+        Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
+        var consent = await PageAsync(browser, start.Headers.Location!.OriginalString);
+        Assert.Contains("alice", consent);
+        await SubFinishAsync(factory, browser, consent, stripped, prefix, mcpPath);
+    }
+
+    [Theory]
+    [InlineData("http://localhost/", "", "/wrapper/mcp")]
+    [InlineData("http://localhost/wrapper/", "/wrapper", "/api/mcp")]
+    public async Task 公開のMCPのパスを変えると_メタデータと401の案内がそのパスに連動し旧パスは404になる(string issuer, string prefix, string mcpPath)
+    {
+        using var factory = SubFactory(issuer: issuer, mcpPath: mcpPath);
+        using var browser = factory.Browser();
+        var resource = "http://localhost" + prefix + mcpPath;
+        foreach (var url in new[] { prefix + "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource" + prefix + mcpPath })
+        {
+            using var response = await browser.GetAsync(url);
+            Assert.True(response.StatusCode == HttpStatusCode.OK, url + " " + response.StatusCode);
+            var meta = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+            Assert.Equal(resource, meta.GetProperty("resource").GetString());
+        }
+
+        // 新しいパスの 401 の案内。
+        using var unauthorized = await browser.PostAsync(prefix + mcpPath, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+        Assert.Contains("resource_metadata=\"http://localhost" + prefix + "/.well-known/oauth-protected-resource\"",
+            string.Join(" ", unauthorized.Headers.WwwAuthenticate.Select(x => x.ToString())));
+        // 旧パスは、認証の有無に関係なく 404。上流（Pleasanter の /mcp）へ届かない。
+        foreach (var method in new[] { HttpMethod.Get, HttpMethod.Post, HttpMethod.Delete })
+        {
+            using var old = await browser.SendAsync(new HttpRequestMessage(method, prefix + "/mcp"));
+            Assert.Equal(HttpStatusCode.NotFound, old.StatusCode);
+        }
+
+        using var oldMeta = await browser.GetAsync("/.well-known/oauth-protected-resource" + prefix + "/mcp");
+        Assert.Equal(HttpStatusCode.NotFound, oldMeta.StatusCode);
+        Assert.Empty(factory.Upstream.Keys);
+    }
+
+    [Fact]
+    public async Task 既定のMCPのパスは_mcp_のままで変わらない()
+    {
+        using var factory = new BridgeFactory();
+        using var browser = factory.Browser();
+        using var response = await browser.GetAsync("/.well-known/oauth-protected-resource");
+        Assert.Equal("http://localhost/mcp", JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("resource").GetString());
+        using var insertion = await browser.GetAsync("/.well-known/oauth-protected-resource/mcp");
+        Assert.Equal(HttpStatusCode.OK, insertion.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("mcp")]
+    [InlineData("/mcp/")]
+    [InlineData("/")]
+    [InlineData("")]
+    [InlineData("/a b")]
+    [InlineData("/.hidden")]
+    [InlineData("/connect/mcp")]
+    [InlineData("/account")]
+    [InlineData("/health/mcp")]
+    public void 公開のMCPのパスは安全なセグメントだけを受け付け_ラッパー自身のパスの下には置けない(string mcpPath)
+    {
+        using var factory = new BridgeFactory(configure: o => o.McpPath = mcpPath);
+        Assert.Throws<InvalidOperationException>(() => factory.Browser());
     }
 }
