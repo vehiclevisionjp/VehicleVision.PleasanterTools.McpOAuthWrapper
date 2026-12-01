@@ -48,4 +48,39 @@
   <data name="SecurityNote" xml:space="preserve">
     <value>包装器不会存储 API 密钥。您可以随时在应用中断开连接。</value>
   </data>
+  <data name="StepLoginPleasanter" xml:space="preserve"><value>使用 Pleasanter 登录</value></data>
+  <data name="LoginWithPleasanter" xml:space="preserve"><value>使用 Pleasanter 登录</value></data>
+  <data name="Retry" xml:space="preserve"><value>重试</value></data>
+  <data name="SessionUnavailable" xml:space="preserve"><value>无法确认连接。请联系管理员。</value></data>
+  <data name="SessionNotConfirmed" xml:space="preserve"><value>无法确认您的 Pleasanter 登录。请管理员检查包装器与 Pleasanter 是否发布在同一主机名下。</value></data>
+  <data name="SessionChanged" xml:space="preserve"><value>Pleasanter 的登录状态已变化，无法批准连接。请重新开始。</value></data>
+  <data name="SecurityNoteSession" xml:space="preserve"><value>Pleasanter 的登录 Cookie 仅用于确认身份，不会保存在包装器中。已批准的连接可在应用端撤销。</value></data>
+  <data name="Expired" xml:space="preserve"><value>页面已过期，或您可能已退出 Pleasanter。请从 AI 应用重新发起连接并重新登录。</value></data>
+  <data name="StepLoginAny" xml:space="preserve"><value>登录</value></data>
+  <data name="StepLoginPassword" xml:space="preserve"><value>使用 ID 和密码登录</value></data>
+  <data name="LoginId" xml:space="preserve"><value>登录 ID</value></data>
+  <data name="Password" xml:space="preserve"><value>密码</value></data>
+  <data name="PasswordHelp" xml:space="preserve"><value>请输入 Pleasanter 的登录 ID 和密码。密码仅用于验证，不会被保存。</value></data>
+  <data name="PasswordLoginFailed" xml:space="preserve"><value>无法登录。请检查 ID 和密码，稍后重试。</value></data>
+  <data name="PasswordLimited" xml:space="preserve"><value>尝试次数已达上限。请稍等片刻后重试。</value></data>
+  <data name="PasswordExpired" xml:space="preserve"><value>密码已过期。请先在 Pleasanter 中修改密码，然后重新登录。</value></data>
+  <data name="MissingKeyPassword" xml:space="preserve"><value>已登录，但尚未签发 API 密钥。请在 Pleasanter 中签发或联系管理员，然后重新登录。</value></data>
+  <data name="SecurityNotePassword" xml:space="preserve"><value>包装器不会存储密码和 API 密钥。密码仅在内存中用于验证并立即丢弃。您可以随时在应用中断开连接。</value></data>
+  <data name="AccessDenied" xml:space="preserve"><value>此账户无法使用该包装器。请联系管理员。</value></data>
+  <data name="StepLoginOidc" xml:space="preserve"><value>使用组织账户登录</value></data>
+  <data name="LoginWithOidc" xml:space="preserve"><value>使用组织账户登录</value></data>
+  <data name="LoginWithOidcNamed" xml:space="preserve"><value>使用以下方式登录：</value></data>
+  <data name="OidcFailed" xml:space="preserve"><value>无法确认登录。请重试，或联系管理员。</value></data>
+  <data name="MissingKeyOidc" xml:space="preserve"><value>已确认登录，但尚未签发 API 密钥。请在 Pleasanter 中签发或联系管理员，然后重新登录。</value></data>
+  <data name="SecurityNoteOidc" xml:space="preserve"><value>组织账户由 IdP 验证。包装器不会接收密码，也不会保存 API 密钥。您可以随时在应用中断开连接。</value></data>
+  <data name="OidcUnavailable" xml:space="preserve"><value>无法连接到登录服务。请稍后重试，或联系管理员。</value></data>
+  <data name="StepCreateKey" xml:space="preserve"><value>签发 API 密钥</value></data>
+  <data name="CreateKeyExplain" xml:space="preserve"><value>您的 Pleasanter 账户尚未签发 API 密钥。继续后，Pleasanter 将为您的账户签发新的 API 密钥。</value></data>
+  <data name="CreateKeyPoint1" xml:space="preserve"><value>密钥由 Pleasanter 本体以您的身份签发。包装器不会保存。</value></data>
+  <data name="CreateKeyPoint2" xml:space="preserve"><value>密钥不会显示在此页面，也不会出现在任何日志中。</value></data>
+  <data name="CreateKeyPoint3" xml:space="preserve"><value>由于尚无密钥，现有的 AI 连接不受影响。以后在 Pleasanter 中重新签发密钥，会使使用该密钥的连接失效。</value></data>
+  <data name="CreateKeyButton" xml:space="preserve"><value>签发 API 密钥并继续</value></data>
+  <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter 不允许签发 API 密钥。您的账户或租户可能已禁用 API。请联系管理员。</value></data>
+  <data name="CreateKeyFailed" xml:space="preserve"><value>无法签发 API 密钥，或无法确认结果。不会重复签发：请确认状态后重试。如果持续失败，请联系管理员。</value></data>
+  <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter 已接受请求，但未找到您账户的 API 密钥。请联系管理员。</value></data>
 </root>

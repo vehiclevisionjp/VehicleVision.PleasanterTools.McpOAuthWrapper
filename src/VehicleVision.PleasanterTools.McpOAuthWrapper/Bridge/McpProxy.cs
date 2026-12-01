@@ -7,7 +7,8 @@ using Yarp.ReverseProxy.Forwarder;
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, IHttpForwarder forwarder,
-    HttpMessageInvoker client, SessionBinding sessions, Microsoft.Extensions.Localization.IStringLocalizer<UiText> text)
+    HttpMessageInvoker client, SessionBinding sessions, Microsoft.Extensions.Localization.IStringLocalizer<UiText> text,
+    IAccessGate access, McpRateLimiter rateLimiter, ILogger<McpProxy> logger)
 {
     public async Task ForwardAsync(HttpContext context)
     {
@@ -33,6 +34,22 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
         {
             await Results.Problem(statusCode: 403, title: text["Unavailable"].Value,
                 detail: text["UnavailableHelp"].Value).ExecuteAsync(context);
+            return;
+        }
+        // 許可・拒否リスト。通信のたびに判定し、拒否した人は次の要求から止まる（理由は応答で区別せず、ログに分類だけ残す）。
+        var verdict = await access.CheckAsync(user, owner, cancellationToken);
+        if (!verdict.IsAllowed)
+        {
+            logger.LogInformation("許可・拒否リストにより MCP 通信を拒否しました（対象 {Party}、分類 {Reason}、UserId {UserId}、KeyOwnerId {OwnerId}）。",
+                verdict.Party, verdict.Reason, userId, ownerId);
+            await Results.Problem(statusCode: 403, title: text["AccessDenied"].Value).ExecuteAsync(context);
+            return;
+        }
+        // 流量制限（許可・拒否の後）。数えるのはログインした本人の数値 UserId。同時実行の枠は通信が終わる（SSE の切断・例外を含む）まで保持する。
+        using var rateLease = await rateLimiter.AcquireAsync(tenantId, userId, cancellationToken);
+        if (!rateLease.IsAcquired)
+        {
+            await McpRateLimiter.WriteRejectedAsync(context, rateLease);
             return;
         }
         // MCP セッションを利用者・API キー所有者・OAuth クライアントに結び付ける。
@@ -68,6 +85,8 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
             string destinationPrefix, CancellationToken cancellationToken)
         {
             await base.TransformRequestAsync(context, request, destinationPrefix, cancellationToken);
+            // 公開のパス（McpPath）に関係なく、上流の Pleasanter へは常に /mcp で中継する。
+            request.RequestUri = RequestUtilities.MakeDestinationAddress(destinationPrefix, new PathString("/mcp"), context.Request.QueryString);
             foreach (var header in new[] { "Authorization", "Proxy-Authorization", "X-API-Key", "Cookie", "Mcp-Session-Id", "Forwarded",
                          "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto" })
             {

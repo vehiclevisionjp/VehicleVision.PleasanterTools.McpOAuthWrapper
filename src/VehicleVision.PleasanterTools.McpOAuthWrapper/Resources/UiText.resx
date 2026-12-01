@@ -48,4 +48,39 @@
   <data name="SecurityNote" xml:space="preserve">
     <value>Your API key is not stored by the wrapper. You can disconnect from the app at any time.</value>
   </data>
+  <data name="StepLoginPleasanter" xml:space="preserve"><value>Sign in with Pleasanter</value></data>
+  <data name="LoginWithPleasanter" xml:space="preserve"><value>Sign in with Pleasanter</value></data>
+  <data name="Retry" xml:space="preserve"><value>Try again</value></data>
+  <data name="SessionUnavailable" xml:space="preserve"><value>The connection cannot be verified. Contact your administrator.</value></data>
+  <data name="SessionNotConfirmed" xml:space="preserve"><value>Your Pleasanter sign-in could not be confirmed. Ask your administrator to check that the wrapper and Pleasanter are published under the same host name.</value></data>
+  <data name="SessionChanged" xml:space="preserve"><value>Your Pleasanter sign-in state changed, so the connection cannot be approved. Start over.</value></data>
+  <data name="SecurityNoteSession" xml:space="preserve"><value>Your Pleasanter sign-in cookie is used only to identify you and is not stored by the wrapper. You can revoke an approved connection from the app.</value></data>
+  <data name="Expired" xml:space="preserve"><value>The page has expired, or you may have signed out of Pleasanter. Start the connection again from the AI app and sign in again.</value></data>
+  <data name="StepLoginAny" xml:space="preserve"><value>Sign in</value></data>
+  <data name="StepLoginPassword" xml:space="preserve"><value>Sign in with ID and password</value></data>
+  <data name="LoginId" xml:space="preserve"><value>Login ID</value></data>
+  <data name="Password" xml:space="preserve"><value>Password</value></data>
+  <data name="PasswordHelp" xml:space="preserve"><value>Enter your Pleasanter login ID and password. The password is used only for verification and is never stored.</value></data>
+  <data name="PasswordLoginFailed" xml:space="preserve"><value>Unable to sign in. Check your ID and password and try again later.</value></data>
+  <data name="PasswordLimited" xml:space="preserve"><value>Too many attempts. Wait a while and try again.</value></data>
+  <data name="PasswordExpired" xml:space="preserve"><value>Your password has expired. Change it in Pleasanter and sign in again.</value></data>
+  <data name="MissingKeyPassword" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then sign in again.</value></data>
+  <data name="SecurityNotePassword" xml:space="preserve"><value>Passwords and API keys are not stored by the wrapper. The password is used only in memory for verification and discarded immediately. You can disconnect from the app at any time.</value></data>
+  <data name="AccessDenied" xml:space="preserve"><value>This account is not allowed to use the wrapper. Contact your administrator.</value></data>
+  <data name="StepLoginOidc" xml:space="preserve"><value>Sign in with your organization account</value></data>
+  <data name="LoginWithOidc" xml:space="preserve"><value>Sign in with your organization account</value></data>
+  <data name="LoginWithOidcNamed" xml:space="preserve"><value>Sign in with</value></data>
+  <data name="OidcFailed" xml:space="preserve"><value>Unable to confirm your sign-in. Try again, or contact your administrator.</value></data>
+  <data name="MissingKeyOidc" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then sign in again.</value></data>
+  <data name="SecurityNoteOidc" xml:space="preserve"><value>Your organization account is verified by your identity provider. The wrapper does not receive your password and does not store API keys. You can disconnect from the app at any time.</value></data>
+  <data name="OidcUnavailable" xml:space="preserve"><value>Cannot reach the sign-in service. Try again later, or contact your administrator.</value></data>
+  <data name="StepCreateKey" xml:space="preserve"><value>Issue an API key</value></data>
+  <data name="CreateKeyExplain" xml:space="preserve"><value>No API key has been issued for your Pleasanter account yet. If you continue, Pleasanter issues a new API key for your account.</value></data>
+  <data name="CreateKeyPoint1" xml:space="preserve"><value>The key is issued by Pleasanter itself, as you. The wrapper does not store it.</value></data>
+  <data name="CreateKeyPoint2" xml:space="preserve"><value>The key is not shown on this screen or in any log.</value></data>
+  <data name="CreateKeyPoint3" xml:space="preserve"><value>No existing AI connection is affected, because no key exists yet. If you reissue the key in Pleasanter later, connections that use it stop working.</value></data>
+  <data name="CreateKeyButton" xml:space="preserve"><value>Issue API key and continue</value></data>
+  <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter did not allow the API key to be issued. API use may be disabled for your account or tenant. Contact your administrator.</value></data>
+  <data name="CreateKeyFailed" xml:space="preserve"><value>The API key could not be issued, or the result could not be confirmed. Nothing is issued twice: check again and retry. If it keeps failing, contact your administrator.</value></data>
+  <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter accepted the request, but no API key was found for your account. Contact your administrator.</value></data>
 </root>

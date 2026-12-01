@@ -48,4 +48,39 @@
   <data name="SecurityNote" xml:space="preserve">
     <value>Der Wrapper speichert Ihren API-Schlüssel nicht. Sie können die Verbindung jederzeit in der App trennen.</value>
   </data>
+  <data name="StepLoginPleasanter" xml:space="preserve"><value>Mit Pleasanter anmelden</value></data>
+  <data name="LoginWithPleasanter" xml:space="preserve"><value>Mit Pleasanter anmelden</value></data>
+  <data name="Retry" xml:space="preserve"><value>Erneut versuchen</value></data>
+  <data name="SessionUnavailable" xml:space="preserve"><value>Die Verbindung kann nicht überprüft werden. Wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="SessionNotConfirmed" xml:space="preserve"><value>Ihre Pleasanter-Anmeldung konnte nicht bestätigt werden. Bitten Sie Ihren Administrator zu prüfen, ob Wrapper und Pleasanter unter demselben Hostnamen veröffentlicht sind.</value></data>
+  <data name="SessionChanged" xml:space="preserve"><value>Der Anmeldestatus in Pleasanter hat sich geändert, die Verbindung kann nicht genehmigt werden. Beginnen Sie von vorn.</value></data>
+  <data name="SecurityNoteSession" xml:space="preserve"><value>Das Pleasanter-Anmelde-Cookie dient nur zur Identifizierung und wird vom Wrapper nicht gespeichert. Eine genehmigte Verbindung kann in der App widerrufen werden.</value></data>
+  <data name="Expired" xml:space="preserve"><value>Die Seite ist abgelaufen oder Sie wurden möglicherweise von Pleasanter abgemeldet. Starten Sie die Verbindung erneut in der KI-App und melden Sie sich neu an.</value></data>
+  <data name="StepLoginAny" xml:space="preserve"><value>Anmelden</value></data>
+  <data name="StepLoginPassword" xml:space="preserve"><value>Mit ID und Passwort anmelden</value></data>
+  <data name="LoginId" xml:space="preserve"><value>Login-ID</value></data>
+  <data name="Password" xml:space="preserve"><value>Passwort</value></data>
+  <data name="PasswordHelp" xml:space="preserve"><value>Geben Sie Ihre Pleasanter-Login-ID und Ihr Passwort ein. Das Passwort dient nur der Prüfung und wird nicht gespeichert.</value></data>
+  <data name="PasswordLoginFailed" xml:space="preserve"><value>Anmeldung nicht möglich. Prüfen Sie ID und Passwort und versuchen Sie es später erneut.</value></data>
+  <data name="PasswordLimited" xml:space="preserve"><value>Zu viele Versuche. Warten Sie einen Moment und versuchen Sie es erneut.</value></data>
+  <data name="PasswordExpired" xml:space="preserve"><value>Ihr Passwort ist abgelaufen. Ändern Sie es in Pleasanter und melden Sie sich erneut an.</value></data>
+  <data name="MissingKeyPassword" xml:space="preserve"><value>Sie sind angemeldet, aber es wurde kein API-Schlüssel ausgestellt. Stellen Sie ihn in Pleasanter aus oder fragen Sie Ihren Administrator, und melden Sie sich erneut an.</value></data>
+  <data name="SecurityNotePassword" xml:space="preserve"><value>Passwörter und API-Schlüssel werden vom Wrapper nicht gespeichert. Das Passwort wird nur im Arbeitsspeicher zur Prüfung verwendet und sofort verworfen. Sie können die Verbindung jederzeit in der App trennen.</value></data>
+  <data name="AccessDenied" xml:space="preserve"><value>Dieses Konto darf den Wrapper nicht verwenden. Wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="StepLoginOidc" xml:space="preserve"><value>Mit dem Konto Ihrer Organisation anmelden</value></data>
+  <data name="LoginWithOidc" xml:space="preserve"><value>Mit dem Konto Ihrer Organisation anmelden</value></data>
+  <data name="LoginWithOidcNamed" xml:space="preserve"><value>Anmelden mit</value></data>
+  <data name="OidcFailed" xml:space="preserve"><value>Die Anmeldung konnte nicht bestätigt werden. Versuchen Sie es erneut oder wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="MissingKeyOidc" xml:space="preserve"><value>Sie sind angemeldet, aber es wurde noch kein API-Schlüssel ausgestellt. Stellen Sie in Pleasanter einen aus oder bitten Sie Ihren Administrator, und melden Sie sich erneut an.</value></data>
+  <data name="SecurityNoteOidc" xml:space="preserve"><value>Ihr Konto wird vom Identitätsanbieter Ihrer Organisation geprüft. Der Wrapper erhält Ihr Kennwort nicht und speichert keine API-Schlüssel. Sie können die Verbindung jederzeit in der App trennen.</value></data>
+  <data name="OidcUnavailable" xml:space="preserve"><value>Der Anmeldedienst ist nicht erreichbar. Versuchen Sie es später erneut oder wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="StepCreateKey" xml:space="preserve"><value>API-Schlüssel erstellen</value></data>
+  <data name="CreateKeyExplain" xml:space="preserve"><value>Für Ihr Pleasanter-Konto wurde noch kein API-Schlüssel erstellt. Wenn Sie fortfahren, erstellt Pleasanter einen neuen API-Schlüssel für Ihr Konto.</value></data>
+  <data name="CreateKeyPoint1" xml:space="preserve"><value>Der Schlüssel wird von Pleasanter selbst in Ihrem Namen erstellt. Der Wrapper speichert ihn nicht.</value></data>
+  <data name="CreateKeyPoint2" xml:space="preserve"><value>Der Schlüssel wird weder auf dieser Seite noch in Protokollen angezeigt.</value></data>
+  <data name="CreateKeyPoint3" xml:space="preserve"><value>Bestehende KI-Verbindungen sind nicht betroffen, da noch kein Schlüssel existiert. Wenn Sie den Schlüssel später in Pleasanter neu erstellen, funktionieren Verbindungen, die ihn verwenden, nicht mehr.</value></data>
+  <data name="CreateKeyButton" xml:space="preserve"><value>API-Schlüssel erstellen und fortfahren</value></data>
+  <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter hat die Erstellung des API-Schlüssels nicht erlaubt. Die API-Nutzung ist für Ihr Konto oder Ihren Mandanten möglicherweise deaktiviert. Wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="CreateKeyFailed" xml:space="preserve"><value>Der API-Schlüssel konnte nicht erstellt werden, oder das Ergebnis konnte nicht bestätigt werden. Es wird nichts doppelt erstellt: Prüfen Sie den Stand und versuchen Sie es erneut. Bei wiederholten Fehlern wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter hat die Anfrage angenommen, aber für Ihr Konto wurde kein API-Schlüssel gefunden. Wenden Sie sich an Ihren Administrator.</value></data>
 </root>

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
@@ -22,7 +23,7 @@ public static class BridgeSetup
             .AddEnvironmentVariables("MCP_RDS_").Build();
         var rds = rdsConfig.Get<RdsOptions>() ?? throw new InvalidOperationException("Rds.json が必要です。");
         if (rds.Provider != "Local" || string.IsNullOrWhiteSpace(rds.UserConnectionString)
-            || rds.UserConnectionString.Contains('#') || rds.SqlCommandTimeOut is < 1 or > 120)
+            || rds.UserConnectionString.Contains('#') || rds.PasswordConnectionString.Contains('#') || rds.SqlCommandTimeOut is < 1 or > 120)
         {
             throw new InvalidOperationException("Rds.json に読み取り専用 UserConnectionString と 1～120 秒のタイムアウトを設定してください。");
         }
@@ -42,6 +43,11 @@ public static class BridgeSetup
             throw new InvalidOperationException("MaxDynamicClients は 1～10000 で設定してください。");
         }
 
+        ValidateLoginModes(options);
+        ValidateAccessRules(options);
+        ValidateMcpRateLimit(options);
+        TrustedProxySettings.Validate(options);
+        ValidateMcpPath(options);
         _ = TimeZoneInfo.FindSystemTimeZoneById(options.DatabaseTimeZoneId);
         var allowHttp = options.AllowDevelopmentHttp && builder.Environment.IsDevelopment();
         if (options.AllowDevelopmentHttp && !builder.Environment.IsDevelopment())
@@ -49,13 +55,29 @@ public static class BridgeSetup
             throw new InvalidOperationException("HTTP の許可は Development 環境専用です。");
         }
 
-        options.Issuer = ValidateUrl(options.Issuer, allowHttp);
-        if (new Uri(options.Issuer).AbsolutePath != "/")
+        if (options.UsesOidcLogin)
         {
-            throw new InvalidOperationException("Issuer は専用ホストのルート URL を指定してください。");
+            options.Oidc.Validate(allowHttp);
         }
 
-        options.PleasanterUrl = ValidateUrl(options.PleasanterUrl, allowHttp);
+        options.Issuer = ValidateUrl(options.Issuer, allowHttp);
+        var issuerPath = new Uri(options.Issuer).AbsolutePath;
+        if (issuerPath != "/" && !options.AllowIssuerSubPath)
+        {
+            throw new InvalidOperationException("Issuer は専用ホストのルート URL を指定してください（サブパスで公開する場合は AllowIssuerSubPath を true にします）。");
+        }
+
+        // サブパスは 1 つ以上のセグメントで、予約文字や . / .. を含めない。
+        if (issuerPath != "/" && !System.Text.RegularExpressions.Regex.IsMatch(issuerPath, "^(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+/$"))
+        {
+            throw new InvalidOperationException("Issuer のサブパスは、英数字と . _ ~ - だけのセグメントを / で区切って指定してください（例 https://example.com/wrapper/）。");
+        }
+
+        options.PleasanterUrl = ValidateUrl(options.PleasanterUrl, allowHttp, options.PleasanterSession.AllowInternalHttp);
+        if (!string.IsNullOrWhiteSpace(options.PleasanterSession.PublicUrl))
+        {
+            options.PleasanterSession.PublicUrl = ValidateUrl(options.PleasanterSession.PublicUrl, allowHttp);
+        }
         foreach (var uri in options.AllowedRedirectUris.Concat(options.Clients.SelectMany(c => c.RedirectUris)))
         {
             ValidateRedirect(uri, allowHttp);
@@ -66,21 +88,10 @@ public static class BridgeSetup
             ValidateUrl(origin.TrimEnd('/') + "/", allowHttp);
         }
         // IIS 統合が設定する既定の転送元を、空の信頼一覧で消さない。
-        if (options.TrustedProxyAddresses.Count > 0)
+        if (options.UsesTrustedProxy)
         {
-            builder.Services.Configure<ForwardedHeadersOptions>(forwarded =>
-        {
-            forwarded.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
-            forwarded.ForwardLimit = 1;
-            forwarded.KnownProxies.Clear();
-            forwarded.KnownIPNetworks.Clear();
-            foreach (var address in options.TrustedProxyAddresses)
-            {
-                forwarded.KnownProxies.Add(System.Net.IPAddress.Parse(address));
-            }
-
-            forwarded.AllowedHosts.Add(new Uri(options.Issuer).Host);
-        });
+            var issuerHost = new Uri(options.Issuer).Host;
+            builder.Services.Configure<ForwardedHeadersOptions>(forwarded => TrustedProxySettings.Apply(forwarded, options, issuerHost));
         }
 
         if (!options.Clients.Any() && !options.AllowDynamicClientRegistration)
@@ -96,7 +107,24 @@ public static class BridgeSetup
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton(rds);
         builder.Services.AddSingleton<IPleasanterConnectionFactory, PleasanterConnectionFactory>();
+        // 利用者の Cookie を扱う専用の HTTP クライアント。中継用の共有クライアントとは分ける。
+        builder.Services.AddSingleton<IPleasanterSessionVerifier>(_ => new PleasanterSessionVerifier(options));
+        builder.Services.AddSingleton<IPleasanterApiKeyCreator>(_ => new PleasanterApiKeyCreator(options));
         builder.Services.AddScoped<IPleasanterUserStore, PleasanterUserStore>();
+        builder.Services.AddSingleton<IPleasanterGroupStore, PleasanterGroupStore>();
+        builder.Services.AddSingleton<IAccessGate>(provider => new AccessGate(options, provider.GetRequiredService<IPleasanterGroupStore>()));
+        if (options.UsesPasswordLogin)
+        {
+            builder.Services.AddScoped<IPleasanterCredentialStore, PleasanterCredentialStore>();
+            if (options.PasswordLogin.UsesLdap)
+            {
+                builder.Services.AddSingleton<ILdapAuthenticator, NovellLdapAuthenticator>();
+            }
+
+            builder.Services.AddScoped<PasswordLoginService>(provider => new PasswordLoginService(options,
+                provider.GetRequiredService<IPleasanterCredentialStore>(), provider.GetRequiredService<IPleasanterUserStore>(),
+                provider.GetService<ILdapAuthenticator>()));
+        }
         var redis = options.StateStore.Equals("Redis", StringComparison.OrdinalIgnoreCase);
         if (!redis && !options.StateStore.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
         {
@@ -135,12 +163,31 @@ public static class BridgeSetup
             builder.Services.AddDbContextFactory<OAuthState>(db =>
             { db.UseSqlite($"Data Source={Path.Combine(directory, "oauth.db")}"); db.UseOpenIddict(); });
             builder.Services.AddSingleton<IBridgeState, SqliteBridgeState>();
+            builder.Services.AddHostedService<SqliteMaintenance>();
             protection.PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(directory, "keys")));
         }
         builder.Services.AddSingleton<LoginGuard>();
+        if (options.UsesOidcLogin)
+        {
+            builder.AddOidcLogin(options, allowHttp);
+        }
+
+        if (redis)
+        {
+            builder.Services.AddSingleton<IRateLimitStore, KvsRateLimitStore>();
+        }
+        else
+        {
+            builder.Services.AddSingleton<IRateLimitStore>(provider => new MemoryRateLimitStore(provider.GetService<TimeProvider>()));
+        }
+
+        builder.Services.AddSingleton(provider => new McpRateLimiter(options, provider.GetRequiredService<IRateLimitStore>(),
+            provider.GetRequiredService<ILogger<McpRateLimiter>>(), provider.GetService<TimeProvider>()));
         builder.Services.AddAntiforgery(anti =>
         {
-            anti.Cookie.Name = allowHttp ? "McpBridge.Antiforgery" : "__Host-McpBridge.Antiforgery";
+            // __Host- の Cookie は Path=/ が必須。サブパスでは、サブパスに限定できる __Secure- を使う（Path は要求の PathBase）。
+            anti.Cookie.Name = allowHttp ? "McpBridge.Antiforgery"
+                : options.PathBase.Length > 0 ? "__Secure-McpBridge.Antiforgery" : "__Host-McpBridge.Antiforgery";
             anti.Cookie.SecurePolicy = allowHttp ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
             anti.Cookie.HttpOnly = true;
             anti.Cookie.SameSite = SameSiteMode.Strict;
@@ -150,6 +197,15 @@ public static class BridgeSetup
         var signing = CertificateLoader.Load(options, root, signing: true);
         var encryption = CertificateLoader.Load(options, root, signing: false);
         protection.ProtectKeysWithCertificate(encryption);
+        // 旧世代は検証・復号だけに追加する。新しい署名・保護には現行の証明書だけを使う。
+        var previousSigning = CertificateLoader.LoadPrevious(options, root, signing: true);
+        var previousEncryption = CertificateLoader.LoadPrevious(options, root, signing: false);
+        EnsureDistinct(signing, previousSigning, "署名用");
+        EnsureDistinct(encryption, previousEncryption, "暗号化用");
+        if (previousEncryption is not null)
+        {
+            protection.UnprotectKeysWithAnyCertificate(previousEncryption);
+        }
         builder.Services.AddOpenIddict()
             .AddCore(core =>
             {
@@ -192,6 +248,16 @@ public static class BridgeSetup
                 server.SetRefreshTokenLifetime(TimeSpan.FromDays(1));
                 server.UseReferenceAccessTokens().UseReferenceRefreshTokens();
                 server.AddSigningCertificate(signing).AddEncryptionCertificate(encryption);
+                if (previousSigning is not null)
+                {
+                    server.AddSigningKey(new X509SecurityKey(previousSigning));
+                }
+
+                if (previousEncryption is not null)
+                {
+                    server.AddEncryptionKey(new X509SecurityKey(previousEncryption));
+                }
+
                 var asp = server.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough();
                 if (allowHttp)
                 {
@@ -207,7 +273,7 @@ public static class BridgeSetup
             });
         builder.Services.AddAuthentication();
         builder.Services.AddAuthorization();
-        builder.Services.AddControllersWithViews();
+        builder.Services.AddControllersWithViews(mvc => mvc.Filters.Add<AntiforgeryFailureFilter>());
         builder.Services.AddHttpForwarder();
         builder.Services.AddSingleton<SessionBinding>();
         builder.Services.AddSingleton(new HttpMessageInvoker(new SocketsHttpHandler
@@ -235,6 +301,16 @@ public static class BridgeSetup
             await scope.ServiceProvider.GetRequiredService<OAuthState>().Database.EnsureCreatedAsync();
         }
 
+        WarnSessionConfiguration(app, options);
+        WarnAccessRules(app, options);
+        if (options.UsesPasswordLogin && options.PasswordLogin.UsesLdap)
+        {
+            foreach (var name in options.PasswordLogin.Ldap.IgnoredSettings())
+            {
+                app.Logger.LogWarning("PasswordLogin:Ldap の {Name} は、本体では ADSI（Windows）だけが使う項目で、ラッパーは使いません（検索用アカウントで DN を引いて再バインドします）。", name);
+            }
+        }
+
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
         foreach (var client in options.Clients)
         {
@@ -260,6 +336,52 @@ public static class BridgeSetup
         }
     }
 
+    // Cookie は同じホスト名でしか届かない（Pleasanter は Domain を付けない）。別ホストなら本人確認が常に失敗する。
+    private static void WarnAccessRules(WebApplication app, BridgeOptions options)
+    {
+        var rules = options.AccessRules;
+        if (!rules.HasRules)
+        {
+            return;
+        }
+
+        app.Logger.LogInformation("許可・拒否リストが有効です（許可: テナント {AT}・組織 {AD}・グループ {AG}・利用者 {AU}、拒否: テナント {DT}・組織 {DD}・グループ {DG}・利用者 {DU}、グループ情報の保持 {Cache} 秒）。",
+            rules.Allow.TenantIds.Count, rules.Allow.DeptIds.Count, rules.Allow.GroupIds.Count, rules.Allow.UserIds.Count,
+            rules.Deny.TenantIds.Count, rules.Deny.DeptIds.Count, rules.Deny.GroupIds.Count, rules.Deny.UserIds.Count, rules.CacheSeconds);
+        if (rules.Deny.TenantIds.Contains(options.TenantId))
+        {
+            app.Logger.LogWarning("AccessRules の拒否にラッパーのテナント（TenantId）が入っています。全員が拒否されます。");
+        }
+
+        if (!rules.Allow.IsEmpty && rules.Allow.TenantIds.Count > 0 && !rules.Allow.TenantIds.Contains(options.TenantId)
+            && rules.Allow.DeptIds.Count + rules.Allow.GroupIds.Count + rules.Allow.UserIds.Count == 0)
+        {
+            app.Logger.LogWarning("AccessRules の許可にラッパーのテナント（TenantId）が入っていません。全員が拒否されます。");
+        }
+
+        if (options.SharedApiKeyUserId.HasValue && !rules.Allow.IsEmpty)
+        {
+            app.Logger.LogInformation("共通アカウント（SharedApiKeyUserId）も許可・拒否リストの判定を受けます。許可の一覧を使う場合は、共通アカウントが許可に当てはまるようにしてください。");
+        }
+    }
+
+    private static void WarnSessionConfiguration(WebApplication app, BridgeOptions options)
+    {
+        if (!options.UsesPleasanterSessionLogin)
+        {
+            return;
+        }
+
+        var issuerHost = new Uri(options.Issuer).Host;
+        var publicHost = new Uri(options.PleasanterDisplayUrl).Host;
+        if (!string.Equals(issuerHost, publicHost, StringComparison.OrdinalIgnoreCase))
+        {
+            app.Logger.LogWarning("Pleasanter ログイン再利用モードでは、Issuer のホスト（{IssuerHost}）と Pleasanter の公開ホスト（{PublicHost}）が"
+                + "同じ名前でないと Cookie が届かず、本人確認が常に失敗します。同じホスト名でパスにより振り分けてください。"
+                + "PleasanterUrl に内部の URL を指定する場合は PleasanterSession:PublicUrl に公開 URL を指定してください。", issuerHost, publicHost);
+        }
+    }
+
     public static OpenIddictApplicationDescriptor DescribeClient(string id, string name, IEnumerable<string> redirects, string resource)
     {
         var result = new OpenIddictApplicationDescriptor
@@ -276,7 +398,27 @@ public static class BridgeSetup
         return result;
     }
 
-    internal static X509Certificate2 LoadCertificate(string path, string base64, string password, string root, string purpose)
+    private static void EnsureDistinct(X509Certificate2 current, X509Certificate2? previous, string purpose)
+    {
+        if (previous is null)
+        {
+            return;
+        }
+
+        if (string.Equals(current.Thumbprint, previous.Thumbprint, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"{purpose}の旧世代に現行と同じ証明書は指定できません。");
+        }
+
+        // OpenIddict は有効期限が遅い証明書を先頭にして署名・暗号化に使う。旧世代が現行より遅いと、新しい署名が旧世代になる。
+        if (previous.NotAfter.ToUniversalTime() >= current.NotAfter.ToUniversalTime())
+        {
+            throw new InvalidOperationException($"{purpose}の旧世代の有効期限は現行より前でなければなりません。現行と旧世代の指定が逆でないか確認してください。");
+        }
+    }
+
+    internal static X509Certificate2 LoadCertificate(string path, string base64, string password, string root, string purpose,
+        bool requireValidPeriod = true)
     {
         var fromFile = !string.IsNullOrWhiteSpace(path);
         var fromSecret = !string.IsNullOrWhiteSpace(base64);
@@ -289,7 +431,7 @@ public static class BridgeSetup
         byte[]? pfx = null;
         try
         {
-            // Key Vault 参照の解決は App Service に任せる。秘密鍵をディスクへ書き出さない。
+            // Key Vault 参照の解決は App Service に任せる。秘密鍵をディスクへエクスポートしない。
             if (fromSecret)
             {
                 pfx = Convert.FromBase64String(base64);
@@ -313,8 +455,8 @@ public static class BridgeSetup
                 CryptographicOperations.ZeroMemory(pfx);
             }
         }
-        if (!certificate.HasPrivateKey || certificate.NotAfter.ToUniversalTime() <= DateTime.UtcNow
-            || certificate.NotBefore.ToUniversalTime() > DateTime.UtcNow)
+        if (!certificate.HasPrivateKey || (requireValidPeriod && (certificate.NotAfter.ToUniversalTime() <= DateTime.UtcNow
+            || certificate.NotBefore.ToUniversalTime() > DateTime.UtcNow)))
         {
             certificate.Dispose();
             throw new InvalidOperationException($"{purpose}証明書の秘密鍵と有効期限を確認してください。");
@@ -322,13 +464,129 @@ public static class BridgeSetup
         return certificate;
     }
 
-    private static string ValidateUrl(string value, bool allowHttp)
+    // 公開 MCP エンドポイントのパス。/ で始まり、安全なセグメントだけ（末尾の / なし）。ラッパー自身のパスと重ならない。
+    private static void ValidateMcpPath(BridgeOptions options)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(options.McpPath, "^(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$"))
+        {
+            throw new InvalidOperationException("McpPath は / で始まり、英数字と . _ ~ - だけのセグメントを / で区切って指定してください（末尾の / なし。例 /wrapper/mcp）。");
+        }
+
+        var first = options.McpPath.Split('/', StringSplitOptions.RemoveEmptyEntries)[0];
+        if (first is "connect" or "account" or "health")
+        {
+            throw new InvalidOperationException("McpPath は、ラッパーの OAuth・画面・ヘルスチェックのパス（/connect・/account・/health）の下には置けません。");
+        }
+    }
+
+    private static void ValidateMcpRateLimit(BridgeOptions options)
+    {
+        var problems = options.McpRateLimit.Validate();
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException("McpRateLimit の設定が不正です: " + string.Join(" ", problems));
+        }
+    }
+
+    private static void ValidateAccessRules(BridgeOptions options)
+    {
+        var problems = options.AccessRules.Validate();
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException("AccessRules の設定が不正です: " + string.Join(" ", problems));
+        }
+    }
+
+    private static void ValidateLoginModes(BridgeOptions options)
+    {
+        foreach (var mode in options.LoginModes)
+        {
+            if (!mode.Equals(BridgeOptions.ApiKeyMode, StringComparison.OrdinalIgnoreCase)
+                && !mode.Equals(BridgeOptions.PleasanterSessionMode, StringComparison.OrdinalIgnoreCase)
+                && !mode.Equals(BridgeOptions.PasswordMode, StringComparison.OrdinalIgnoreCase)
+                && !mode.Equals(BridgeOptions.OidcMode, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("LoginModes は ApiKey、PleasanterSession、Password、Oidc のいずれかを指定してください。");
+            }
+        }
+
+        if (options.LoginModes.Select(x => x.ToUpperInvariant()).Distinct().Count() != options.LoginModes.Count)
+        {
+            throw new InvalidOperationException("LoginModes に同じモードを重複して指定できません。");
+        }
+
+        if (options.UsesPasswordLogin)
+        {
+            options.PasswordLogin.Validate();
+        }
+
+        if (!options.UsesPleasanterSessionLogin)
+        {
+            if (options.PleasanterSession.AllowCreateApiKey)
+            {
+                throw new InvalidOperationException("PleasanterSession:AllowCreateApiKey は LoginModes に PleasanterSession を含めたときだけ指定できます。");
+            }
+
+            return;
+        }
+
+        var session = options.PleasanterSession;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(session.CookieName, "^[A-Za-z0-9._-]{1,64}$"))
+        {
+            throw new InvalidOperationException("PleasanterSession の CookieName は英数字と . _ - の 64 文字以内で指定してください。");
+        }
+
+        // ReturnUrl に付けるのは同一ホストのパスだけ。絶対 URL・// 始まり・クエリは受け付けない。
+        if (!session.LoginPath.StartsWith('/') || session.LoginPath.StartsWith("//") || session.LoginPath.Contains('?')
+            || session.LoginPath.Contains('#') || session.LoginPath.Contains('\\') || session.LoginPath.Any(char.IsControl))
+        {
+            throw new InvalidOperationException("PleasanterSession の LoginPath は / で始まる同一ホストのパスを指定してください。");
+        }
+
+        if (session.TimeoutSeconds is < 1 or > 60)
+        {
+            throw new InvalidOperationException("PleasanterSession の TimeoutSeconds は 1～60 で設定してください。");
+        }
+    }
+
+    // コンテナ間の HTTP として許す接続先。ループバック、プライベート・リンクローカルの IP、ドットを含まない名前（Docker・Kubernetes のサービス名）、
+    // .internal・.local・.localhost・.svc・.cluster.local で終わる名前に限る。公開の名前や IP は許可しない。
+    internal static bool IsInternalHost(Uri uri)
+    {
+        if (uri.IsLoopback)
+        {
+            return true;
+        }
+
+        if (System.Net.IPAddress.TryParse(uri.Host.Trim('[', ']'), out var address))
+        {
+            if (address.IsIPv4MappedToIPv6)
+            {
+                address = address.MapToIPv4();
+            }
+
+            if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+            {
+                return address.IsIPv6LinkLocal || address.IsIPv6UniqueLocal;
+            }
+
+            var bytes = address.GetAddressBytes();
+            return bytes[0] == 10 || (bytes[0] == 172 && bytes[1] is >= 16 and <= 31) || (bytes[0] == 192 && bytes[1] == 168)
+                || (bytes[0] == 169 && bytes[1] == 254);
+        }
+
+        var host = uri.IdnHost.ToLowerInvariant();
+        return !host.Contains('.') || new[] { ".internal", ".local", ".localhost", ".svc", ".cluster.local" }.Any(host.EndsWith);
+    }
+
+    private static string ValidateUrl(string value, bool allowHttp, bool allowInternalHttp = false)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || !string.IsNullOrEmpty(uri.UserInfo)
             || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)
-            || (uri.Scheme != "https" && !(allowHttp && uri.Scheme == "http" && uri.IsLoopback)))
+            || (uri.Scheme != "https" && !(allowHttp && uri.Scheme == "http" && uri.IsLoopback)
+                && !(allowInternalHttp && uri.Scheme == "http" && IsInternalHost(uri))))
         {
-            throw new InvalidOperationException("接続 URL は HTTPS URL が必要です。HTTP はローカル開発専用です。");
+            throw new InvalidOperationException("接続 URL は HTTPS URL が必要です。HTTP はローカル開発専用です（コンテナ間の HTTP は PleasanterSession:AllowInternalHttp と内部ホストの指定が必要です）。");
         }
         // redirect URI は完全一致が必要なため、この補完の対象にしない。
         return value.EndsWith('/') ? value : value + "/";

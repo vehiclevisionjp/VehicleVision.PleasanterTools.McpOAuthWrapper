@@ -48,4 +48,39 @@
   <data name="SecurityNote" xml:space="preserve">
     <value>래퍼는 API 키를 저장하지 않습니다. 앱에서 언제든 연결을 해제할 수 있습니다.</value>
   </data>
+  <data name="StepLoginPleasanter" xml:space="preserve"><value>Pleasanter로 로그인</value></data>
+  <data name="LoginWithPleasanter" xml:space="preserve"><value>Pleasanter로 로그인</value></data>
+  <data name="Retry" xml:space="preserve"><value>다시 시도</value></data>
+  <data name="SessionUnavailable" xml:space="preserve"><value>연결을 확인할 수 없습니다. 관리자에게 문의하세요.</value></data>
+  <data name="SessionNotConfirmed" xml:space="preserve"><value>Pleasanter 로그인을 확인하지 못했습니다. 관리자에게 래퍼와 Pleasanter가 같은 호스트 이름으로 공개되어 있는지 확인을 요청하세요.</value></data>
+  <data name="SessionChanged" xml:space="preserve"><value>Pleasanter의 로그인 상태가 바뀌어 연결을 허용할 수 없습니다. 처음부터 다시 시도하세요.</value></data>
+  <data name="SecurityNoteSession" xml:space="preserve"><value>Pleasanter 로그인 쿠키는 본인 확인에만 사용하며 래퍼에 저장되지 않습니다. 허용한 연결은 앱에서 해제할 수 있습니다.</value></data>
+  <data name="Expired" xml:space="preserve"><value>페이지가 만료되었거나 Pleasanter에서 로그아웃되었을 수 있습니다. AI 앱에서 연결을 다시 시작하고 다시 로그인하세요.</value></data>
+  <data name="StepLoginAny" xml:space="preserve"><value>로그인</value></data>
+  <data name="StepLoginPassword" xml:space="preserve"><value>ID와 비밀번호로 로그인</value></data>
+  <data name="LoginId" xml:space="preserve"><value>로그인 ID</value></data>
+  <data name="Password" xml:space="preserve"><value>비밀번호</value></data>
+  <data name="PasswordHelp" xml:space="preserve"><value>Pleasanter의 로그인 ID와 비밀번호를 입력하세요. 비밀번호는 확인에만 사용하며 저장하지 않습니다.</value></data>
+  <data name="PasswordLoginFailed" xml:space="preserve"><value>로그인할 수 없습니다. ID와 비밀번호를 확인하고 잠시 후 다시 시도하세요.</value></data>
+  <data name="PasswordLimited" xml:space="preserve"><value>시도 횟수가 한도에 도달했습니다. 잠시 후 다시 시도하세요.</value></data>
+  <data name="PasswordExpired" xml:space="preserve"><value>비밀번호가 만료되었습니다. Pleasanter에서 비밀번호를 변경한 뒤 다시 로그인하세요.</value></data>
+  <data name="MissingKeyPassword" xml:space="preserve"><value>로그인했지만 API 키가 발급되지 않았습니다. Pleasanter에서 발급하거나 관리자에게 요청한 뒤 다시 로그인하세요.</value></data>
+  <data name="SecurityNotePassword" xml:space="preserve"><value>래퍼는 비밀번호와 API 키를 저장하지 않습니다. 비밀번호는 확인을 위해 메모리에서만 사용하고 즉시 폐기합니다. 허용한 연결은 앱에서 해제할 수 있습니다.</value></data>
+  <data name="AccessDenied" xml:space="preserve"><value>이 계정은 래퍼를 사용할 수 없습니다. 관리자에게 문의하세요.</value></data>
+  <data name="StepLoginOidc" xml:space="preserve"><value>조직 계정으로 로그인</value></data>
+  <data name="LoginWithOidc" xml:space="preserve"><value>조직 계정으로 로그인</value></data>
+  <data name="LoginWithOidcNamed" xml:space="preserve"><value>로그인:</value></data>
+  <data name="OidcFailed" xml:space="preserve"><value>로그인을 확인할 수 없습니다. 다시 시도하거나 관리자에게 문의하세요.</value></data>
+  <data name="MissingKeyOidc" xml:space="preserve"><value>로그인은 확인되었지만 API 키가 발급되지 않았습니다. Pleasanter에서 발급하거나 관리자에게 요청한 뒤 다시 로그인하세요.</value></data>
+  <data name="SecurityNoteOidc" xml:space="preserve"><value>조직 계정은 IdP가 확인합니다. 래퍼는 비밀번호를 받지 않으며 API 키도 저장하지 않습니다. 앱에서 언제든지 연결을 해제할 수 있습니다.</value></data>
+  <data name="OidcUnavailable" xml:space="preserve"><value>로그인 서비스에 연결할 수 없습니다. 잠시 후 다시 시도하거나 관리자에게 문의하세요.</value></data>
+  <data name="StepCreateKey" xml:space="preserve"><value>API 키 발급</value></data>
+  <data name="CreateKeyExplain" xml:space="preserve"><value>Pleasanter 계정의 API 키가 아직 발급되지 않았습니다. 계속하면 Pleasanter가 계정에 새 API 키를 발급합니다.</value></data>
+  <data name="CreateKeyPoint1" xml:space="preserve"><value>키는 Pleasanter 본체가 사용자 본인으로 발급합니다. 래퍼는 저장하지 않습니다.</value></data>
+  <data name="CreateKeyPoint2" xml:space="preserve"><value>키는 이 화면에도 로그에도 표시되지 않습니다.</value></data>
+  <data name="CreateKeyPoint3" xml:space="preserve"><value>아직 키가 없으므로 기존 AI 연결에는 영향이 없습니다. 나중에 Pleasanter에서 키를 다시 발급하면 그 키를 사용하는 연결은 사용할 수 없게 됩니다.</value></data>
+  <data name="CreateKeyButton" xml:space="preserve"><value>API 키를 발급하고 계속</value></data>
+  <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter가 API 키 발급을 허용하지 않았습니다. 계정 또는 테넌트에서 API 사용이 비활성화되어 있을 수 있습니다. 관리자에게 문의하세요.</value></data>
+  <data name="CreateKeyFailed" xml:space="preserve"><value>API 키를 발급하지 못했거나 결과를 확인하지 못했습니다. 중복 발급되지는 않습니다. 상태를 확인하고 다시 시도하세요. 계속 실패하면 관리자에게 문의하세요.</value></data>
+  <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter가 요청을 접수했지만 계정의 API 키를 확인할 수 없습니다. 관리자에게 문의하세요.</value></data>
 </root>

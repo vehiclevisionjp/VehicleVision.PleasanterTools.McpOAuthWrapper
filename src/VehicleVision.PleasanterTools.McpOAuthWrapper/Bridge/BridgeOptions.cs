@@ -24,9 +24,24 @@ public sealed class BridgeOptions
     public string CertificateStoreLocation { get; set; } = "CurrentUser";
     public CloudCertificateOptions SigningCertificateCloud { get; set; } = new();
     public CloudCertificateOptions EncryptionCertificateCloud { get; set; } = new();
+    // ローテーション用の旧世代。検証・復号だけに使い、新しい署名・暗号化には使わない。未指定なら何も追加しない。
+    // 旧世代の入力方式も Path／Base64／Thumbprint／Cloud のいずれか一つ。ストアの名前と場所、パスワードは現行と共通。
+    public string PreviousSigningCertificatePath { get; set; } = "";
+    public string PreviousEncryptionCertificatePath { get; set; } = "";
+    public string PreviousSigningCertificateBase64 { get; set; } = "";
+    public string PreviousEncryptionCertificateBase64 { get; set; } = "";
+    public string PreviousSigningCertificateThumbprint { get; set; } = "";
+    public string PreviousEncryptionCertificateThumbprint { get; set; } = "";
+    public CloudCertificateOptions PreviousSigningCertificateCloud { get; set; } = new();
+    public CloudCertificateOptions PreviousEncryptionCertificateCloud { get; set; } = new();
     public string CertificatePassword { get; set; } = "";
     public bool AllowDevelopmentHttp { get; set; }
     public List<string> TrustedProxyAddresses { get; set; } = [];
+    // 信頼するプロキシを CIDR（IPv4・IPv6）で指定する。TrustedProxyAddresses と併用でき、どちらかに一致すれば信頼する。
+    public List<string> TrustedProxyNetworks { get; set; } = [];
+    // 転送ヘッダーを右（直近のプロキシ）から辿る最大の段数。既定の 1 は従来と同じ。信頼外のアドレスに当たった時点で止まる。
+    public int ForwardLimit { get; set; } = 1;
+    public bool UsesTrustedProxy => TrustedProxyAddresses.Count > 0 || TrustedProxyNetworks.Count > 0;
     public List<string> AllowedOrigins { get; set; } = [];
     public List<OAuthClient> Clients { get; set; } = [];
     public List<string> AllowedRedirectUris { get; set; } = [];
@@ -34,7 +49,85 @@ public sealed class BridgeOptions
     // 動的登録で作るクライアントの上限。同じ名前と redirect URI は同じクライアントを返す。
     public int MaxDynamicClients { get; set; } = 100;
 
-    public string Resource => new Uri(new Uri(Issuer), "mcp").AbsoluteUri;
+    // 有効にするログインモード（ApiKey／PleasanterSession）。未指定は ApiKey だけ。
+    // 設定の結合は既定値へ追記されるため、既定を持たせず、読み取り側で補う。
+    public List<string> LoginModes { get; set; } = [];
+    public PleasanterSessionOptions PleasanterSession { get; set; } = new();
+    // ID／パスワードモード（規約 7 の特例 1）の設定。LoginModes に Password を含めたときだけ使う。
+    public PasswordLoginOptions PasswordLogin { get; set; } = new();
+    // 許可・拒否リスト（#213）。テナント・組織・グループ・利用者の ID で、ラッパーへ入れる人を許可または拒否する。
+    // 許可が未設定なら全員を許可し、拒否が許可に勝つ。全ログインモード共通。
+    public BridgeAccessRulesOptions AccessRules { get; set; } = new();
+    // IdP 連携モード（OIDC。#214）の設定。LoginModes に Oidc を含めたときだけ使う。
+    public OidcLoginOptions Oidc { get; set; } = new();
+    // MCP 通信の流量制限（#250）。既定は無効。
+    public McpRateLimitOptions McpRateLimit { get; set; } = new();
+
+    public const string ApiKeyMode = "ApiKey";
+    public const string PleasanterSessionMode = "PleasanterSession";
+    public const string PasswordMode = "Password";
+    public const string OidcMode = "Oidc";
+
+    public bool UsesApiKeyLogin => LoginModes.Count == 0 || LoginModes.Contains(ApiKeyMode, StringComparer.OrdinalIgnoreCase);
+    public bool UsesPleasanterSessionLogin => LoginModes.Contains(PleasanterSessionMode, StringComparer.OrdinalIgnoreCase);
+    public bool UsesPasswordLogin => LoginModes.Contains(PasswordMode, StringComparer.OrdinalIgnoreCase);
+    public bool UsesOidcLogin => LoginModes.Contains(OidcMode, StringComparer.OrdinalIgnoreCase);
+    // 利用者へ見せるリンクと表示用の接続先。内部の経路を PleasanterUrl に指定した構成では PublicUrl を使う。
+    public string PleasanterDisplayUrl => string.IsNullOrWhiteSpace(PleasanterSession.PublicUrl) ? PleasanterUrl : PleasanterSession.PublicUrl;
+
+    // Issuer のパス（例 https://example.com/wrapper/）を許可する。IIS のサブアプリ・App Service の仮想アプリケーション・
+    // プロキシのサブパス振り分けで使う。既定は false（Issuer は専用ホストのルート URL）。
+    public bool AllowIssuerSubPath { get; set; }
+
+    // Issuer のパス部分（末尾の / なし。ルートなら空）。起動時の検証後に使う。
+    public string PathBase => new Uri(Issuer).AbsolutePath.TrimEnd('/');
+
+    // ラッパーの公開 MCP エンドポイントのパス（Issuer のサブパスからの相対）。既定は /mcp。
+    // Pleasanter 標準の /mcp と同じホストで重ならないよう、別のパスにできる（例 /wrapper/mcp）。
+    // 上流の Pleasanter へは、この設定に関係なく常に /mcp で中継する。
+    public string McpPath { get; set; } = "/mcp";
+
+    public string Resource => new Uri(new Uri(Issuer), McpPath.TrimStart('/')).AbsoluteUri;
+}
+
+// 許可・拒否リストの設定。評価の部品（AccessRules）の設定に、ラッパー固有の項目を足す。
+public sealed class BridgeAccessRulesOptions : VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules.AccessRulesOptions
+{
+    public const int MaxCacheSeconds = 300;
+
+    // グループの所属情報（秘密ではない。API キーは含まない）を保持する秒数。0（既定）は保持せず、MCP 通信のたびに DB から読む。
+    // 0 より大きくすると DB の負荷は下がるが、グループの変更が反映されるまで最大でこの秒数かかる。
+    // 利用者の状態（無効・ロックアウト・組織・API キー）は、この設定に関係なく毎回 DB から読む。
+    public int CacheSeconds { get; set; }
+
+    public new IReadOnlyList<string> Validate()
+    {
+        var problems = new List<string>(base.Validate());
+        if (CacheSeconds is < 0 or > MaxCacheSeconds)
+        {
+            problems.Add($"CacheSeconds must be from 0 to {MaxCacheSeconds}.");
+        }
+
+        return problems;
+    }
+}
+
+// Pleasanter ログイン再利用モード（同一ドメイン構成）の設定。LoginModes に PleasanterSession を含めたときだけ使う。
+public sealed class PleasanterSessionOptions
+{
+    // 本人確認のために Pleasanter へ渡す Cookie の名前（分割された名前 + C1, C2... も含める）。ほかの Cookie は渡さない。
+    public string CookieName { get; set; } = ".AspNetCore.Cookies";
+    // 未ログインのときに転送する Pleasanter のログインのパス（同一ホスト）。戻り先はラッパーのパスだけを付ける。
+    public string LoginPath { get; set; } = "/users/login";
+    // 利用者に見せる Pleasanter の公開 URL。空なら PleasanterUrl。Cookie が届く条件（同じホスト名）の確認にも使う。
+    public string PublicUrl { get; set; } = "";
+    // PleasanterUrl にコンテナ間の HTTP（内部ホストのみ）を許可する。既定は拒否。
+    public bool AllowInternalHttp { get; set; }
+    // 本人確認の API 呼び出しのタイムアウト（秒）。
+    public int TimeoutSeconds { get; set; } = 10;
+    // 規約 7 の特例 2(b)（#221）。API キーが未発行の利用者が、確認画面で明示して実行したときだけ、本体の createapikey を
+    // 利用者の Cookie で呼ぶ。既定は無効。既存のキーがある利用者には呼ばない。
+    public bool AllowCreateApiKey { get; set; }
 }
 
 public sealed class CloudCertificateOptions
@@ -60,5 +153,8 @@ public sealed class RdsOptions
     public string Dbms { get; set; } = "PostgreSQL";
     public string Provider { get; set; } = "Local";
     public string UserConnectionString { get; set; } = "";
+    // 任意。ID／パスワードモードが Users の Password などを読むための、別の読み取り専用の接続文字列。
+    // 未設定なら UserConnectionString を使う。設定すると、ほかのモードの接続（UserConnectionString）に Password 列の権限を与えずに済む。
+    public string PasswordConnectionString { get; set; } = "";
     public int SqlCommandTimeOut { get; set; } = 30;
 }

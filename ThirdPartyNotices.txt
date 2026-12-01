@@ -12,13 +12,16 @@ Scope
   libraries are copied into the publish output. The versions written next to
   each component are the ones locked in
   src/VehicleVision.PleasanterTools.McpOAuthWrapper/packages.lock.json.
-- Also redistributed: the web fonts in wwwroot/assets/fonts/ (Zen Maru Gothic,
+- Also redistributed: the web fonts in wwwroot/account/assets/fonts/ (Zen Maru Gothic,
   Zen Kaku Gothic New; subsets in woff2 form), licensed under the SIL Open Font
   License 1.1. The license texts and copyright notices are in
-  wwwroot/assets/fonts/licenses/ZenMaruGothic-OFL.txt and ZenKakuGothicNew-OFL.txt,
+  wwwroot/account/assets/fonts/licenses/ZenMaruGothic-OFL.txt and ZenKakuGothicNew-OFL.txt,
   which are shipped next to the fonts; the origin (DesignReference 2.4, commit
   0730ea9) is in fonts/SOURCE.json.
-- Not covered: the .NET runtime and ASP.NET Core shared framework (the ZIP
+- Not covered: the bulk API key issuer (src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer,
+  Issue #215), which is not part of the ZIP and uses the same database driver
+  packages (Npgsql, MySqlConnector, Microsoft.Data.SqlClient) without any new
+  component; the .NET runtime and ASP.NET Core shared framework (the ZIP
   requires a separately installed .NET 10 runtime and does not contain it);
   development, build and test tools (Sass, TypeScript, esbuild, ESLint,
   markdownlint, xunit, coverlet and so on), which are not distributed; and the
@@ -34,7 +37,7 @@ Scope
 Contents
   1. Microsoft Software License Terms: Microsoft.Data.SqlClient.SNI.runtime
   2. MIT licenses (.NET Foundation and Microsoft, StackExchange.Redis,
-     MySqlConnector, Newtonsoft.Json, Bouncy Castle)
+     MySqlConnector, Newtonsoft.Json, Bouncy Castle, Novell.Directory.Ldap.NETStandard)
   3. PostgreSQL License: Npgsql
   4. Apache License 2.0: OpenIddict, AWS SDK, Google APIs, gRPC, SQLitePCLRaw
   5. UPL 1.0 or Apache License 2.0: Oracle Cloud Infrastructure SDK
@@ -48,9 +51,9 @@ Contents
 ==============================================================================
 
 Components:
-  Microsoft.Data.SqlClient.SNI.runtime 7.1.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Data.SqlClient.SNI.runtime 8.0.0  [© Microsoft Corporation. All rights reserved.]
 
-License text source: LICENSE.txt in the Microsoft.Data.SqlClient.SNI.runtime 7.1.0 package
+License text source: LICENSE.txt in the Microsoft.Data.SqlClient.SNI.runtime 8.0.0 package
 
 MICROSOFT SOFTWARE LICENSE TERMS
 
@@ -105,17 +108,32 @@ IF YOU COMPLY WITH THESE LICENSE TERMS, YOU HAVE THE RIGHTS BELOW.
 ==============================================================================
 
 Components:
-  Microsoft.AspNetCore.DataProtection.StackExchangeRedis 10.0.14  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.AspNetCore.Authentication.OpenIdConnect 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.AspNetCore.Cryptography.Internal 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.AspNetCore.DataProtection 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.AspNetCore.DataProtection.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.AspNetCore.DataProtection.StackExchangeRedis 11.0.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.Bcl.AsyncInterfaces 10.0.10  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Bcl.Cryptography 10.0.2  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Extensions.DependencyModel 10.0.14  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Extensions.Http.Polly 10.0.11  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Bcl.Cryptography 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Configuration.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.DependencyInjection.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.DependencyModel 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Diagnostics.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.FileProviders.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Hosting.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Http.Polly 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Logging.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Options 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Primitives 11.0.0  [© Microsoft Corporation. All rights reserved.]
   System.CodeDom 7.0.0  [© Microsoft Corporation. All rights reserved.]
-  System.Configuration.ConfigurationManager 9.0.18  [© Microsoft Corporation. All rights reserved.]
-  System.IO.Hashing 10.0.13  [© Microsoft Corporation. All rights reserved.]
+  System.Configuration.ConfigurationManager 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  System.Diagnostics.DiagnosticSource 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  System.Formats.Asn1 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  System.IO.Hashing 11.0.0  [© Microsoft Corporation. All rights reserved.]
   System.Management 7.0.2  [© Microsoft Corporation. All rights reserved.]
   System.Memory.Data 10.0.10  [© Microsoft Corporation. All rights reserved.]
-  System.Security.Cryptography.ProtectedData 9.0.18  [© Microsoft Corporation. All rights reserved.]
+  System.Security.Cryptography.ProtectedData 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  System.Security.Cryptography.Xml 11.0.0  [© Microsoft Corporation. All rights reserved.]
   Yarp.ReverseProxy 2.3.0  [© Microsoft Corporation. All rights reserved.]
 
 License text source: https://github.com/dotnet/runtime/blob/main/LICENSE.TXT (the same text is in https://github.com/dotnet/aspnetcore and https://github.com/dotnet/yarp)
@@ -150,11 +168,11 @@ SOFTWARE.
 ==============================================================================
 
 Components:
-  Microsoft.Data.Sqlite.Core 10.0.14  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.EntityFrameworkCore 10.0.14  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.EntityFrameworkCore.Abstractions 10.0.14  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.EntityFrameworkCore.Relational 10.0.14  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.EntityFrameworkCore.Sqlite.Core 10.0.14  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Data.Sqlite.Core 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.EntityFrameworkCore 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.EntityFrameworkCore.Abstractions 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.EntityFrameworkCore.Relational 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.EntityFrameworkCore.Sqlite.Core 10.0.15  [© Microsoft Corporation. All rights reserved.]
 
 License text source: https://github.com/dotnet/efcore/blob/main/LICENSE.txt
 
@@ -188,15 +206,15 @@ SOFTWARE.
 ==============================================================================
 
 Components:
-  Microsoft.Extensions.AmbientMetadata.Application 10.8.0  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Extensions.Compliance.Abstractions 10.8.0  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Extensions.DependencyInjection.AutoActivation 10.8.0  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Extensions.Diagnostics.ExceptionSummarization 10.8.0  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Extensions.Http.Diagnostics 10.8.0  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Extensions.Http.Resilience 10.8.0  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Extensions.Resilience 10.8.0  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Extensions.Telemetry 10.8.0  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Extensions.Telemetry.Abstractions 10.8.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.AmbientMetadata.Application 10.11.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Compliance.Abstractions 10.11.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.DependencyInjection.AutoActivation 10.11.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Diagnostics.ExceptionSummarization 10.11.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Http.Diagnostics 10.11.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Http.Resilience 10.11.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Resilience 10.11.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Telemetry 10.11.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Extensions.Telemetry.Abstractions 10.11.0  [© Microsoft Corporation. All rights reserved.]
 
 License text source: https://github.com/dotnet/extensions/blob/main/LICENSE
 
@@ -265,13 +283,13 @@ SOFTWARE.
 ==============================================================================
 
 Components:
-  Microsoft.IdentityModel.Abstractions 8.19.2  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.IdentityModel.JsonWebTokens 8.19.2  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.IdentityModel.Logging 8.19.2  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.IdentityModel.Protocols 8.19.2  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.IdentityModel.Protocols.OpenIdConnect 8.16.0  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.IdentityModel.Tokens 8.19.2  [© Microsoft Corporation. All rights reserved.]
-  System.IdentityModel.Tokens.Jwt 8.16.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.IdentityModel.Abstractions 8.23.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.IdentityModel.JsonWebTokens 8.23.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.IdentityModel.Logging 8.23.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.IdentityModel.Protocols 8.23.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.IdentityModel.Protocols.OpenIdConnect 8.23.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.IdentityModel.Tokens 8.23.0  [© Microsoft Corporation. All rights reserved.]
+  System.IdentityModel.Tokens.Jwt 8.23.0  [© Microsoft Corporation. All rights reserved.]
 
 License text source: https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/dev/LICENSE.txt
 
@@ -336,9 +354,9 @@ SOFTWARE.
 ==============================================================================
 
 Components:
-  Microsoft.Data.SqlClient 7.1.1  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Data.SqlClient.Extensions.Abstractions 7.1.1  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Data.SqlClient.Internal.Logging 7.1.1  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Data.SqlClient 8.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Data.SqlClient.Extensions.Abstractions 8.0.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Data.SqlClient.Internal.Logging 8.0.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.SqlServer.Server 1.0.0  [© Microsoft Corporation. All rights reserved.]
 
 License text source: https://github.com/dotnet/SqlClient/blob/main/LICENSE
@@ -371,8 +389,8 @@ License text source: https://github.com/dotnet/SqlClient/blob/main/LICENSE
 ==============================================================================
 
 Components:
-  StackExchange.Redis 3.4.29  [2014 - 2026 Stack Exchange, Inc.]
-  RESPite 3.4.29  [2025 - 2026 Marc Gravell]
+  StackExchange.Redis 3.4.35  [2014 - 2026 Stack Exchange, Inc.]
+  RESPite 3.4.35  [2025 - 2026 Marc Gravell]
 
 License text source: https://github.com/StackExchange/StackExchange.Redis/blob/main/LICENSE
 
@@ -430,7 +448,7 @@ This tool is not used in the release binaries.
 ==============================================================================
 
 Components:
-  MySqlConnector 2.6.2  [Copyright 2016–2026 Bradley Grainger]
+  MySqlConnector 3.0.0  [Copyright 2016–2026 Bradley Grainger]
 
 License text source: https://github.com/mysql-net/MySqlConnector/blob/master/LICENSE
 
@@ -516,11 +534,31 @@ OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWA
 
 
 ==============================================================================
+2.12 MIT License: Novell Inc. and dsbenghe (Novell.Directory.Ldap.NETStandard)
+==============================================================================
+
+Components:
+  Novell.Directory.Ldap.NETStandard 4.0.0  [Novell,dsbenghe]
+
+License text source: https://github.com/dsbenghe/Novell.Directory.Ldap.NETStandard/blob/master/LICENSE (the package itself carries only the license expression MIT in its .nuspec)
+The package also states (NOTICE.md in the repository) that it uses code from Bouncy Castle (MIT), which is already listed in 2.11.
+
+The MIT License
+Copyright (c) 2003 Novell Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+==============================================================================
 3. PostgreSQL License: Npgsql
 ==============================================================================
 
 Components:
-  Npgsql 10.0.3  [Copyright 2025 © The Npgsql Development Team]
+  Npgsql 11.0.0  [Copyright 2026 © The Npgsql Development Team]
 
 License text source: https://github.com/npgsql/npgsql/blob/main/LICENSE
 
@@ -548,36 +586,37 @@ OR MODIFICATIONS.
 ==============================================================================
 
 Components:
-  AWSSDK.Core 4.0.102.14
-  AWSSDK.SecretsManager 4.0.100.22
+  AWSSDK.Core 4.1.1.1
+  AWSSDK.Extensions.Numerics 4.1.0
+  AWSSDK.SecretsManager 4.1.1.2
   Google.Apis 1.73.0  [Copyright 2021 Google LLC]
   Google.Apis.Auth 1.73.0  [Copyright 2021 Google LLC]
   Google.Apis.Core 1.73.0  [Copyright 2021 Google LLC]
   Google.Cloud.Iam.V1 3.5.0  [Copyright 2025 Google LLC]
   Google.Cloud.Location 2.4.0  [Copyright 2025 Google LLC]
-  Google.Cloud.SecretManager.V1 2.8.0  [Copyright 2026 Google LLC]
+  Google.Cloud.SecretManager.V1 3.0.0  [Copyright 2026 Google LLC]
   Grpc.Auth 2.71.0  [Copyright 2019 The gRPC Authors]
   Grpc.Core.Api 2.71.0  [Copyright 2019 The gRPC Authors]
   Grpc.Net.Client 2.71.0  [Copyright 2019 The gRPC Authors]
   Grpc.Net.Common 2.71.0  [Copyright 2019 The gRPC Authors]
-  OpenIddict.Abstractions 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Client 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Client.AspNetCore 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Client.DataProtection 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Client.SystemIntegration 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Client.SystemNetHttp 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Client.WebIntegration 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Core 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.EntityFrameworkCore 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.EntityFrameworkCore.Models 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Server 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Server.AspNetCore 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Server.DataProtection 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Validation 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Validation.AspNetCore 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Validation.DataProtection 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Validation.ServerIntegration 7.7.2  [© Kévin Chalet. All rights reserved.]
-  OpenIddict.Validation.SystemNetHttp 7.7.2  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Abstractions 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Client 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Client.AspNetCore 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Client.DataProtection 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Client.SystemIntegration 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Client.SystemNetHttp 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Client.WebIntegration 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Core 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.EntityFrameworkCore 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.EntityFrameworkCore.Models 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Server 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Server.AspNetCore 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Server.DataProtection 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Validation 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Validation.AspNetCore 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Validation.DataProtection 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Validation.ServerIntegration 7.9.0  [© Kévin Chalet. All rights reserved.]
+  OpenIddict.Validation.SystemNetHttp 7.9.0  [© Kévin Chalet. All rights reserved.]
   SQLitePCLRaw.bundle_e_sqlite3 2.1.13  [Copyright 2014-2024 SourceGear, LLC]
   SQLitePCLRaw.core 2.1.13  [Copyright 2014-2024 SourceGear, LLC]
   SQLitePCLRaw.lib.e_sqlite3 2.1.13  [Copyright 2014-2024 SourceGear, LLC]
@@ -793,10 +832,10 @@ License text source: LICENSE in the Google.Cloud.SecretManager.V1 2.8.0 package 
 ==============================================================================
 
 Components:
-  OCI.DotNetSDK.Common 150.0.0
-  OCI.DotNetSDK.Secrets 150.0.0
+  OCI.DotNetSDK.Common 154.0.0
+  OCI.DotNetSDK.Secrets 154.0.0
 
-License text source: LICENSE.txt in the OCI.DotNetSDK.Common 150.0.0 package
+License text source: LICENSE.txt in the OCI.DotNetSDK.Common 154.0.0 package
 
 Copyright (c) 2020, 2026, Oracle and/or its affiliates.
 

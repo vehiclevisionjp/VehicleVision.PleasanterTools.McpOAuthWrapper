@@ -1,14 +1,14 @@
 {
   "name": "pleasanter-mcp-oauth-wrapper-ui",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "license": "AGPL-3.0-or-later",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "build": "tsc --noEmit && sass --no-source-map --style=compressed frontend/styles.scss src/VehicleVision.PleasanterTools.McpOAuthWrapper/wwwroot/assets/app.css && esbuild frontend/app.ts --bundle --minify --target=es2022 --outfile=src/VehicleVision.PleasanterTools.McpOAuthWrapper/wwwroot/assets/app.js",
-    "check": "npm run build && git diff --exit-code -- src/VehicleVision.PleasanterTools.McpOAuthWrapper/wwwroot/assets",
+    "build": "tsc --noEmit && sass --no-source-map --style=compressed frontend/styles.scss src/VehicleVision.PleasanterTools.McpOAuthWrapper/wwwroot/account/assets/app.css && esbuild frontend/app.ts --bundle --minify --target=es2022 --outfile=src/VehicleVision.PleasanterTools.McpOAuthWrapper/wwwroot/account/assets/app.js",
+    "check": "npm run build && git diff --exit-code -- src/VehicleVision.PleasanterTools.McpOAuthWrapper/wwwroot/account/assets",
     "lint:ts": "eslint .",
     "audit": "npm audit --audit-level=moderate",
     "lint:md": "node scripts/markdownlint.mjs",
@@ -16,15 +16,15 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "eslint": "10.14.0",
-    "markdownlint": "0.42.1",
-    "sass": "1.107.1",
+    "eslint": "10.15.0",
+    "markdownlint": "0.42.2",
+    "sass": "1.108.2",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.2"
+    "typescript-eslint": "8.74.0"
   },
   "overrides": {
-    "re2js": "2.8.7",
-    "minimatch": "11.0.3",
-    "katex": "0.19.0"
+    "re2js": "2.10.0",
+    "minimatch": "11.0.9",
+    "katex": "0.19.1"
   }
 }

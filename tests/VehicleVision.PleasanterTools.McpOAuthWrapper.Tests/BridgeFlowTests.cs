@@ -14,7 +14,7 @@ using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
 
-public sealed class BridgeFlowTests
+public sealed partial class BridgeFlowTests
 {
     [KvsFact]
     public async Task Kvsの別インスタンスと再起動後もトークンを使え失効を共有する()
@@ -146,6 +146,64 @@ public sealed class BridgeFlowTests
             }
         }
     }
+    [Fact]
+    public async Task 証明書を入れ替えても旧世代を指定すれば発行済みトークンと状態を使い新しい署名は現行で行う()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mcp-bridge-test-" + Guid.NewGuid().ToString("N"));
+        var prefix = "test-" + Guid.NewGuid().ToString("N");
+        var oldPfx = NewPfx("CN=old", 2);
+        var newPfx = NewPfx("CN=new", 30);
+        Tokens tokens;
+        using (var first = new BridgeFactory(root: root, kvsPrefix: prefix, configure: o => UseCertificates(o, oldPfx, oldPfx)))
+        using (var browser = first.Browser())
+        {
+            tokens = await AuthorizeAsync(browser);
+        }
+
+        // 現行を新世代へ、旧世代を旧枠へ移した再起動。
+        using (var rotated = new BridgeFactory(root: root, kvsPrefix: prefix, configure: o =>
+        {
+            UseCertificates(o, newPfx, newPfx);
+            o.PreviousSigningCertificateBase64 = oldPfx;
+            o.PreviousEncryptionCertificateBase64 = oldPfx;
+        }))
+        using (var browser = rotated.Browser())
+        {
+            Assert.Equal(HttpStatusCode.OK, (await browser.SendAsync(McpRequest(tokens.AccessToken))).StatusCode);
+            var refresh = await browser.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+            { ["grant_type"] = "refresh_token", ["client_id"] = "test-client", ["refresh_token"] = tokens.RefreshToken }));
+            Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+            var options = rotated.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<OpenIddict.Server.OpenIddictServerOptions>>().CurrentValue;
+            Assert.Equal(2, options.SigningCredentials.Count);
+            Assert.Equal(2, options.EncryptionCredentials.Count);
+            Assert.Equal(Thumbprint(newPfx), Assert.IsType<Microsoft.IdentityModel.Tokens.X509SecurityKey>(options.SigningCredentials[0].Key).Certificate.Thumbprint);
+            Assert.Equal(Thumbprint(newPfx), Assert.IsType<Microsoft.IdentityModel.Tokens.X509SecurityKey>(options.EncryptionCredentials[0].Key).Certificate.Thumbprint);
+        }
+
+        // 旧世代を外す（旧世代の廃止後）と、旧世代で保護した状態は使えない。
+        using var removed = new BridgeFactory(root: root, kvsPrefix: prefix, configure: o => UseCertificates(o, newPfx, newPfx));
+        using var removedBrowser = removed.Browser();
+        var result = await Record.ExceptionAsync(async () =>
+            Assert.Equal(HttpStatusCode.OK, (await removedBrowser.SendAsync(McpRequest(tokens.AccessToken))).StatusCode));
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public void 旧世代の有効期限が現行以後なら新しい署名が旧世代になるため起動を拒否する()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mcp-bridge-test-" + Guid.NewGuid().ToString("N"));
+        var current = NewPfx("CN=current", 2);
+        var previous = NewPfx("CN=previous", 400);
+        using var factory = new BridgeFactory(root: root, configure: o =>
+        {
+            UseCertificates(o, current, current);
+            o.PreviousSigningCertificateBase64 = previous;
+            o.PreviousEncryptionCertificateBase64 = previous;
+        });
+        var error = Assert.Throws<InvalidOperationException>(() => factory.Browser());
+        Assert.Contains("旧世代の有効期限は現行より前", error.Message);
+    }
+
     [Fact]
     public async Task 同意画面は検証済み戻り先へのフォーム転送だけを許可する()
     {
@@ -645,6 +703,57 @@ public sealed class BridgeFlowTests
     }
 
     [Fact]
+    public async Task Sqliteの整理は失効済みのトークンだけを消し有効なトークンは残す()
+    {
+        using var factory = new BridgeFactory();
+        if (factory.IsKvs)
+        {
+            // KVS モードの整理は KvsMaintenance の役目。ここは SQLite モードの確認。
+            return;
+        }
+
+        using var browser = factory.Browser();
+        var tokens = await AuthorizeAsync(browser);
+        var scopes = factory.Services.GetRequiredService<IServiceScopeFactory>();
+        // 保持期間（作成から 1 日）を過ぎた状態を作るため、閾値を未来にする。
+        var future = DateTimeOffset.UtcNow.AddDays(2);
+
+        // 交換済みの認可コードは使用済みなので、最初の整理で消える。有効なアクセス・リフレッシュトークンは残る。
+        await SqliteMaintenance.PruneAsync(scopes, future, CancellationToken.None);
+        var before = await CountTokensAsync(scopes);
+        Assert.Equal(2, before);
+        await SqliteMaintenance.PruneAsync(scopes, future, CancellationToken.None);
+        Assert.Equal(before, await CountTokensAsync(scopes));
+
+        var revocation = await browser.PostAsync("/connect/revoke", new FormUrlEncodedContent(new Dictionary<string, string>
+        { ["client_id"] = "test-client", ["token"] = tokens.AccessToken, ["token_type_hint"] = "access_token" }));
+        Assert.Equal(HttpStatusCode.OK, revocation.StatusCode);
+        await SqliteMaintenance.PruneAsync(scopes, future, CancellationToken.None);
+        Assert.True(await CountTokensAsync(scopes) < before);
+
+        // 閾値より新しいものは、失効済みでも消さない。
+        var again = await AuthorizeAsync(browser);
+        var revoke2 = await browser.PostAsync("/connect/revoke", new FormUrlEncodedContent(new Dictionary<string, string>
+        { ["client_id"] = "test-client", ["token"] = again.AccessToken, ["token_type_hint"] = "access_token" }));
+        Assert.Equal(HttpStatusCode.OK, revoke2.StatusCode);
+        var kept = await CountTokensAsync(scopes);
+        await SqliteMaintenance.PruneAsync(scopes, DateTimeOffset.UtcNow.AddDays(-1), CancellationToken.None);
+        Assert.Equal(kept, await CountTokensAsync(scopes));
+
+        // 有効なリフレッシュトークンは整理のあとも使える。
+        var refresh = await browser.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
+        { ["grant_type"] = "refresh_token", ["client_id"] = "test-client", ["refresh_token"] = tokens.RefreshToken }));
+        Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+    }
+
+    private static async Task<int> CountTokensAsync(IServiceScopeFactory scopes)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var manager = scope.ServiceProvider.GetRequiredService<OpenIddict.Abstractions.IOpenIddictTokenManager>();
+        return (int)await manager.CountAsync();
+    }
+
+    [Fact]
     public async Task 同じ接続元のAPIキー認証は失敗回数制限で拒否する()
     {
         using var factory = new BridgeFactory();
@@ -681,6 +790,25 @@ public sealed class BridgeFlowTests
         Assert.DoesNotContain("original-key", html);
     }
     private const string Callback = "https://client.example/callback";
+    private static string NewPfx(string subject, int days)
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new System.Security.Cryptography.X509Certificates.CertificateRequest(
+            subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(days));
+        return Convert.ToBase64String(certificate.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx));
+    }
+    private static string Thumbprint(string pfxBase64)
+    {
+        using var certificate = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(
+            Convert.FromBase64String(pfxBase64), null);
+        return certificate.Thumbprint;
+    }
+    private static void UseCertificates(BridgeOptions options, string signing, string encryption)
+    {
+        options.SigningCertificateBase64 = signing;
+        options.EncryptionCertificateBase64 = encryption;
+    }
     private static readonly string Verifier = new('a', 64);
     private static string AuthorizationUrl() => "/connect/authorize?client_id=test-client&response_type=code&scope=mcp%20offline_access"
         + $"&redirect_uri={Uri.EscapeDataString(Callback)}&state=test-state&resource=http%3A%2F%2Flocalhost%2Fmcp&code_challenge_method=S256&code_challenge="
@@ -760,7 +888,7 @@ public sealed class BridgeFlowTests
             using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
             return Convert.ToBase64String(certificate.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx));
         });
-        public string Root { get; } = Path.Combine(Path.GetTempPath(), "mcp-bridge-test-" + Guid.NewGuid().ToString("N"));
+        public string Root { get; }
         public UpstreamHandler Upstream { get; } = new();
         public bool IsKvs => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MCP_TEST_KVS_CONNECTION"));
         public string KvsPrefix { get; }
@@ -768,9 +896,13 @@ public sealed class BridgeFlowTests
         private readonly bool _dynamicRegistration;
         private readonly string _issuer;
         private readonly string _upstream;
+        private readonly Action<IServiceCollection>? _configureServices;
         public BridgeFactory(bool shared = false, bool dynamicRegistration = false,
-            string issuer = "http://localhost/", string upstream = "http://localhost/pleasanter/", string? kvsPrefix = null, int maxDynamicClients = 100)
+            string issuer = "http://localhost/", string upstream = "http://localhost/pleasanter/", string? kvsPrefix = null, int maxDynamicClients = 100,
+            string? root = null, Action<BridgeOptions>? configure = null, Action<IServiceCollection>? configureServices = null)
         {
+            _configureServices = configureServices;
+            Root = root ?? Path.Combine(Path.GetTempPath(), "mcp-bridge-test-" + Guid.NewGuid().ToString("N"));
             KvsPrefix = kvsPrefix ?? "test-" + Guid.NewGuid().ToString("N");
             _shared = shared;
             _dynamicRegistration = dynamicRegistration;
@@ -778,7 +910,7 @@ public sealed class BridgeFlowTests
             _upstream = upstream;
             Directory.CreateDirectory(Path.Combine(Root, "App_Data", "Parameters"));
             var parameters = Path.Combine(Root, "App_Data", "Parameters");
-            File.WriteAllText(Path.Combine(parameters, "General.json"), JsonSerializer.Serialize(new BridgeOptions
+            var bridgeOptions = new BridgeOptions
             {
                 Enabled = true,
                 Issuer = _issuer,
@@ -795,18 +927,23 @@ public sealed class BridgeFlowTests
                 AllowDynamicClientRegistration = _dynamicRegistration,
                 MaxDynamicClients = maxDynamicClients,
                 AllowedRedirectUris = [Callback]
-            }));
+            };
+            configure?.Invoke(bridgeOptions);
+            File.WriteAllText(Path.Combine(parameters, "General.json"), JsonSerializer.Serialize(bridgeOptions));
             File.WriteAllText(Path.Combine(parameters, "Rds.json"), "{\"Dbms\":\"PostgreSQL\",\"Provider\":\"Local\",\"UserConnectionString\":\"test-only\",\"SqlCommandTimeOut\":30}");
             using var connection = UsersConnection();
             connection.Open();
             using var command = connection.CreateCommand();
             command.CommandText = """
-                CREATE TABLE Users (TenantId INTEGER, UserId INTEGER PRIMARY KEY, LoginId TEXT COLLATE RTRIM, Password TEXT, ApiKey TEXT COLLATE NOCASE,
+                CREATE TABLE IF NOT EXISTS Users (TenantId INTEGER, UserId INTEGER PRIMARY KEY, LoginId TEXT COLLATE RTRIM, Password TEXT, ApiKey TEXT COLLATE NOCASE,
                     Disabled INTEGER, Lockout INTEGER, PasswordExpirationTime TEXT NULL, LoginExpirationLimit TEXT NULL,
-                    LoginExpirationPeriod INTEGER, LastLoginTime TEXT NULL, EnableSecretKey INTEGER);
-                INSERT INTO Users VALUES (1, 1, 'alice', @hash, 'original-key', 0, 0, NULL, NULL, 0, NULL, 1);
-                INSERT INTO Users VALUES (1, 2, 'shared', @hash, 'shared-key', 0, 0, NULL, NULL, 0, NULL, 1);
-                INSERT INTO Users VALUES (1, 3, 'bob', @hash, 'bob-key', 0, 0, NULL, NULL, 0, NULL, 1);
+                    LoginExpirationPeriod INTEGER, LastLoginTime TEXT NULL, EnableSecretKey INTEGER, UserSettings TEXT NULL, DeptId INTEGER DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS Groups (TenantId INTEGER, GroupId INTEGER PRIMARY KEY, Disabled INTEGER DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS GroupMembers (GroupId INTEGER, DeptId INTEGER DEFAULT 0, UserId INTEGER DEFAULT 0, ChildGroup INTEGER DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS GroupChildren (GroupId INTEGER, ChildId INTEGER);
+                INSERT OR IGNORE INTO Users VALUES (1, 1, 'alice', @hash, 'original-key', 0, 0, NULL, NULL, 0, NULL, 1, NULL, 0);
+                INSERT OR IGNORE INTO Users VALUES (1, 2, 'shared', @hash, 'shared-key', 0, 0, NULL, NULL, 0, NULL, 1, NULL, 0);
+                INSERT OR IGNORE INTO Users VALUES (1, 3, 'bob', @hash, 'bob-key', 0, 0, NULL, NULL, 0, NULL, 1, NULL, 0);
                 """;
             command.Parameters.AddWithValue("@hash", Convert.ToHexStringLower(SHA512.HashData(Encoding.UTF8.GetBytes("correct-password"))));
             command.ExecuteNonQuery();
@@ -821,11 +958,26 @@ public sealed class BridgeFlowTests
                 services.AddSingleton<IPleasanterConnectionFactory>(new TestConnectionFactory(this));
                 services.RemoveAll<HttpMessageInvoker>();
                 services.AddSingleton(new HttpMessageInvoker(Upstream));
+                _configureServices?.Invoke(services);
             });
         }
         public HttpClient Browser() => CreateClient(new WebApplicationFactoryClientOptions
         { BaseAddress = new Uri("http://localhost"), AllowAutoRedirect = false, HandleCookies = true });
         public SqliteConnection UsersConnection() => new($"Data Source={Path.Combine(Root, "users.db")}");
+        public void Sql(string sql)
+        {
+            using var connection = UsersConnection(); connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = sql; command.ExecuteNonQuery();
+        }
+        public string ReadApiKey(int userId)
+        {
+            using var connection = UsersConnection(); connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT ApiKey FROM Users WHERE UserId = @userId";
+            command.Parameters.AddWithValue("@userId", userId);
+            return (string)command.ExecuteScalar()!;
+        }
         public void ChangeUser(string column, string value, int userId = 1)
         {
             using var connection = UsersConnection(); connection.Open();

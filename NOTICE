@@ -39,11 +39,11 @@ Npgsql — PostgreSQL License
 https://github.com/npgsql/npgsql/blob/main/LICENSE
 Microsoft.Data.SqlClient — MIT
 https://github.com/dotnet/SqlClient/blob/main/LICENSE
-Microsoft.Data.SqlClient.SNI.runtime 7.1.0 — Microsoft Software License Terms（MICROSOFT.DATA.SQLCLIENT.SNI LIBRARY）
+Microsoft.Data.SqlClient.SNI.runtime 8.0.0 — Microsoft Software License Terms（MICROSOFT.DATA.SQLCLIENT.SNI LIBRARY）
 MIT・BSD・Apache-2.0 ではなく、Microsoft 独自の許諾です。Microsoft.Data.SqlClient が推移的に伴う、Windows 向けのネイティブライブラリで、
 SQL Server に接続する配置物に含まれます。
-https://www.nuget.org/packages/Microsoft.Data.SqlClient.SNI.runtime/7.1.0
-再頒布の条件（出典: パッケージ 7.1.0 内の LICENSE.txt。Questionnaire の NOTICE と同じ出典で、2026-10-27 に確認した内容）:
+https://www.nuget.org/packages/Microsoft.Data.SqlClient.SNI.runtime/8.0.0
+再頒布の条件（出典: パッケージ 8.0.0 内の LICENSE.txt。Questionnaire の NOTICE と同じ出典。7.1.0 の全文との同一性を 2026-11-29 に確認）:
 - アプリの一部としてのみ頒布する（単体で頒布しない）
 - 頒布先に、逆コンパイルの禁止・表示の保全・単体での再配布の禁止・保証の否認・責任の制限・輸出規制の遵守など、
   この許諾と同程度に守る条件へ同意させる
@@ -51,6 +51,18 @@ https://www.nuget.org/packages/Microsoft.Data.SqlClient.SNI.runtime/7.1.0
 上の条件は LICENSING.md（例外の節）と LICENSE-COMMERCIAL.md（頒布先に守っていただく条件）に反映しました。条件の正本は、パッケージ内の LICENSE.txt です。
 MySqlConnector — MIT
 https://github.com/mysql-net/MySqlConnector/blob/master/LICENSE
+
+ID／パスワードモード（#216、参照日: 2026-12-01）の直接依存:
+Novell.Directory.Ldap.NETStandard 4.0.0 — MIT（Copyright (c) 2003 Novell Inc.。NuGet の .nuspec の license 式は MIT）
+https://github.com/dsbenghe/Novell.Directory.Ldap.NETStandard/blob/master/LICENSE
+Pleasanter 本体と同じライブラリー（本体は 3.6.0）だが、本体のコードは取り込んでいない。リポジトリの NOTICE.md が Bouncy Castle（MIT）の利用を記している（Portable.BouncyCastle は ThirdPartyNotices.txt に記載済み）。
+
+IdP 連携モード（OIDC。#214、参照日: 2026-12-01）の直接依存:
+Microsoft.AspNetCore.Authentication.OpenIdConnect 10.0.15 — MIT（ASP.NET Core。NuGet の .nuspec の license 式は MIT）
+https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt
+Microsoft.IdentityModel.Protocols.OpenIdConnect 8.23.0 — MIT（既存の Microsoft.IdentityModel.* と同じ系列。推移的な下限 8.0.1 を直接参照で 8.23.0 に揃えた）
+https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/dev/LICENSE.txt
+SAML は未実装（#255）。部品の候補（Sustainsys.Saml2: MIT、ITfoxtec.Identity.Saml2: BSD-3-Clause。2026-12-01 に NuGet のメタデータで確認）は、採用を決めるまで依存に含めない。
 
 証明書のクラウド取得用の直接依存（参照日: 2026-10-10）:
 Azure.Identity / Azure.Security.KeyVault.Secrets — MIT
@@ -65,13 +77,19 @@ https://github.com/oracle/oci-dotnet-sdk/blob/master/LICENSE.txt
 Universal Permissive License (UPL), Version 1.0:
 https://oss.oracle.com/licenses/upl/
 
-同梱の書体（配布物の wwwroot/assets/fonts/。DesignReference 第 2.4 版・コミット 0730ea9 から、文字を絞った woff2 を複写。出どころは同フォルダの SOURCE.json）:
+同梱の書体（配布物の wwwroot/account/assets/fonts/。DesignReference 第 2.4 版・コミット 0730ea9 から、文字を絞った woff2 を複写。出どころは同フォルダの SOURCE.json）:
 Zen Maru Gothic（Bold）/ Zen Kaku Gothic New（Regular・Bold） — SIL OFL 1.1
 Copyright 2021 The Zen Maru Gothic Project Authors（https://github.com/googlefonts/zen-marugothic）
 Copyright 2022 The Zen Kaku Gothic Project Authors（https://github.com/googlefonts/zen-kakugothic）
-ライセンス全文: wwwroot/assets/fonts/licenses/ZenMaruGothic-OFL.txt・ZenKakuGothicNew-OFL.txt（配布物にも同梱）
+ライセンス全文: wwwroot/account/assets/fonts/licenses/ZenMaruGothic-OFL.txt・ZenKakuGothicNew-OFL.txt（配布物にも同梱）
 上の書体は、使う文字だけに絞って（サブセット化）woff2 に変換している。書体名・デザインは変えていない。このアプリのライセンスとは別に、SIL OFL 1.1 で提供されている。
 Zen Old Mincho・Myrica M（コード用）・Material Symbols は同梱しない（この画面で使わないため）。同梱した書体に対応するライセンスだけを licenses/ に置いている。
+
+API キーの一括発行ツール（src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer、参照日: 2026-11-30。#215）:
+管理者が実行する別プロセスの CLI で、配布 ZIP（scripts/package.ps1）には含めず、NuGet などでも公開しない（今後、公開する場合は、このファイルと ThirdPartyNotices.txt を更新する）。
+直接依存は、上の「アプリの直接依存」と同じ版の Npgsql（PostgreSQL License）・MySqlConnector（MIT）・Microsoft.Data.SqlClient（MIT。推移的に SNI.runtime を伴う）だけで、新しい依存は足していない。
+許可・拒否リストの評価部品（...AccessRules）は外部への依存を持たない。引数の解析・出力・補完は、DesignReference の CLI の共通定義に合わせた自前の実装で、Core.Cli などの外部パッケージは使っていない。
+Pleasanter 本体のコードは取り込んでいない（形式と挙動を参照ソースで確認しただけ）。
 
 テスト用の直接依存（配布する Web アプリには含めない）:
 Microsoft.AspNetCore.Mvc.Testing — MIT（上記 ASP.NET Core）

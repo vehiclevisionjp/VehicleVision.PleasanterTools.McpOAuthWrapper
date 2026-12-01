@@ -17,10 +17,20 @@ var general = new ConfigurationBuilder().SetBasePath(builder.Environment.Content
 var bridge = general.Get<BridgeOptions>() ?? new();
 if (bridge.Enabled)
 {
+    AccessRulesConfigCheck.Validate(general);
+    OidcConfigCheck.Validate(general);
+    McpRateLimitConfigCheck.Validate(general);
+    TrustedProxySettings.ValidateRaw(general);
     builder.AddBridge(bridge);
 }
 
 var app = builder.Build();
+// Issuer のサブパスは、ほかのどの処理（静的ファイル・ルーティング・URL の生成）より先に PathBase にする。
+if (bridge.Enabled && bridge.PathBase.Length > 0)
+{
+    app.UseMiddleware<PathBaseMiddleware>(bridge.PathBase, bridge.McpPath);
+}
+
 app.UseRequestLocalization();
 
 app.UseExceptionHandler();
@@ -38,7 +48,7 @@ if (!bridge.Enabled)
 else
 {
     await app.InitializeBridgeAsync(bridge);
-    if (bridge.TrustedProxyAddresses.Count > 0)
+    if (bridge.UsesTrustedProxy)
     {
         app.UseForwardedHeaders();
     }
@@ -49,14 +59,15 @@ else
         // 転送ヘッダーが処理されずに届く場合、全クライアントが同じ接続元に見えて試行制限を共有してしまう。
         if (context.Request.Headers.ContainsKey("X-Forwarded-For") && Interlocked.Exchange(ref proxyWarned, 1) == 0)
         {
-            app.Logger.LogWarning("転送ヘッダーを受信しましたが、信頼できる接続元として処理されていません。"
-                + "プロキシ配下では TrustedProxyAddresses を設定してください。未設定では全利用者が同じ接続元として扱われ、ログイン試行制限を共有します。");
+            app.Logger.LogWarning("転送ヘッダーを受信しましたが、信頼できる接続元として処理されていません（直近の接続元は {Peer}）。"
+                + "プロキシ配下では TrustedProxyAddresses か TrustedProxyNetworks（段数は ForwardLimit）を設定してください。未設定では全利用者が同じ接続元として扱われ、ログイン試行制限を共有します。",
+                context.Connection.RemoteIpAddress);
         }
         // 外部から与えられた Host で OAuth の URL を構成しない。
         var issuer = new Uri(bridge.Issuer);
-        if (context.Request.Path == "/mcp" && context.Request.Query.ContainsKey("access_token"))
+        if (context.Request.Path == bridge.McpPath && context.Request.Query.ContainsKey("access_token"))
         { context.Response.StatusCode = 400; return; }
-        if (context.Request.Path == "/mcp" && context.Request.Headers.TryGetValue("Origin", out var origin)
+        if (context.Request.Path == bridge.McpPath && context.Request.Headers.TryGetValue("Origin", out var origin)
             && (origin.Count != 1 || (origin.ToString() != issuer.GetLeftPart(UriPartial.Authority)
                 && !bridge.AllowedOrigins.Contains(origin.ToString(), StringComparer.Ordinal))))
         { context.Response.StatusCode = 403; return; }
@@ -64,13 +75,18 @@ else
             (!string.Equals(context.Request.Host.Value, issuer.Authority, StringComparison.OrdinalIgnoreCase)
              || context.Request.Scheme != issuer.Scheme))
         { context.Response.StatusCode = 400; return; }
+        // パスワードは、ラッパーのログイン画面の POST だけで受ける。OAuth のエンドポイントへ送られた場合は、処理せず拒否する（規約 7 の特例 1）。
+        if (context.Request.Path.StartsWithSegments("/connect")
+            && (context.Request.Query.ContainsKey("password")
+                || (context.Request.HasFormContentType && (await context.Request.ReadFormAsync()).ContainsKey("password"))))
+        { context.Response.StatusCode = 400; return; }
         context.Response.Headers.CacheControl = "no-store";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";
         context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
         context.Response.OnStarting(() =>
         {
-            if (context.Response.StatusCode == 401 && context.Request.Path == "/mcp")
+            if (context.Response.StatusCode == 401 && context.Request.Path == bridge.McpPath)
             {
                 context.Response.Headers.WWWAuthenticate = $"Bearer resource_metadata=\"{new Uri(new Uri(bridge.Issuer), ".well-known/oauth-protected-resource")}\", scope=\"mcp\"";
             }
@@ -84,13 +100,15 @@ else
     app.UseAuthentication();
     app.UseAuthorization();
     app.MapControllers();
-    app.MapGet("/.well-known/oauth-protected-resource", () => Results.Json(new
+    var resourceMetadata = () => Results.Json(new
     {
         resource = bridge.Resource, authorization_servers = new[] { bridge.Issuer },
         scopes_supported = new[] { "mcp" }, bearer_methods_supported = new[] { "header" }
-    }));
-    app.MapGet("/.well-known/oauth-protected-resource/mcp", () => Results.Redirect("/.well-known/oauth-protected-resource"));
-    app.MapMethods("/mcp", ["GET", "POST", "DELETE"], async (HttpContext context, McpProxy proxy) =>
+    });
+    app.MapGet("/.well-known/oauth-protected-resource", resourceMetadata);
+    // RFC 9728 のパス挿入形式（リソースのパスを付けた形）。公開の MCP のパスに連動し、同じメタデータをそのまま返す。
+    app.MapGet("/.well-known/oauth-protected-resource" + bridge.McpPath, resourceMetadata);
+    app.MapMethods(bridge.McpPath, ["GET", "POST", "DELETE"], async (HttpContext context, McpProxy proxy) =>
     {
         await proxy.ForwardAsync(context);
     }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute
