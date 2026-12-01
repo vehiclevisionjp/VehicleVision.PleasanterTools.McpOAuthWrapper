@@ -8,7 +8,7 @@ public enum ApiKeyCreation
 {
     // 2xx。ただし本体は失敗も 2xx で返し得るので、成否の判断には使わず、Users を読み直して確かめる。
     Accepted,
-    // 401。Cookie が無効（未ログイン・期限切れ）。
+    // 401 またはログインへの転送（3xx）。Cookie が無効（未ログイン・期限切れ）。
     NotLoggedIn,
     // 403。API の禁止（テナント・利用者）や IP 制限。
     Forbidden,
@@ -64,7 +64,8 @@ public sealed class PleasanterApiKeyCreator : IPleasanterApiKeyCreator
             return (int)response.StatusCode switch
             {
                 >= 200 and < 300 => ApiKeyCreation.Accepted,
-                401 => ApiKeyCreation.NotLoggedIn,
+                // 本体は Cookie が無効なとき、ログインへの 302 を返す（実機 1.5.10.0）。401 を返す構成もある。
+                401 or (>= 300 and < 400) => ApiKeyCreation.NotLoggedIn,
                 403 => ApiKeyCreation.Forbidden,
                 _ => ApiKeyCreation.Failed
             };

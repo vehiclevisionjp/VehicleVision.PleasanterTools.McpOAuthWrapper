@@ -276,7 +276,7 @@ public sealed partial class BridgeFlowTests
     [InlineData(401, ApiKeyCreation.NotLoggedIn)]
     [InlineData(403, ApiKeyCreation.Forbidden)]
     [InlineData(400, ApiKeyCreation.Failed)]
-    [InlineData(302, ApiKeyCreation.Failed)]
+    [InlineData(302, ApiKeyCreation.NotLoggedIn)]
     [InlineData(500, ApiKeyCreation.Failed)]
     public async Task createapikeyの応答はステータスだけで分類する(int status, ApiKeyCreation expected)
     {
