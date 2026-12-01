@@ -930,6 +930,9 @@
         "dependencies": {
           "System.Security.Cryptography.Pkcs": "11.0.0"
         }
+      },
+      "vehiclevision.pleasantertools.mcpoauthwrapper.accessrules": {
+        "type": "Project"
       }
     }
   }

@@ -937,10 +937,13 @@ public sealed partial class BridgeFlowTests
             command.CommandText = """
                 CREATE TABLE IF NOT EXISTS Users (TenantId INTEGER, UserId INTEGER PRIMARY KEY, LoginId TEXT COLLATE RTRIM, Password TEXT, ApiKey TEXT COLLATE NOCASE,
                     Disabled INTEGER, Lockout INTEGER, PasswordExpirationTime TEXT NULL, LoginExpirationLimit TEXT NULL,
-                    LoginExpirationPeriod INTEGER, LastLoginTime TEXT NULL, EnableSecretKey INTEGER, UserSettings TEXT NULL);
-                INSERT OR IGNORE INTO Users VALUES (1, 1, 'alice', @hash, 'original-key', 0, 0, NULL, NULL, 0, NULL, 1, NULL);
-                INSERT OR IGNORE INTO Users VALUES (1, 2, 'shared', @hash, 'shared-key', 0, 0, NULL, NULL, 0, NULL, 1, NULL);
-                INSERT OR IGNORE INTO Users VALUES (1, 3, 'bob', @hash, 'bob-key', 0, 0, NULL, NULL, 0, NULL, 1, NULL);
+                    LoginExpirationPeriod INTEGER, LastLoginTime TEXT NULL, EnableSecretKey INTEGER, UserSettings TEXT NULL, DeptId INTEGER DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS Groups (TenantId INTEGER, GroupId INTEGER PRIMARY KEY, Disabled INTEGER DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS GroupMembers (GroupId INTEGER, DeptId INTEGER DEFAULT 0, UserId INTEGER DEFAULT 0, ChildGroup INTEGER DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS GroupChildren (GroupId INTEGER, ChildId INTEGER);
+                INSERT OR IGNORE INTO Users VALUES (1, 1, 'alice', @hash, 'original-key', 0, 0, NULL, NULL, 0, NULL, 1, NULL, 0);
+                INSERT OR IGNORE INTO Users VALUES (1, 2, 'shared', @hash, 'shared-key', 0, 0, NULL, NULL, 0, NULL, 1, NULL, 0);
+                INSERT OR IGNORE INTO Users VALUES (1, 3, 'bob', @hash, 'bob-key', 0, 0, NULL, NULL, 0, NULL, 1, NULL, 0);
                 """;
             command.Parameters.AddWithValue("@hash", Convert.ToHexStringLower(SHA512.HashData(Encoding.UTF8.GetBytes("correct-password"))));
             command.ExecuteNonQuery();
@@ -961,6 +964,12 @@ public sealed partial class BridgeFlowTests
         public HttpClient Browser() => CreateClient(new WebApplicationFactoryClientOptions
         { BaseAddress = new Uri("http://localhost"), AllowAutoRedirect = false, HandleCookies = true });
         public SqliteConnection UsersConnection() => new($"Data Source={Path.Combine(Root, "users.db")}");
+        public void Sql(string sql)
+        {
+            using var connection = UsersConnection(); connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = sql; command.ExecuteNonQuery();
+        }
         public void ChangeUser(string column, string value, int userId = 1)
         {
             using var connection = UsersConnection(); connection.Open();

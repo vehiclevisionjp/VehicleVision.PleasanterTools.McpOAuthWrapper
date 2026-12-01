@@ -10,7 +10,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 public sealed record PleasanterUser(int TenantId, int UserId, string LoginId,
     string ApiKey, bool Disabled, bool Lockout,
     DateTime? LoginExpirationLimit,
-    int LoginExpirationPeriod, DateTime? LastLoginTime)
+    int LoginExpirationPeriod, DateTime? LastLoginTime, int DeptId = 0)
 {
     public bool CanUseApi(DateTime now) => !Disabled && !Lockout
         && !Expired(LoginExpirationLimit, now)
@@ -66,9 +66,12 @@ public sealed class PleasanterConnectionFactory(RdsOptions options) : IPleasante
     }
 }
 
-public sealed class PleasanterUserStore(IPleasanterConnectionFactory factory, RdsOptions options)
+public sealed class PleasanterUserStore(IPleasanterConnectionFactory factory, RdsOptions options, BridgeOptions? bridge = null)
     : IPleasanterUserStore
 {
+    // 組織（DeptId）は、許可・拒否リストが組織かグループを使うときだけ読む（列の権限を足さずに済む）。
+    private readonly bool readsDept = bridge?.AccessRules.NeedsDeptColumn == true;
+
     public Task<PleasanterUser?> FindByApiKeyAsync(int tenantId, string apiKey, CancellationToken cancellationToken)
         => FindAsync(tenantId, "ApiKey", apiKey, cancellationToken);
 
@@ -83,8 +86,13 @@ public sealed class PleasanterUserStore(IPleasanterConnectionFactory factory, Rd
             "mysql" => $"`{identifier}`",
             _ => $"\"{identifier}\""
         };
-        string[] columns = ["TenantId", "UserId", "LoginId", "ApiKey", "Disabled", "Lockout",
-            "LoginExpirationLimit", "LoginExpirationPeriod", "LastLoginTime"];
+        var columns = new List<string> { "TenantId", "UserId", "LoginId", "ApiKey", "Disabled", "Lockout",
+            "LoginExpirationLimit", "LoginExpirationPeriod", "LastLoginTime" };
+        if (readsDept)
+        {
+            columns.Add("DeptId");
+        }
+
         await using var connection = factory.Create();
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
@@ -105,7 +113,7 @@ public sealed class PleasanterUserStore(IPleasanterConnectionFactory factory, Rd
         var user = new PleasanterUser(Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)),
             reader.GetString(2), reader.IsDBNull(3) ? "" : reader.GetString(3),
             Convert.ToBoolean(reader.GetValue(4)), Convert.ToBoolean(reader.GetValue(5)), Date(6),
-            Convert.ToInt32(reader.GetValue(7)), Date(8));
+            Convert.ToInt32(reader.GetValue(7)), Date(8), readsDept && !reader.IsDBNull(9) ? Convert.ToInt32(reader.GetValue(9)) : 0);
         // 同じテナントでAPI キーが一意でないときは曖昧な認証をしない。
         return await reader.ReadAsync(cancellationToken) ? null : user;
     }

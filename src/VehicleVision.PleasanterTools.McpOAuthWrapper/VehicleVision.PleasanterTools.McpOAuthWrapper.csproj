@@ -37,4 +37,9 @@
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 許可・拒否リストの評価部品（外部への依存なし。一括発行ツールと共有）。 -->
+    <ProjectReference Include="..\VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules\VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules.csproj" />
+  </ItemGroup>
+
 </Project>

@@ -8,6 +8,7 @@ public sealed class AccessRuleSet
     public List<int> GroupIds { get; set; } = [];
     public List<int> UserIds { get; set; } = [];
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool IsEmpty => TenantIds.Count == 0 && DeptIds.Count == 0 && GroupIds.Count == 0 && UserIds.Count == 0;
 }
 
@@ -15,7 +16,7 @@ public sealed class AccessRuleSet
 /// 許可・拒否リストの設定（設定の節名は <c>AccessRules</c>）。
 /// 許可が空なら全員を許可し、拒否が許可に勝つ。
 /// </summary>
-public sealed class AccessRulesOptions
+public class AccessRulesOptions
 {
     public const int DefaultMaxGroupDepth = 30;
     public const int DefaultMaxGroupCount = 10000;
@@ -29,7 +30,20 @@ public sealed class AccessRulesOptions
     /// <summary>1 人あたりに展開するグループ数の上限。</summary>
     public int MaxGroupCount { get; set; } = DefaultMaxGroupCount;
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesGroups => Allow.GroupIds.Count > 0 || Deny.GroupIds.Count > 0;
+
+    /// <summary>組織の規則があるか。</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesDepts => Allow.DeptIds.Count > 0 || Deny.DeptIds.Count > 0;
+
+    /// <summary>利用者の組織（Users.DeptId）の読み取りが要るか。組織の規則のほか、組織が所属するグループの判定にも使う。</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool NeedsDeptColumn => UsesDepts || UsesGroups;
+
+    /// <summary>規則が 1 つでもあるか。ないときは全員を許可する（判定のための読み取りも行わない）。</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasRules => !Allow.IsEmpty || !Deny.IsEmpty;
 
     /// <summary>設定の問題を返す（問題がなければ空）。値そのものは含めない。</summary>
     public IReadOnlyList<string> Validate()
