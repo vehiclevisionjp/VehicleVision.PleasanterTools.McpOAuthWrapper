@@ -21,6 +21,12 @@ $forbidden = Get-ChildItem -LiteralPath $appDirectory -Recurse -File -Force | Wh
     $_.Extension -in @('.pfx', '.pem', '.key', '.pdb') -or $_.FullName -match '[/\\](_reference|\.git)[/\\]|[/\\]App_Data[/\\]Wrapper[/\\]'
 }
 if ($forbidden) { throw '配布対象外の設定・秘密・参照ソース・Git メタデータ・pdb が検出されました。' }
+# 配布物に必須のファイルが揃い、管理者向けの一括発行ツールが入っていないことを確認する（ツールは別プロセスで、サービスの ZIP に含めない）
+$required = @('VehicleVision.PleasanterTools.McpOAuthWrapper.dll', 'VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules.dll', 'VehicleVision.PleasanterTools.McpOAuthWrapper.deps.json', 'VehicleVision.PleasanterTools.McpOAuthWrapper.runtimeconfig.json', 'LICENSE', 'LICENSING.md', 'LICENSE-COMMERCIAL.md', 'NOTICE', 'ThirdPartyNotices.txt', 'README.md', '_documents/導入手順.md', '_documents/APIキーの一括発行ツール.md')
+foreach ($file in $required) {
+    if (!(Test-Path -LiteralPath (Join-Path $appDirectory $file))) { throw "配布物に必須のファイルがありません: $file" }
+}
+if (Get-ChildItem -LiteralPath $appDirectory -Recurse -File -Force | Where-Object { $_.Name -like 'apikey-issuer*' -or $_.Name -like '*.ApiKeyIssuer*' }) { throw '一括発行ツール（apikey-issuer）が配布物に含まれています。' }
 $commit = git -C $repoRoot rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'ソースのコミットを確認できません。' }
 Set-Content -LiteralPath (Join-Path $appDirectory 'BUILD.txt') -Value @(
