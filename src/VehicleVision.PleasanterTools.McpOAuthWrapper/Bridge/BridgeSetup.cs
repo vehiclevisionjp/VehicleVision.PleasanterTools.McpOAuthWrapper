@@ -45,6 +45,7 @@ public static class BridgeSetup
 
         ValidateLoginModes(options);
         ValidateAccessRules(options);
+        ValidateMcpRateLimit(options);
         ValidateMcpPath(options);
         _ = TimeZoneInfo.FindSystemTimeZoneById(options.DatabaseTimeZoneId);
         var allowHttp = options.AllowDevelopmentHttp && builder.Environment.IsDevelopment();
@@ -170,6 +171,17 @@ public static class BridgeSetup
             protection.PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(directory, "keys")));
         }
         builder.Services.AddSingleton<LoginGuard>();
+        if (redis)
+        {
+            builder.Services.AddSingleton<IRateLimitStore, KvsRateLimitStore>();
+        }
+        else
+        {
+            builder.Services.AddSingleton<IRateLimitStore>(provider => new MemoryRateLimitStore(provider.GetService<TimeProvider>()));
+        }
+
+        builder.Services.AddSingleton(provider => new McpRateLimiter(options, provider.GetRequiredService<IRateLimitStore>(),
+            provider.GetRequiredService<ILogger<McpRateLimiter>>(), provider.GetService<TimeProvider>()));
         builder.Services.AddAntiforgery(anti =>
         {
             // __Host- の Cookie は Path=/ が必須。サブパスでは、サブパスに限定できる __Secure- を使う（Path は要求の PathBase）。
@@ -463,6 +475,15 @@ public static class BridgeSetup
         if (first is "connect" or "account" or "health")
         {
             throw new InvalidOperationException("McpPath は、ラッパーの OAuth・画面・ヘルスチェックのパス（/connect・/account・/health）の下には置けません。");
+        }
+    }
+
+    private static void ValidateMcpRateLimit(BridgeOptions options)
+    {
+        var problems = options.McpRateLimit.Validate();
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException("McpRateLimit の設定が不正です: " + string.Join(" ", problems));
         }
     }
 
