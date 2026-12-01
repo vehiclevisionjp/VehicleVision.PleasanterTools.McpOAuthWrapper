@@ -58,6 +58,8 @@ public sealed class BridgeOptions
     // 許可・拒否リスト（#213）。テナント・組織・グループ・利用者の ID で、ラッパーへ入れる人を許可または拒否する。
     // 許可が未設定なら全員を許可し、拒否が許可に勝つ。全ログインモード共通。
     public BridgeAccessRulesOptions AccessRules { get; set; } = new();
+    // MCP 通信の流量制限（#250）。既定は無効。
+    public McpRateLimitOptions McpRateLimit { get; set; } = new();
 
     public const string ApiKeyMode = "ApiKey";
     public const string PleasanterSessionMode = "PleasanterSession";

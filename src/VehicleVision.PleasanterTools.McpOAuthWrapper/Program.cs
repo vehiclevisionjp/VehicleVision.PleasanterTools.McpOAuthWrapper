@@ -18,6 +18,7 @@ var bridge = general.Get<BridgeOptions>() ?? new();
 if (bridge.Enabled)
 {
     AccessRulesConfigCheck.Validate(general);
+    McpRateLimitConfigCheck.Validate(general);
     TrustedProxySettings.ValidateRaw(general);
     builder.AddBridge(bridge);
 }

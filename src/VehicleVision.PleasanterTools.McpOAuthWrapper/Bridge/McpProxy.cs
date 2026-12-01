@@ -8,7 +8,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, IHttpForwarder forwarder,
     HttpMessageInvoker client, SessionBinding sessions, Microsoft.Extensions.Localization.IStringLocalizer<UiText> text,
-    IAccessGate access, ILogger<McpProxy> logger)
+    IAccessGate access, McpRateLimiter rateLimiter, ILogger<McpProxy> logger)
 {
     public async Task ForwardAsync(HttpContext context)
     {
@@ -43,6 +43,13 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
             logger.LogInformation("許可・拒否リストにより MCP 通信を拒否しました（対象 {Party}、分類 {Reason}、UserId {UserId}、KeyOwnerId {OwnerId}）。",
                 verdict.Party, verdict.Reason, userId, ownerId);
             await Results.Problem(statusCode: 403, title: text["AccessDenied"].Value).ExecuteAsync(context);
+            return;
+        }
+        // 流量制限（許可・拒否の後）。数えるのはログインした本人の数値 UserId。同時実行の枠は通信が終わる（SSE の切断・例外を含む）まで保持する。
+        using var rateLease = await rateLimiter.AcquireAsync(tenantId, userId, cancellationToken);
+        if (!rateLease.IsAcquired)
+        {
+            await McpRateLimiter.WriteRejectedAsync(context, rateLease);
             return;
         }
         // MCP セッションを利用者・API キー所有者・OAuth クライアントに結び付ける。
