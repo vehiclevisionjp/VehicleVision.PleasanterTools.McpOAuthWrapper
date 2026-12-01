@@ -134,7 +134,7 @@ async function flow(b, clientId) {
 
   // F3 API キー未発行
   const r3 = await run(b, clientId, 'vvuser2');
-  check('F3 API キー未発行の利用者には発行の案内を出す', !r3.approve && r3.text.includes('API キーが未発行です'), '');
+  check('F3 API キー未発行の利用者には発行の案内を出す（createapikey の確認画面は出ない。モード D 専用）', !r3.approve && r3.text.includes('API キーが未発行です') && !(await r3.page.content()).includes('createapikey'), '');
   await r3.ctx.close();
 
   // F4 無効・ロック・API 禁止・期限切れ（Users の状態を毎回確認する）
