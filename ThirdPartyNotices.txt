@@ -108,6 +108,7 @@ IF YOU COMPLY WITH THESE LICENSE TERMS, YOU HAVE THE RIGHTS BELOW.
 ==============================================================================
 
 Components:
+  Microsoft.AspNetCore.Authentication.OpenIdConnect 10.0.15  [© Microsoft Corporation. All rights reserved.]
   Microsoft.AspNetCore.Cryptography.Internal 11.0.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.AspNetCore.DataProtection 11.0.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.AspNetCore.DataProtection.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
@@ -286,6 +287,7 @@ Components:
   Microsoft.IdentityModel.JsonWebTokens 8.23.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.IdentityModel.Logging 8.23.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.IdentityModel.Protocols 8.23.0  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.IdentityModel.Protocols.OpenIdConnect 8.23.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.IdentityModel.Tokens 8.23.0  [© Microsoft Corporation. All rights reserved.]
   System.IdentityModel.Tokens.Jwt 8.23.0  [© Microsoft Corporation. All rights reserved.]
 

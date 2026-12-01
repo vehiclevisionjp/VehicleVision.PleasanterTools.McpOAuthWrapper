@@ -73,4 +73,5 @@
   <data name="OidcFailed" xml:space="preserve"><value>Unable to confirm your sign-in. Try again, or contact your administrator.</value></data>
   <data name="MissingKeyOidc" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then sign in again.</value></data>
   <data name="SecurityNoteOidc" xml:space="preserve"><value>Your organization account is verified by your identity provider. The wrapper does not receive your password and does not store API keys. You can disconnect from the app at any time.</value></data>
+  <data name="OidcUnavailable" xml:space="preserve"><value>Cannot reach the sign-in service. Try again later, or contact your administrator.</value></data>
 </root>

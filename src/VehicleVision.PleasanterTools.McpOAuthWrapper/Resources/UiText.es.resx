@@ -73,4 +73,5 @@
   <data name="OidcFailed" xml:space="preserve"><value>No se pudo confirmar el inicio de sesión. Inténtelo de nuevo o póngase en contacto con su administrador.</value></data>
   <data name="MissingKeyOidc" xml:space="preserve"><value>Ha iniciado sesión, pero no se ha emitido ninguna clave de API. Emita una en Pleasanter o pídala a su administrador y vuelva a iniciar sesión.</value></data>
   <data name="SecurityNoteOidc" xml:space="preserve"><value>El proveedor de identidad de su organización verifica su cuenta. El wrapper no recibe su contraseña ni almacena claves de API. Puede desconectarse desde la aplicación en cualquier momento.</value></data>
+  <data name="OidcUnavailable" xml:space="preserve"><value>No se puede conectar con el servicio de inicio de sesión. Inténtelo más tarde o póngase en contacto con su administrador.</value></data>
 </root>

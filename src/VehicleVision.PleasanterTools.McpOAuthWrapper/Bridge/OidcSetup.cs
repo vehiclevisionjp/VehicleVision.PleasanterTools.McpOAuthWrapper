@@ -66,6 +66,9 @@ public static partial class OidcSetup
             // クエリで受ける（form_post の SameSite=None の Cookie を避け、Lax にできる）。
             o.ResponseMode = OpenIdConnectResponseMode.Query;
             o.UsePkce = true;
+            // IdP が PAR（RFC 9126）を公表していても使わない（既定の「あれば使う」は、IdP のクライアント設定によって失敗が分かれる）。
+            // 認可要求は PKCE（S256）・state・nonce 付きの通常の形で送る。
+            o.PushedAuthorizationBehavior = PushedAuthorizationBehavior.Disable;
             o.Scope.Clear();
             foreach (var scope in oidc.RequestedScopes)
             {
@@ -83,7 +86,15 @@ public static partial class OidcSetup
             o.DisableTelemetry = true;
             o.BackchannelTimeout = TimeSpan.FromSeconds(oidc.TimeoutSeconds);
             // メタデータ・鍵・トークンの取得は、リダイレクトに従わない（IdP の応答で別の接続先へ誘導されない）。
-            o.BackchannelHttpHandler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(oidc.TimeoutSeconds) };
+            var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(oidc.TimeoutSeconds) };
+            if (oidc.CaCertificatePath.Length > 0)
+            {
+                var roots = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection();
+                roots.ImportFromPemFile(oidc.CaCertificatePath);
+                handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, chain, errors) => LdapCertificateValidation.Validate(certificate, chain, errors, roots);
+            }
+
+            o.BackchannelHttpHandler = handler;
             o.AutomaticRefreshInterval = TimeSpan.FromMinutes(oidc.AutomaticRefreshMinutes);
             o.RefreshInterval = TimeSpan.FromMinutes(oidc.MinimumRefreshMinutes);
             o.RefreshOnIssuerKeyNotFound = true;

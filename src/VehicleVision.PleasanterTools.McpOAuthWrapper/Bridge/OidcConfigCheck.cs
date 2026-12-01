@@ -9,7 +9,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 public static class OidcConfigCheck
 {
     private static readonly string[] TopKeys = ["Authority", "ClientId", "ClientSecret", "Scopes", "MatchClaim", "Match", "RequireEmailVerified",
-        "DisplayName", "TimeoutSeconds", "ClockSkewSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes", "ForceReauthentication"];
+        "DisplayName", "TimeoutSeconds", "ClockSkewSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes", "ForceReauthentication", "CaCertificatePath"];
     private static readonly string[] MatchKeys = ["Column", "CaseInsensitive", "StripEmailDomain"];
     private static readonly string[] BoolKeys = ["RequireEmailVerified", "ForceReauthentication"];
     private static readonly string[] IntKeys = ["TimeoutSeconds", "ClockSkewSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes"];

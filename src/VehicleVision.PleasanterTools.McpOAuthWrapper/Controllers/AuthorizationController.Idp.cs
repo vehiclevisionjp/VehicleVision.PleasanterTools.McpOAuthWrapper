@@ -14,7 +14,7 @@ public sealed partial class AuthorizationController
     // 開始。IdP へ転送する（認可コード + PKCE。state・nonce・PKCE の検証値はハンドラーが Cookie と保護した state で結ぶ）。
     // IdP での多要素認証に時間がかかるため、戻りの票は長め（15 分）にする。
     [HttpGet("/account/oidc")]
-    public IActionResult OidcLogin([FromQuery] string? requestTicket)
+    public async Task<IActionResult> OidcLogin([FromQuery] string? requestTicket, CancellationToken cancellationToken)
     {
         if (!options.UsesOidcLogin)
         {
@@ -25,6 +25,23 @@ public sealed partial class AuthorizationController
         if (info is null)
         {
             return BadRequest();
+        }
+
+        // IdP のメタデータを取得できないとき（停止・到達不能・証明書の不一致）は、利用者に分かる案内を出す。理由は内部ログにだけ残す。
+        var oidcOptions = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectOptions>>()
+            .Get(OidcLoginOptions.Scheme);
+        try
+        {
+            if (oidcOptions.ConfigurationManager is { } manager)
+            {
+                await manager.GetConfigurationAsync(cancellationToken);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("IdP のメタデータを取得できません（IdP {Idp}、分類 {Type}）。IdP の稼働・接続先・TLS の証明書（CaCertificatePath）を確認してください。",
+                options.Oidc.NormalizedAuthority, ex.GetType().Name);
+            return View("Consent", ViewFor(info, text["OidcUnavailable"].Value));
         }
 
         var properties = new AuthenticationProperties { RedirectUri = Request.PathBase + OidcSetup.CompletePath };

@@ -73,4 +73,5 @@
   <data name="OidcFailed" xml:space="preserve"><value>ログインを確認できませんでした。もう一度お試しいただくか、管理者へ確認してください。</value></data>
   <data name="MissingKeyOidc" xml:space="preserve"><value>ログインは確認できましたが、API キーが未発行です。Pleasanter で発行するか管理者へ依頼し、もう一度ログインしてください。</value></data>
   <data name="SecurityNoteOidc" xml:space="preserve"><value>組織のアカウントの確認は IdP が行います。ラッパーはパスワードを受け取らず、API キーも保存しません。アプリからいつでも接続を解除できます。</value></data>
+  <data name="OidcUnavailable" xml:space="preserve"><value>ログインサービスに接続できません。しばらくしてからもう一度お試しいただくか、管理者へ確認してください。</value></data>
 </root>

@@ -559,6 +559,24 @@ public sealed partial class BridgeFlowTests
     }
 
     [Fact]
+    public async Task IdPに接続できないときは利用者に分かる案内を出し理由は内部ログにだけ残す()
+    {
+        var idp = await FakeIdp.StartAsync();
+        var logs = new CapturingLogs();
+        using var factory = OidcFactory(idp, logs: logs);
+        using var browser = factory.Browser();
+        using var first = await browser.GetAsync(AuthorizationUrl());
+        var authority = idp.Authority;
+        await idp.DisposeAsync();
+        using var start = await browser.GetAsync(first.Headers.Location);
+        Assert.Equal(HttpStatusCode.OK, start.StatusCode);
+        var body = WebUtility.HtmlDecode(await start.Content.ReadAsStringAsync());
+        Assert.Contains("ログインサービスに接続できません", body);
+        Assert.DoesNotContain(authority, body);
+        Assert.Contains("IdP のメタデータを取得できません", string.Join(Environment.NewLine, logs.Messages));
+    }
+
+    [Fact]
     public async Task メタデータの取得はリダイレクトに従わない()
     {
         // 探索の取得がリダイレクトされる IdP は、別の接続先へ誘導できてしまうため、ログインを拒否する。

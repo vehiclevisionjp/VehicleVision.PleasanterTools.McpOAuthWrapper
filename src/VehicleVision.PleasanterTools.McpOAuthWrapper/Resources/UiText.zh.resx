@@ -73,4 +73,5 @@
   <data name="OidcFailed" xml:space="preserve"><value>无法确认登录。请重试，或联系管理员。</value></data>
   <data name="MissingKeyOidc" xml:space="preserve"><value>已确认登录，但尚未签发 API 密钥。请在 Pleasanter 中签发或联系管理员，然后重新登录。</value></data>
   <data name="SecurityNoteOidc" xml:space="preserve"><value>组织账户由 IdP 验证。包装器不会接收密码，也不会保存 API 密钥。您可以随时在应用中断开连接。</value></data>
+  <data name="OidcUnavailable" xml:space="preserve"><value>无法连接到登录服务。请稍后重试，或联系管理员。</value></data>
 </root>

@@ -54,6 +54,9 @@ public sealed partial class OidcLoginOptions
     // 取り直す。ただし取り直しは MinimumRefreshMinutes（分）に 1 回までに制限する（偽の鍵 ID による IdP への負荷・SSRF 的な連打を防ぐ）。
     public int AutomaticRefreshMinutes { get; set; } = 60;
     public int MinimumRefreshMinutes { get; set; } = 1;
+    // 私的な認証局の証明書（PEM。企業内の IdP の TLS 証明書を検証するため）。指定すると、システムの信頼に加えてこの証明書を信頼の起点にする。
+    // 証明書の検証そのものは無効にできず、ホスト名の一致は常に必須。
+    public string CaCertificatePath { get; set; } = "";
     // true なら IdP へ prompt=login を付け、IdP のセッションがあっても再認証させる。
     public bool ForceReauthentication { get; set; }
 
@@ -107,6 +110,11 @@ public sealed partial class OidcLoginOptions
         if (TimeoutSeconds is < 1 or > 60 || ClockSkewSeconds is < 0 or > 300 || AutomaticRefreshMinutes is < 5 or > 1440 || MinimumRefreshMinutes is < 1 or > 60)
         {
             throw new InvalidOperationException("Oidc の TimeoutSeconds（1～60）・ClockSkewSeconds（0～300）・AutomaticRefreshMinutes（5～1440）・MinimumRefreshMinutes（1～60）が範囲外です。");
+        }
+
+        if (CaCertificatePath.Length > 0 && !File.Exists(CaCertificatePath))
+        {
+            throw new InvalidOperationException("Oidc の CaCertificatePath のファイルが見つかりません。");
         }
 
         Match.Validate("Oidc:Match");

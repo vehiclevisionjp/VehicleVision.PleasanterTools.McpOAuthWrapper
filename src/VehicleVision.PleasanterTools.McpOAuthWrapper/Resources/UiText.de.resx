@@ -73,4 +73,5 @@
   <data name="OidcFailed" xml:space="preserve"><value>Die Anmeldung konnte nicht bestätigt werden. Versuchen Sie es erneut oder wenden Sie sich an Ihren Administrator.</value></data>
   <data name="MissingKeyOidc" xml:space="preserve"><value>Sie sind angemeldet, aber es wurde noch kein API-Schlüssel ausgestellt. Stellen Sie in Pleasanter einen aus oder bitten Sie Ihren Administrator, und melden Sie sich erneut an.</value></data>
   <data name="SecurityNoteOidc" xml:space="preserve"><value>Ihr Konto wird vom Identitätsanbieter Ihrer Organisation geprüft. Der Wrapper erhält Ihr Kennwort nicht und speichert keine API-Schlüssel. Sie können die Verbindung jederzeit in der App trennen.</value></data>
+  <data name="OidcUnavailable" xml:space="preserve"><value>Der Anmeldedienst ist nicht erreichbar. Versuchen Sie es später erneut oder wenden Sie sich an Ihren Administrator.</value></data>
 </root>

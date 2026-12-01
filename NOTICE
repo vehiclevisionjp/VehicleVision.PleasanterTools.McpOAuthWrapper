@@ -57,6 +57,13 @@ Novell.Directory.Ldap.NETStandard 4.0.0 — MIT（Copyright (c) 2003 Novell Inc.
 https://github.com/dsbenghe/Novell.Directory.Ldap.NETStandard/blob/master/LICENSE
 Pleasanter 本体と同じライブラリー（本体は 3.6.0）だが、本体のコードは取り込んでいない。リポジトリの NOTICE.md が Bouncy Castle（MIT）の利用を記している（Portable.BouncyCastle は ThirdPartyNotices.txt に記載済み）。
 
+IdP 連携モード（OIDC。#214、参照日: 2026-12-01）の直接依存:
+Microsoft.AspNetCore.Authentication.OpenIdConnect 10.0.15 — MIT（ASP.NET Core。NuGet の .nuspec の license 式は MIT）
+https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt
+Microsoft.IdentityModel.Protocols.OpenIdConnect 8.23.0 — MIT（既存の Microsoft.IdentityModel.* と同じ系列。推移的な下限 8.0.1 を直接参照で 8.23.0 に揃えた）
+https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/dev/LICENSE.txt
+SAML は未実装（#255）。部品の候補（Sustainsys.Saml2: MIT、ITfoxtec.Identity.Saml2: BSD-3-Clause。2026-12-01 に NuGet のメタデータで確認）は、採用を決めるまで依存に含めない。
+
 証明書のクラウド取得用の直接依存（参照日: 2026-10-10）:
 Azure.Identity / Azure.Security.KeyVault.Secrets — MIT
 https://github.com/Azure/azure-sdk-for-net/blob/main/LICENSE.txt
