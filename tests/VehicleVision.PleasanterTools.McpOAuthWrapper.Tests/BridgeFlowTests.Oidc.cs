@@ -370,7 +370,8 @@ public sealed partial class BridgeFlowTests
         Assert.DoesNotContain("original-key", result.Body);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("OIDC のログインに失敗しました", logText);
-        Assert.DoesNotContain("eyJ", logText);
+        // 「eyJ」だけの部分一致は、乱数の base64url（state・nonce）に偶然当たって不安定になる。JWT の形（ヘッダー.本文.署名）で調べる。
+        Assert.DoesNotMatch(new System.Text.RegularExpressions.Regex(@"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*"), logText);
     }
 
     [Fact]

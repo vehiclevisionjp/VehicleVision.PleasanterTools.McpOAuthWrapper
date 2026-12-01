@@ -144,7 +144,8 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
         Assert.Contains("接続を確認できません。管理者へ連絡してください。", body);
-        Assert.DoesNotContain("403", body);
+        // 隠しフィールドの値（乱数のトークン）に「403」が偶然含まれ得るので、value 属性を除いて調べる。
+        Assert.DoesNotContain("403", System.Text.RegularExpressions.Regex.Replace(body, "value=\"[^\"]*\"", string.Empty));
         Assert.DoesNotContain("name=\"ticket\"", body);
     }
 
