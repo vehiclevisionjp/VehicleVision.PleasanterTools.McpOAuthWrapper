@@ -55,6 +55,11 @@ public static class BridgeSetup
             throw new InvalidOperationException("HTTP の許可は Development 環境専用です。");
         }
 
+        if (options.UsesOidcLogin)
+        {
+            options.Oidc.Validate(allowHttp);
+        }
+
         options.Issuer = ValidateUrl(options.Issuer, allowHttp);
         var issuerPath = new Uri(options.Issuer).AbsolutePath;
         if (issuerPath != "/" && !options.AllowIssuerSubPath)
@@ -162,6 +167,11 @@ public static class BridgeSetup
             protection.PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(directory, "keys")));
         }
         builder.Services.AddSingleton<LoginGuard>();
+        if (options.UsesOidcLogin)
+        {
+            builder.AddOidcLogin(options, allowHttp);
+        }
+
         if (redis)
         {
             builder.Services.AddSingleton<IRateLimitStore, KvsRateLimitStore>();
@@ -493,9 +503,10 @@ public static class BridgeSetup
         {
             if (!mode.Equals(BridgeOptions.ApiKeyMode, StringComparison.OrdinalIgnoreCase)
                 && !mode.Equals(BridgeOptions.PleasanterSessionMode, StringComparison.OrdinalIgnoreCase)
-                && !mode.Equals(BridgeOptions.PasswordMode, StringComparison.OrdinalIgnoreCase))
+                && !mode.Equals(BridgeOptions.PasswordMode, StringComparison.OrdinalIgnoreCase)
+                && !mode.Equals(BridgeOptions.OidcMode, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("LoginModes は ApiKey、PleasanterSession、Password のいずれかを指定してください。");
+                throw new InvalidOperationException("LoginModes は ApiKey、PleasanterSession、Password、Oidc のいずれかを指定してください。");
             }
         }
 
