@@ -24,7 +24,7 @@ public sealed record ConsentView(string ClientName, string RedirectUri, string A
 public sealed class AuthorizationController(BridgeOptions options, IPleasanterUserStore users,
     IOpenIddictApplicationManager applications, LoginGuard guard, IBridgeState state, IDataProtectionProvider protection,
     Microsoft.Extensions.Localization.IStringLocalizer<UiText> text, IPleasanterSessionVerifier verifier,
-    ILogger<AuthorizationController> logger, PasswordLoginService? passwordLogin = null)
+    ILogger<AuthorizationController> logger, IAccessGate access, PasswordLoginService? passwordLogin = null)
     : Controller
 {
     private ITimeLimitedDataProtector Protector<T>() => protection.CreateProtector("OAuth.Consent.v2", typeof(T).Name).ToTimeLimitedDataProtector();
@@ -59,6 +59,12 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
             var user = await users.FindByIdAsync(identity.TenantId, identity.UserId, cancellationToken);
             if (user is null || !user.CanUseApi(options.DatabaseNow) || McpProxy.Stamp(user.ApiKey) != identity.ApiKeyStamp
                 || !await HasKeyAsync(user, identity.KeyOwnerId, cancellationToken, identity.KeyOwnerStamp))
+            {
+                return Reject(Errors.AccessDenied);
+            }
+
+            // 同意のあとに許可・拒否リストが変わった場合に、コードを発行しない。
+            if (!await AccessAllowedAsync(user, identity.KeyOwnerId, "authorize", cancellationToken))
             {
                 return Reject(Errors.AccessDenied);
             }
@@ -291,6 +297,15 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
     private async Task<IActionResult> ConsentViewAsync(AuthorizationInfo info, PleasanterUser authenticated, PleasanterUser owner,
         string mode, CancellationToken cancellationToken)
     {
+        // 許可画面の前の判定（全ログインモード共通）。拒否の理由は画面で区別せず、ログに分類と数値の UserId だけ残す。
+        var verdict = await access.CheckAsync(authenticated, owner, cancellationToken);
+        if (!verdict.IsAllowed)
+        {
+            logger.LogInformation("許可・拒否リストにより接続を拒否しました（地点 consent、モード {Mode}、対象 {Party}、分類 {Reason}、UserId {UserId}、KeyOwnerId {OwnerId}）。",
+                mode, verdict.Party, verdict.Reason, authenticated.UserId, owner.UserId);
+            return View("Consent", ViewFor(info, text["AccessDenied"].Value));
+        }
+
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         await state.CreateConsentAsync(nonce, cancellationToken);
         var approved = new ApprovedIdentity(authenticated.TenantId, authenticated.UserId, owner.UserId,
@@ -382,12 +397,42 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
             return Reject(Errors.InvalidGrant);
         }
 
+        // 更新トークンでの再発行も、許可・拒否リストの拒否で止める。
+        if (!await AccessAllowedAsync(user, ownerId, "token", cancellationToken))
+        {
+            return Reject(Errors.InvalidGrant);
+        }
+
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
     private bool ValidRequest(OpenIddictRequest request) => request.CodeChallengeMethod == CodeChallengeMethods.Sha256
         && request.GetScopes().Contains("mcp") && request.GetScopes().All(s => s is "mcp" or Scopes.OfflineAccess)
         && request.GetResources().All(resource => resource == options.Resource);
+    // コードの発行・トークンの更新の時点の許可・拒否の判定。規則がなければ何も読まない。
+    private async Task<bool> AccessAllowedAsync(PleasanterUser user, int ownerId, string point, CancellationToken cancellationToken)
+    {
+        if (!access.IsActive)
+        {
+            return true;
+        }
+
+        var owner = ownerId == user.UserId ? user : await users.FindByIdAsync(user.TenantId, ownerId, cancellationToken);
+        if (owner is null)
+        {
+            return false;
+        }
+
+        var verdict = await access.CheckAsync(user, owner, cancellationToken);
+        if (!verdict.IsAllowed)
+        {
+            logger.LogInformation("許可・拒否リストにより拒否しました（地点 {Point}、対象 {Party}、分類 {Reason}、UserId {UserId}、KeyOwnerId {OwnerId}）。",
+                point, verdict.Party, verdict.Reason, user.UserId, ownerId);
+        }
+
+        return verdict.IsAllowed;
+    }
+
     private async Task<bool> HasKeyAsync(PleasanterUser user, int ownerId, CancellationToken cancellationToken, string? expectedStamp = null)
     {
         if (ownerId != user.UserId && ownerId != options.SharedApiKeyUserId)

@@ -66,4 +66,5 @@
   <data name="PasswordExpired" xml:space="preserve"><value>Mật khẩu đã hết hạn. Hãy đổi mật khẩu trong Pleasanter rồi đăng nhập lại.</value></data>
   <data name="MissingKeyPassword" xml:space="preserve"><value>Bạn đã đăng nhập nhưng chưa có khóa API. Hãy cấp khóa trong Pleasanter hoặc liên hệ quản trị viên rồi đăng nhập lại.</value></data>
   <data name="SecurityNotePassword" xml:space="preserve"><value>Wrapper không lưu mật khẩu và khóa API. Mật khẩu chỉ được dùng trong bộ nhớ để xác minh và bị hủy ngay. Bạn có thể ngắt kết nối từ ứng dụng bất cứ lúc nào.</value></data>
+  <data name="AccessDenied" xml:space="preserve"><value>Tài khoản này không được phép sử dụng wrapper. Hãy liên hệ quản trị viên.</value></data>
 </root>

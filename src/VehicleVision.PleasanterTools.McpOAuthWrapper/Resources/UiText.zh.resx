@@ -66,4 +66,5 @@
   <data name="PasswordExpired" xml:space="preserve"><value>密码已过期。请先在 Pleasanter 中修改密码，然后重新登录。</value></data>
   <data name="MissingKeyPassword" xml:space="preserve"><value>已登录，但尚未签发 API 密钥。请在 Pleasanter 中签发或联系管理员，然后重新登录。</value></data>
   <data name="SecurityNotePassword" xml:space="preserve"><value>包装器不会存储密码和 API 密钥。密码仅在内存中用于验证并立即丢弃。您可以随时在应用中断开连接。</value></data>
+  <data name="AccessDenied" xml:space="preserve"><value>此账户无法使用该包装器。请联系管理员。</value></data>
 </root>

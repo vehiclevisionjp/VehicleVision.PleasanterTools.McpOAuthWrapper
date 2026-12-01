@@ -44,6 +44,7 @@ public static class BridgeSetup
         }
 
         ValidateLoginModes(options);
+        ValidateAccessRules(options);
         ValidateMcpPath(options);
         _ = TimeZoneInfo.FindSystemTimeZoneById(options.DatabaseTimeZoneId);
         var allowHttp = options.AllowDevelopmentHttp && builder.Environment.IsDevelopment();
@@ -113,6 +114,8 @@ public static class BridgeSetup
         // 利用者の Cookie を扱う専用の HTTP クライアント。中継用の共有クライアントとは分ける。
         builder.Services.AddSingleton<IPleasanterSessionVerifier>(_ => new PleasanterSessionVerifier(options));
         builder.Services.AddScoped<IPleasanterUserStore, PleasanterUserStore>();
+        builder.Services.AddSingleton<IPleasanterGroupStore, PleasanterGroupStore>();
+        builder.Services.AddSingleton<IAccessGate>(provider => new AccessGate(options, provider.GetRequiredService<IPleasanterGroupStore>()));
         if (options.UsesPasswordLogin)
         {
             builder.Services.AddScoped<IPleasanterCredentialStore, PleasanterCredentialStore>();
@@ -286,6 +289,7 @@ public static class BridgeSetup
         }
 
         WarnSessionConfiguration(app, options);
+        WarnAccessRules(app, options);
         if (options.UsesPasswordLogin && options.PasswordLogin.UsesLdap)
         {
             foreach (var name in options.PasswordLogin.Ldap.IgnoredSettings())
@@ -320,6 +324,34 @@ public static class BridgeSetup
     }
 
     // Cookie は同じホスト名でしか届かない（Pleasanter は Domain を付けない）。別ホストなら本人確認が常に失敗する。
+    private static void WarnAccessRules(WebApplication app, BridgeOptions options)
+    {
+        var rules = options.AccessRules;
+        if (!rules.HasRules)
+        {
+            return;
+        }
+
+        app.Logger.LogInformation("許可・拒否リストが有効です（許可: テナント {AT}・組織 {AD}・グループ {AG}・利用者 {AU}、拒否: テナント {DT}・組織 {DD}・グループ {DG}・利用者 {DU}、グループ情報の保持 {Cache} 秒）。",
+            rules.Allow.TenantIds.Count, rules.Allow.DeptIds.Count, rules.Allow.GroupIds.Count, rules.Allow.UserIds.Count,
+            rules.Deny.TenantIds.Count, rules.Deny.DeptIds.Count, rules.Deny.GroupIds.Count, rules.Deny.UserIds.Count, rules.CacheSeconds);
+        if (rules.Deny.TenantIds.Contains(options.TenantId))
+        {
+            app.Logger.LogWarning("AccessRules の拒否にラッパーのテナント（TenantId）が入っています。全員が拒否されます。");
+        }
+
+        if (!rules.Allow.IsEmpty && rules.Allow.TenantIds.Count > 0 && !rules.Allow.TenantIds.Contains(options.TenantId)
+            && rules.Allow.DeptIds.Count + rules.Allow.GroupIds.Count + rules.Allow.UserIds.Count == 0)
+        {
+            app.Logger.LogWarning("AccessRules の許可にラッパーのテナント（TenantId）が入っていません。全員が拒否されます。");
+        }
+
+        if (options.SharedApiKeyUserId.HasValue && !rules.Allow.IsEmpty)
+        {
+            app.Logger.LogInformation("共通アカウント（SharedApiKeyUserId）も許可・拒否リストの判定を受けます。許可の一覧を使う場合は、共通アカウントが許可に当てはまるようにしてください。");
+        }
+    }
+
     private static void WarnSessionConfiguration(WebApplication app, BridgeOptions options)
     {
         if (!options.UsesPleasanterSessionLogin)
@@ -431,6 +463,15 @@ public static class BridgeSetup
         if (first is "connect" or "account" or "health")
         {
             throw new InvalidOperationException("McpPath は、ラッパーの OAuth・画面・ヘルスチェックのパス（/connect・/account・/health）の下には置けません。");
+        }
+    }
+
+    private static void ValidateAccessRules(BridgeOptions options)
+    {
+        var problems = options.AccessRules.Validate();
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException("AccessRules の設定が不正です: " + string.Join(" ", problems));
         }
     }
 

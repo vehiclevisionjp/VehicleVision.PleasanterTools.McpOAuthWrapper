@@ -66,4 +66,5 @@
   <data name="PasswordExpired" xml:space="preserve"><value>Your password has expired. Change it in Pleasanter and sign in again.</value></data>
   <data name="MissingKeyPassword" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then sign in again.</value></data>
   <data name="SecurityNotePassword" xml:space="preserve"><value>Passwords and API keys are not stored by the wrapper. The password is used only in memory for verification and discarded immediately. You can disconnect from the app at any time.</value></data>
+  <data name="AccessDenied" xml:space="preserve"><value>This account is not allowed to use the wrapper. Contact your administrator.</value></data>
 </root>

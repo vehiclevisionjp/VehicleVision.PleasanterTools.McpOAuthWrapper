@@ -17,6 +17,7 @@ var general = new ConfigurationBuilder().SetBasePath(builder.Environment.Content
 var bridge = general.Get<BridgeOptions>() ?? new();
 if (bridge.Enabled)
 {
+    AccessRulesConfigCheck.Validate(general);
     builder.AddBridge(bridge);
 }
 

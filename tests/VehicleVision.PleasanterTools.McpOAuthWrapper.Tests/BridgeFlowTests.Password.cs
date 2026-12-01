@@ -345,7 +345,7 @@ public sealed partial class BridgeFlowTests
         {
             connection.Open();
             using var command = connection.CreateCommand();
-            command.CommandText = "INSERT INTO Users VALUES (1, 9, 'Alice', @hash, 'k', 0, 0, NULL, NULL, 0, NULL, 1, NULL)";
+            command.CommandText = "INSERT INTO Users VALUES (1, 9, 'Alice', @hash, 'k', 0, 0, NULL, NULL, 0, NULL, 1, NULL, 0)";
             command.Parameters.AddWithValue("@hash", PasswordLoginService.Hash(GoodPassword));
             command.ExecuteNonQuery();
         }

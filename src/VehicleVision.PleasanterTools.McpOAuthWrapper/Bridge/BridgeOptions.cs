@@ -50,6 +50,9 @@ public sealed class BridgeOptions
     public PleasanterSessionOptions PleasanterSession { get; set; } = new();
     // ID／パスワードモード（規約 7 の特例 1）の設定。LoginModes に Password を含めたときだけ使う。
     public PasswordLoginOptions PasswordLogin { get; set; } = new();
+    // 許可・拒否リスト（#213）。テナント・組織・グループ・利用者の ID で、ラッパーへ入れる人を許可または拒否する。
+    // 許可が未設定なら全員を許可し、拒否が許可に勝つ。全ログインモード共通。
+    public BridgeAccessRulesOptions AccessRules { get; set; } = new();
 
     public const string ApiKeyMode = "ApiKey";
     public const string PleasanterSessionMode = "PleasanterSession";
@@ -74,6 +77,28 @@ public sealed class BridgeOptions
     public string McpPath { get; set; } = "/mcp";
 
     public string Resource => new Uri(new Uri(Issuer), McpPath.TrimStart('/')).AbsoluteUri;
+}
+
+// 許可・拒否リストの設定。評価の部品（AccessRules）の設定に、ラッパー固有の項目を足す。
+public sealed class BridgeAccessRulesOptions : VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules.AccessRulesOptions
+{
+    public const int MaxCacheSeconds = 300;
+
+    // グループの所属情報（秘密ではない。API キーは含まない）を保持する秒数。0（既定）は保持せず、MCP 通信のたびに DB から読む。
+    // 0 より大きくすると DB の負荷は下がるが、グループの変更が反映されるまで最大でこの秒数かかる。
+    // 利用者の状態（無効・ロックアウト・組織・API キー）は、この設定に関係なく毎回 DB から読む。
+    public int CacheSeconds { get; set; }
+
+    public new IReadOnlyList<string> Validate()
+    {
+        var problems = new List<string>(base.Validate());
+        if (CacheSeconds is < 0 or > MaxCacheSeconds)
+        {
+            problems.Add($"CacheSeconds must be from 0 to {MaxCacheSeconds}.");
+        }
+
+        return problems;
+    }
 }
 
 // Pleasanter ログイン再利用モード（同一ドメイン構成）の設定。LoginModes に PleasanterSession を含めたときだけ使う。
