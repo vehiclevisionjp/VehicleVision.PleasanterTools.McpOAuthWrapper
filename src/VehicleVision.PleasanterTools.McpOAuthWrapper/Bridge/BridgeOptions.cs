@@ -37,6 +37,11 @@ public sealed class BridgeOptions
     public string CertificatePassword { get; set; } = "";
     public bool AllowDevelopmentHttp { get; set; }
     public List<string> TrustedProxyAddresses { get; set; } = [];
+    // 信頼するプロキシを CIDR（IPv4・IPv6）で指定する。TrustedProxyAddresses と併用でき、どちらかに一致すれば信頼する。
+    public List<string> TrustedProxyNetworks { get; set; } = [];
+    // 転送ヘッダーを右（直近のプロキシ）から辿る最大の段数。既定の 1 は従来と同じ。信頼外のアドレスに当たった時点で止まる。
+    public int ForwardLimit { get; set; } = 1;
+    public bool UsesTrustedProxy => TrustedProxyAddresses.Count > 0 || TrustedProxyNetworks.Count > 0;
     public List<string> AllowedOrigins { get; set; } = [];
     public List<OAuthClient> Clients { get; set; } = [];
     public List<string> AllowedRedirectUris { get; set; } = [];

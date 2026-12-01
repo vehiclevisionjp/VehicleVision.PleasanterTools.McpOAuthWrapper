@@ -45,6 +45,7 @@ public static class BridgeSetup
 
         ValidateLoginModes(options);
         ValidateAccessRules(options);
+        TrustedProxySettings.Validate(options);
         ValidateMcpPath(options);
         _ = TimeZoneInfo.FindSystemTimeZoneById(options.DatabaseTimeZoneId);
         var allowHttp = options.AllowDevelopmentHttp && builder.Environment.IsDevelopment();
@@ -81,21 +82,10 @@ public static class BridgeSetup
             ValidateUrl(origin.TrimEnd('/') + "/", allowHttp);
         }
         // IIS 統合が設定する既定の転送元を、空の信頼一覧で消さない。
-        if (options.TrustedProxyAddresses.Count > 0)
+        if (options.UsesTrustedProxy)
         {
-            builder.Services.Configure<ForwardedHeadersOptions>(forwarded =>
-        {
-            forwarded.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
-            forwarded.ForwardLimit = 1;
-            forwarded.KnownProxies.Clear();
-            forwarded.KnownIPNetworks.Clear();
-            foreach (var address in options.TrustedProxyAddresses)
-            {
-                forwarded.KnownProxies.Add(System.Net.IPAddress.Parse(address));
-            }
-
-            forwarded.AllowedHosts.Add(new Uri(options.Issuer).Host);
-        });
+            var issuerHost = new Uri(options.Issuer).Host;
+            builder.Services.Configure<ForwardedHeadersOptions>(forwarded => TrustedProxySettings.Apply(forwarded, options, issuerHost));
         }
 
         if (!options.Clients.Any() && !options.AllowDynamicClientRegistration)

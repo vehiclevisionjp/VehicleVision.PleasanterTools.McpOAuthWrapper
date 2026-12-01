@@ -11,6 +11,8 @@
   "StateDirectory": "App_Data/Wrapper",
   "AllowDevelopmentHttp": false,
   "TrustedProxyAddresses": [],
+  "TrustedProxyNetworks": [],
+  "ForwardLimit": 1,
   "AllowedOrigins": [],
   "SigningCertificatePath": "",
   "EncryptionCertificatePath": "",
