@@ -216,7 +216,9 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         var problem = await denied.Content.ReadAsStringAsync();
         Assert.DoesNotContain("original-key", problem);
-        Assert.DoesNotContain("200", problem);
+        // traceId はランダムな 16 進で「200」を含み得るため、確認の対象から除く。
+        var withoutTrace = System.Text.RegularExpressions.Regex.Replace(problem, """"traceId"\s*:\s*"[^"]*"""", string.Empty);
+        Assert.DoesNotContain("200", withoutTrace);
         var refresh = await browser.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
         { ["grant_type"] = "refresh_token", ["client_id"] = "test-client", ["refresh_token"] = tokens.RefreshToken }));
         Assert.Equal(HttpStatusCode.BadRequest, refresh.StatusCode);

@@ -46,9 +46,11 @@ dotnet src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer/bin/Releas
 
 ## 現在の対応範囲
 
-OAuth 認可、個人／共通アカウントの選択、MCP の中継を実装した初期版です。Docker 上の Pleasanter 1.5.8.1／PostgreSQL 17 で OAuth 認可と MCP 接続を確認しています。SQL Server 2025・PostgreSQL 17・MySQL 8.4 は Docker で読み取り専用接続と Users の SELECT を確認済みです。初期設定では接続を無効にしています。導入後は認可から MCP 接続までを確認してください。
+OAuth 認可、個人／共通アカウントの選択、MCP の中継、ログインモード（API キー・Pleasanter ログイン再利用・ID／パスワード）、許可・拒否リスト、API キーの一括発行ツール、再利用モードでの API キーの自動発行（既定は無効）、MCP 通信の流量制限（既定は無効）、信頼するプロキシの指定を実装しています。Docker 上の Pleasanter 1.5.8.1／PostgreSQL 17 で OAuth 認可と MCP 接続を確認し、ログインモードと許可・拒否リストは Pleasanter 1.5.10.0 の実機で確認しています（IIS・Azure 上の実機、IdP 連携モード、2 段階目は未実装または未確認です）。SQL Server 2025・PostgreSQL 17・MySQL 8.4 は Docker で読み取り専用接続と Users の SELECT を確認済みです。初期設定では接続を無効にしています。導入後は認可から MCP 接続までを確認してください。
 
-API キーを持っていることを認証根拠とします。Pleasanter のログインパスワードは使いません。LDAP・パスキー・二段階認証を使用する環境でも、Pleasanter で発行済みの API キーを使う方式です。ラッパーがそれらのログイン処理を実行したり、完了した証明を受け取ったりするものではありません。
+既定の API キーモードは、API キーを持っていることを認証根拠とし、Pleasanter のログインパスワードは使いません。LDAP・パスキー・二段階認証を使用する環境でも、Pleasanter で発行済みの API キーを使う方式です。
+
+`LoginModes` で、ほかのモードを有効にできます。同一ドメインに置ける環境では、Pleasanter 自身のログイン画面を使う Pleasanter ログイン再利用モード（パスワードを見ない）を推奨します。別ドメインなどでは、ID／パスワードモード（既定は無効。ローカル・LDAP）を使えます。モードごとの接続と運用は [ログインモード別の接続と運用](_documents/ログインモード別の接続と運用.md) を参照してください。
 
 画面は日本語・英語・中国語・ドイツ語・韓国語・スペイン語・ベトナム語に対応します。
 
