@@ -970,6 +970,14 @@ public sealed partial class BridgeFlowTests
             using var command = connection.CreateCommand();
             command.CommandText = sql; command.ExecuteNonQuery();
         }
+        public string ReadApiKey(int userId)
+        {
+            using var connection = UsersConnection(); connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT ApiKey FROM Users WHERE UserId = @userId";
+            command.Parameters.AddWithValue("@userId", userId);
+            return (string)command.ExecuteScalar()!;
+        }
         public void ChangeUser(string column, string value, int userId = 1)
         {
             using var connection = UsersConnection(); connection.Open();
