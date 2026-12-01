@@ -152,8 +152,7 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
     // API キーは OAuth エンドポイントへ送らず、プロトコルのログに混入させない。
     [HttpPost("/account/login")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login([FromForm] string? apiKey,
-        [FromForm] string? keyMode, [FromForm] string? requestTicket, [FromForm] string? decision,
+    public async Task<IActionResult> Login([FromForm] string? keyMode, [FromForm] string? requestTicket, [FromForm] string? decision,
         CancellationToken cancellationToken)
     {
         if (!options.UsesApiKeyLogin)
@@ -161,6 +160,9 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
             return NotFound();
         }
 
+        // API キーはアクションの引数にしない。MVC は Trace レベルで引数の値を記録するため、引数にするとログの設定次第で
+        // API キーが残る（#238）。フォームから直接読み、ローカル変数だけで扱う。
+        var apiKey = (await Request.ReadFormAsync(cancellationToken))["apiKey"].ToString();
         var info = Unprotect<AuthorizationInfo>(requestTicket);
         if (info is null)
         {
