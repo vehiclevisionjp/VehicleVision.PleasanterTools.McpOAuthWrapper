@@ -10,7 +10,8 @@ const readEnv = f => Object.fromEntries(fs.readFileSync(f, 'utf8').split(/\r?\n/
 const secrets = readEnv(path.join(workdir, 'secrets.env'));
 const ports = readEnv(path.join(workdir, kind, 'ports.env'));
 const BASE = `http://127.0.0.1:${ports.APPPORT}`;
-const DB = `vv213-${kind}-db`;
+const PFX = process.env.VV_PREFIX || "vv213";
+const DB = `${PFX}-${kind}-db`;
 
 // 管理用の SQL（DB コンテナの中で、管理者の資格情報で実行する。試験用 DB だけが対象）。
 function sql(q) {
@@ -60,4 +61,4 @@ const hex128 = /[0-9a-f]{128}/g;
 // 応答の本文からキーを伏せる（記録に残さない）
 const redact = s => s.replace(hex128, '<hex128>');
 
-module.exports = { workdir, kind, secrets, ports, BASE, DB, sql, T, C, BOOL, Session, apiPost, redact, readEnv };
+module.exports = { PFX, workdir, kind, secrets, ports, BASE, DB, sql, T, C, BOOL, Session, apiPost, redact, readEnv };
