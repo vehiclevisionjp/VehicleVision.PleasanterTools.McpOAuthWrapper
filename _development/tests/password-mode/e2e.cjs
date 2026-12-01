@@ -4,6 +4,7 @@
 //   node e2e.cjs <workdir> <pg|mssql|mysql> local     ローカルの照合（Provider=Local）。分離した読み取り資格情報（PasswordConnectionString）で動かす
 //   node e2e.cjs <workdir> pg ldap                    LDAP のみ（LDAPS）／LDAP+Local／StartTLS／証明書の検証／LDAP 停止中／ユーザーの状態
 //   node e2e.cjs <workdir> pg limit                   試行制限
+//   node e2e.cjs <workdir> <pg|mssql|mysql> apikey    API キーモードのログインと、Trace ログ・状態に API キーが残らないこと（#238）
 // 前提: up.sh（DB・Pleasanter）、ldap-up.sh（OpenLDAP。ldap のとき）、dotnet publish -c Release -o <workdir>/wrapper を済ませる。
 // 出力にパスワード・ハッシュ・キーの値は含めない。
 const fs = require('fs');
@@ -132,7 +133,7 @@ function startWrapper(general, { separatePasswordRole = true, logLevel = 'Inform
   try { docker('rm', '-f', 'vv216-wrapper'); } catch { /* なし */ }
   const args = ['run', '-d', '--name', 'vv216-wrapper', '--network', 'vv216-net', '-p', `127.0.0.1:${PORT}:8080`, '-v', `${dir}:/app`, '-v', `${path.join(W, 'ldap-certs')}:/certs:ro`, '-w', '/app',
     '-e', 'ASPNETCORE_ENVIRONMENT=Development', '-e', 'ASPNETCORE_URLS=http://0.0.0.0:8080', '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1',
-    '-e', `Logging__LogLevel__Default=${logLevel}`, 'mcr.microsoft.com/dotnet/sdk:10.0', 'dotnet', 'VehicleVision.PleasanterTools.McpOAuthWrapper.dll'];
+    '-e', `Logging__LogLevel__Default=${logLevel}`, '-e', `Logging__LogLevel__Microsoft.AspNetCore=${logLevel}`, 'mcr.microsoft.com/dotnet/sdk:10.0', 'dotnet', 'VehicleVision.PleasanterTools.McpOAuthWrapper.dll'];
   docker(...args);
 }
 async function waitWrapper() {
@@ -207,7 +208,7 @@ async function approveAndUse(b, r) {
   const list = await fetch(ISSUER + 'mcp', { method: 'POST', headers: { ...headers, 'mcp-session-id': session }, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) });
   const text = await list.text();
   const tools = (text.match(/"name"\s*:/g) || []).length;
-  return { tokenText, mcp: init.status, tools };
+  return { tokenText, mcp: init.status, tools, code, access };
 }
 const ok = async (loginId, password) => { const b = new Browser(); return passwordLogin(b, loginId, password).then(r => ({ r, b })); };
 
@@ -377,12 +378,50 @@ async function ldap() {
   check('[設定] LdapSearchRoot が ldap(s):// でなければ起動を拒否', /LdapSearchRoot/.test(wrapperLogsAll()) && !(await fetch(ISSUER + 'health/live').then(r => r.ok, () => false)));
 }
 
+// API キーモードのログインで、Trace ログにも API キーが残らないことの確認（#238）。
+async function apikey() {
+  startWrapper({ LoginModes: ['ApiKey'] }, { logLevel: 'Trace', separatePasswordRole: false });
+  await waitWrapper();
+  const key = L.sql(`SELECT ${L.C('ApiKey')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = 'vvlocal1'`);
+  const wrong = 'f'.repeat(128);
+  const login = async (b, apiKey) => {
+    const res = await b.req(authorizeUrl());
+    const html = await res.text();
+    const action = decode((html.match(/<form[^>]*action="([^"]*account\/login[^"]*)"/) || [])[1] || '');
+    const post = await b.post(action, { __RequestVerificationToken: hidden(html, '__RequestVerificationToken'), requestTicket: hidden(html, 'requestTicket'), decision: 'login', keyMode: 'personal', apiKey });
+    const body = await post.text();
+    return { status: post.status, html: body, consent: /name="ticket"/.test(body), alert: alertText(body) };
+  };
+  const b = new Browser();
+  const bad = await login(b, wrong);
+  check('存在しない API キーは拒否される', !bad.consent && bad.alert.length > 0, bad.alert.slice(0, 30));
+  const r = await login(b, key);
+  check('正しい API キーで同意画面へ進む（挙動は変わらない）', r.consent, r.alert);
+  const used = await approveAndUse(b, r);
+  check('トークンを取得でき、MCP の initialize が 200 で tools/list が 20 件', used.mcp === 200 && used.tools === 20, `mcp=${used.mcp} tools=${used.tools}`);
+  const logs = wrapperLogsAll();
+  check('Trace のログが取れている（MVC の実行ログがある）', /Executing action method/.test(logs) && logs.length > 5000, `${logs.length} 文字`);
+  check('ラッパーのログ（Trace）に API キー（成功・失敗のどちらも）が 0 件', !logs.includes(key) && !logs.includes(wrong) && !/[0-9a-f]{128}/.test(logs), `${logs.split(key).length - 1} 件`);
+  check('トークンの応答に API キーが無い', !used.tokenText.includes(key) && !/[0-9a-f]{128}/.test(used.tokenText));
+  const refresh = JSON.parse(used.tokenText).refresh_token;
+  const protocolLeaks = [['認可コード', used.code], ['アクセストークン', used.access], ['リフレッシュトークン', refresh]].filter(([, v]) => logs.includes(v)).map(([n]) => n);
+  check('ラッパーのログ（Trace）に認可コード・アクセストークン・リフレッシュトークンが 0 件', protocolLeaks.length === 0, protocolLeaks.join(','));
+  const ticketHits = (logs.match(/CfDJ8[A-Za-z0-9_-]{40,}/g) || []).length;
+  console.log('INFO 保護済みチケット（requestTicket・ticket。Data Protection の暗号文）のログ出現:', ticketHits);
+  const files = [];
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const q = path.join(d, e.name); e.isDirectory() ? walk(q) : files.push(q); } };
+  walk(path.join(W, 'wrapper', 'App_Data', 'Wrapper'));
+  const stateLeaks = files.filter(f => { const c = fs.readFileSync(f).toString('latin1'); return c.includes(key) || c.includes(wrong); });
+  check('OAuth の状態（SQLite・鍵）に API キーが 0 件', stateLeaks.length === 0, `${files.length} ファイル`);
+}
+
 (async () => {
   const cmd = process.argv[4];
   if (cmd === 'setup') { await setup(); }
   else if (cmd === 'roles') { roles(); }
   else if (cmd === 'local') { await local(); }
   else if (cmd === 'limit') { await limit(); }
+  else if (cmd === 'apikey') { await apikey(); }
   else if (cmd === 'ldap') { await ldap(); }
   else { console.log('unknown command'); process.exit(2); }
   const ng = checks.filter(c => !c[1]);

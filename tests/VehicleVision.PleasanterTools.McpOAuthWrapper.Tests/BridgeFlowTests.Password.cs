@@ -123,7 +123,12 @@ public sealed partial class BridgeFlowTests
         Assert.DoesNotContain(hash, logText);
         Assert.DoesNotContain("ALICE", logText);
         Assert.Contains("パスワードログインを確認しました", logText);
-        foreach (var file in Directory.GetFiles(Path.Combine(factory.Root, "state"), "*", SearchOption.AllDirectories))
+        // KVS モードでは state ディレクトリを作らないので、ある場合（SQLite・鍵）だけ調べる。
+        var stateDirectory = Path.Combine(factory.Root, "state");
+        var stateFiles = Directory.Exists(stateDirectory)
+            ? Directory.GetFiles(stateDirectory, "*", SearchOption.AllDirectories)
+            : [];
+        foreach (var file in stateFiles)
         {
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             var bytes = new byte[stream.Length];

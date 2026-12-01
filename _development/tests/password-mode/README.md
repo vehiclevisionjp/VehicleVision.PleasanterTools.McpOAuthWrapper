@@ -31,6 +31,7 @@ node _development/tests/password-mode/e2e.cjs $W pg setup
 # 5. 通し確認
 node _development/tests/password-mode/e2e.cjs $W pg local     # ローカルの照合（mssql・mysql でも）
 node _development/tests/password-mode/e2e.cjs $W pg limit     # 試行制限
+node _development/tests/password-mode/e2e.cjs $W pg apikey    # API キーモード（#238）。Trace ログ・状態に API キーが残らないこと
 node _development/tests/password-mode/e2e.cjs $W pg ldap      # LDAP・LDAP+Local・StartTLS・証明書の検証・LDAP の停止中（ldap-up.sh の後。LDAP コンテナの停止と起動を伴う）
 
 # 6. LDAP への接続の自動試験（実機の OpenLDAP。LDAP コンテナを再起動したら、$W/ldap-ports.env の公開ポートを直す）
