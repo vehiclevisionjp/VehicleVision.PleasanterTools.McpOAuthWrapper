@@ -4,7 +4,8 @@
     var culture = System.Globalization.CultureInfo.CurrentUICulture.Name;
     var loginTitle = Model.ShowPassword && Model.ShowApiKey ? Text["StepLoginAny"] : Model.ShowPassword ? Text["StepLoginPassword"]
         : Model.ShowApiKey ? Text["StepLogin"] : Text["StepLoginPleasanter"];
-    var showApiForm = Model.Ticket is not null || Model.ShowApiKey || !Model.ShowPassword;
+    var creatingKey = Model.CreateKeyTicket is not null;
+    var showApiForm = !creatingKey && (Model.Ticket is not null || Model.ShowApiKey || !Model.ShowPassword);
 }
 <!DOCTYPE html>
 <html lang="@culture">
@@ -50,8 +51,27 @@
                 }
                 </nav>
             }
-            <h2 id="card-title">@(Model.Ticket is null ? loginTitle : Text["StepConsent"])</h2>
+            <h2 id="card-title">@(creatingKey ? Text["StepCreateKey"] : Model.Ticket is null ? loginTitle : Text["StepConsent"])</h2>
             @if (Model.Error is not null) { <div class="alert" role="alert">@Model.Error</div> }
+            @if (creatingKey)
+            {
+                <form method="post" action="@Model.CreateKeyActionUrl" data-auth-form>
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="requestTicket" value="@Model.RequestTicket">
+                    <input type="hidden" name="createTicket" value="@Model.CreateKeyTicket">
+                    <div class="identity"><p><small>@Text["User"]</small><strong>@Model.LoginId</strong></p></div>
+                    <p>@Text["CreateKeyExplain"]</p>
+                    <ul>
+                        <li>@Text["CreateKeyPoint1"]</li>
+                        <li>@Text["CreateKeyPoint2"]</li>
+                        <li>@Text["CreateKeyPoint3"]</li>
+                    </ul>
+                    <div class="actions">
+                        <button class="primary" type="submit" name="decision" value="create">@Text["CreateKeyButton"]</button>
+                        <button type="submit" name="decision" value="deny" formnovalidate>@Text["Cancel"]</button>
+                    </div>
+                </form>
+            }
             @if (Model.Ticket is null && Model.ShowPassword)
             {
                 <form method="post" action="@Model.PasswordActionUrl" data-auth-form>

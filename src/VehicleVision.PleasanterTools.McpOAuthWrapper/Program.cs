@@ -19,6 +19,7 @@ if (bridge.Enabled)
 {
     AccessRulesConfigCheck.Validate(general);
     McpRateLimitConfigCheck.Validate(general);
+    TrustedProxySettings.ValidateRaw(general);
     builder.AddBridge(bridge);
 }
 
@@ -46,7 +47,7 @@ if (!bridge.Enabled)
 else
 {
     await app.InitializeBridgeAsync(bridge);
-    if (bridge.TrustedProxyAddresses.Count > 0)
+    if (bridge.UsesTrustedProxy)
     {
         app.UseForwardedHeaders();
     }
@@ -57,8 +58,9 @@ else
         // 転送ヘッダーが処理されずに届く場合、全クライアントが同じ接続元に見えて試行制限を共有してしまう。
         if (context.Request.Headers.ContainsKey("X-Forwarded-For") && Interlocked.Exchange(ref proxyWarned, 1) == 0)
         {
-            app.Logger.LogWarning("転送ヘッダーを受信しましたが、信頼できる接続元として処理されていません。"
-                + "プロキシ配下では TrustedProxyAddresses を設定してください。未設定では全利用者が同じ接続元として扱われ、ログイン試行制限を共有します。");
+            app.Logger.LogWarning("転送ヘッダーを受信しましたが、信頼できる接続元として処理されていません（直近の接続元は {Peer}）。"
+                + "プロキシ配下では TrustedProxyAddresses か TrustedProxyNetworks（段数は ForwardLimit）を設定してください。未設定では全利用者が同じ接続元として扱われ、ログイン試行制限を共有します。",
+                context.Connection.RemoteIpAddress);
         }
         // 外部から与えられた Host で OAuth の URL を構成しない。
         var issuer = new Uri(bridge.Issuer);
