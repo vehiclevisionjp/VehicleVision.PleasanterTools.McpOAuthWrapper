@@ -113,6 +113,7 @@ public static class BridgeSetup
         builder.Services.AddSingleton<IPleasanterConnectionFactory, PleasanterConnectionFactory>();
         // 利用者の Cookie を扱う専用の HTTP クライアント。中継用の共有クライアントとは分ける。
         builder.Services.AddSingleton<IPleasanterSessionVerifier>(_ => new PleasanterSessionVerifier(options));
+        builder.Services.AddSingleton<IPleasanterApiKeyCreator>(_ => new PleasanterApiKeyCreator(options));
         builder.Services.AddScoped<IPleasanterUserStore, PleasanterUserStore>();
         builder.Services.AddSingleton<IPleasanterGroupStore, PleasanterGroupStore>();
         builder.Services.AddSingleton<IAccessGate>(provider => new AccessGate(options, provider.GetRequiredService<IPleasanterGroupStore>()));
@@ -499,6 +500,11 @@ public static class BridgeSetup
 
         if (!options.UsesPleasanterSessionLogin)
         {
+            if (options.PleasanterSession.AllowCreateApiKey)
+            {
+                throw new InvalidOperationException("PleasanterSession:AllowCreateApiKey は LoginModes に PleasanterSession を含めたときだけ指定できます。");
+            }
+
             return;
         }
 

@@ -17,13 +17,14 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers;
 public sealed record ConsentView(string ClientName, string RedirectUri, string ActionUrl,
     string PleasanterUrl, bool AllowSharedKey, string RequestTicket, string? Error = null,
     string? Ticket = null, string? LoginId = null, string? KeyDescription = null,
-    bool ShowApiKey = true, string? PleasanterLoginUrl = null, bool ShowPassword = false, string? PasswordActionUrl = null);
+    bool ShowApiKey = true, string? PleasanterLoginUrl = null, bool ShowPassword = false, string? PasswordActionUrl = null,
+    string? CreateKeyTicket = null, string? CreateKeyActionUrl = null);
 
 [EnableRateLimiting("oauth")]
 [RequestSizeLimit(16384)]
-public sealed class AuthorizationController(BridgeOptions options, IPleasanterUserStore users,
+public sealed partial class AuthorizationController(BridgeOptions options, IPleasanterUserStore users,
     IOpenIddictApplicationManager applications, LoginGuard guard, IBridgeState state, IDataProtectionProvider protection,
-    Microsoft.Extensions.Localization.IStringLocalizer<UiText> text, IPleasanterSessionVerifier verifier,
+    Microsoft.Extensions.Localization.IStringLocalizer<UiText> text, IPleasanterSessionVerifier verifier, IPleasanterApiKeyCreator creator,
     ILogger<AuthorizationController> logger, IAccessGate access, PasswordLoginService? passwordLogin = null)
     : Controller
 {
@@ -147,7 +148,10 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
         if (string.IsNullOrWhiteSpace(user.ApiKey))
         {
             logger.LogInformation("Pleasanter のログインを確認しましたが、API キーが未発行です（UserId {UserId}）。", user.UserId);
-            return View("Consent", ViewFor(info, text["MissingKey"].Value));
+            // 自動発行が有効なら、利用者が明示して実行する確認画面を出す。無効なら従来どおり案内だけ。
+            return options.PleasanterSession.AllowCreateApiKey
+                ? await CreateKeyOfferAsync(info, user, cancellationToken)
+                : View("Consent", ViewFor(info, text["MissingKey"].Value));
         }
 
         logger.LogInformation("Pleasanter のログインを確認しました（UserId {UserId}）。", user.UserId);
@@ -474,6 +478,8 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
             clientIp = (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
         }
 
+        _sessionCookie = cookie;
+        _sessionClientIp = clientIp;
         return (await verifier.VerifyAsync(cookie, clientIp, cancellationToken), true);
     }
 
