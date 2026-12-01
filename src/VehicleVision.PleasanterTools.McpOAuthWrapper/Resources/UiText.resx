@@ -74,4 +74,13 @@
   <data name="MissingKeyOidc" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then sign in again.</value></data>
   <data name="SecurityNoteOidc" xml:space="preserve"><value>Your organization account is verified by your identity provider. The wrapper does not receive your password and does not store API keys. You can disconnect from the app at any time.</value></data>
   <data name="OidcUnavailable" xml:space="preserve"><value>Cannot reach the sign-in service. Try again later, or contact your administrator.</value></data>
+  <data name="StepCreateKey" xml:space="preserve"><value>Issue an API key</value></data>
+  <data name="CreateKeyExplain" xml:space="preserve"><value>No API key has been issued for your Pleasanter account yet. If you continue, Pleasanter issues a new API key for your account.</value></data>
+  <data name="CreateKeyPoint1" xml:space="preserve"><value>The key is issued by Pleasanter itself, as you. The wrapper does not store it.</value></data>
+  <data name="CreateKeyPoint2" xml:space="preserve"><value>The key is not shown on this screen or in any log.</value></data>
+  <data name="CreateKeyPoint3" xml:space="preserve"><value>No existing AI connection is affected, because no key exists yet. If you reissue the key in Pleasanter later, connections that use it stop working.</value></data>
+  <data name="CreateKeyButton" xml:space="preserve"><value>Issue API key and continue</value></data>
+  <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter did not allow the API key to be issued. API use may be disabled for your account or tenant. Contact your administrator.</value></data>
+  <data name="CreateKeyFailed" xml:space="preserve"><value>The API key could not be issued, or the result could not be confirmed. Nothing is issued twice: check again and retry. If it keeps failing, contact your administrator.</value></data>
+  <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter accepted the request, but no API key was found for your account. Contact your administrator.</value></data>
 </root>

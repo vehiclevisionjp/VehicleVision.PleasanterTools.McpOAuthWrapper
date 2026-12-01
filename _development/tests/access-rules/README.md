@@ -41,6 +41,30 @@ node _development/tests/access-rules/e2e.cjs $W pg perf
 bash _development/tests/access-rules/down.sh
 ```
 
+## Redis・複数台・同一ホスト・大規模グループ（#240・#245）
+
+環境変数 `VV_PREFIX`（コンテナ・ネットワークの接頭辞。既定 vv213）と `VV_PORT`（ラッパーの公開ポート。既定 18213）で、名前とポートを変えられます（up.sh・down.sh・各スクリプトで共通。例は `VV_PREFIX=vv240 VV_PORT=18240`）。作業ディレクトリーは、Windows の Node から読める形（`pwd -W`）で渡します。上の 1〜4 の後に実行します。
+
+```bash
+export MSYS_NO_PATHCONV=1 VV_PREFIX=vv240 VV_PORT=18240
+W=$(pwd -W)/temp/yyyyMMdd_内容/work
+
+# Redis／Valkey の試行制限（鍵・値の全件 grep を含む）、KVS の停止中の挙動、15 分の窓の実時間（window の 15 分以上後に windowcheck）
+node _development/tests/access-rules/redis.cjs $W pg limit redis     # valkey も
+node _development/tests/access-rules/redis.cjs $W pg stop redis      # valkey も
+node _development/tests/access-rules/redis.cjs $W pg window
+node _development/tests/access-rules/redis.cjs $W pg windowcheck
+# ラッパー 2 インスタンス＋共有 Redis（nginx で振り分け）。試行制限の共有と CacheSeconds の保持
+node _development/tests/access-rules/redis.cjs $W pg multi
+# ログイン再利用モード（D）を nginx の同一ホスト（ルート／ /wrapper サブパス）に置いた許可・拒否
+node _development/tests/access-rules/samehost.cjs $W pg root
+node _development/tests/access-rules/samehost.cjs $W pg sub
+# 大規模グループ（既定 5000 件）の負荷（PostgreSQL）
+node _development/tests/access-rules/big.cjs $W pg
+```
+
+Redis・Valkey のイメージは `redis:7-alpine`・`valkey/valkey:8-alpine`、nginx は `nginx:stable` です。KVS・nginx・ラッパーの追加のコンテナも、接頭辞の `down.sh` でまとめて削除できます。
+
 ## 注意
 
 - 試験用の環境にだけ実行します。利用者の作成・組織・グループの作成を行うため、既存・本番の DB へ向けてはいけません

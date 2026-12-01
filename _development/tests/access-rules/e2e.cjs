@@ -14,10 +14,13 @@ const L = require('./lib.cjs');
 const W = L.workdir;
 const ENV = { ...process.env, MSYS_NO_PATHCONV: '1' };
 const docker = (...a) => execFileSync('docker', a, { encoding: 'utf8', env: ENV, stdio: ['ignore', 'pipe', 'pipe'] });
-const PORT = 18213;
+const PFX = L.PFX;
+const PORT = Number(process.env.VV_PORT || 18213);
 const ISSUER = `http://127.0.0.1:${PORT}/`;
+// 要求の送り先（複数台の試験で、ラッパーの別のインスタンスへ切り替える。Issuer は変えない）
+const target = { base: ISSUER, headers: {} };
 const CALLBACK = 'http://127.0.0.1:18298/callback';
-const NET = 'vv213-net';
+const NET = `${PFX}-net`;
 const checks = [];
 const check = (name, ok, detail = '') => { checks.push([name, ok]); console.log(ok ? 'OK  ' : 'NG  ', name, detail); };
 
@@ -115,7 +118,7 @@ function roleSql(name, password, tables) {
   }
 }
 function connString(role, password) {
-  const db = `vv213-${L.kind}-db`;
+  const db = `${PFX}-${L.kind}-db`;
   if (L.kind === 'pg') { return `Server=${db};Database=Implem.Pleasanter;UID=${role};PWD=${password};Search Path='"Implem.Pleasanter"'`; }
   if (L.kind === 'mssql') { return `Server=${db},1433;Database=Implem.Pleasanter;UID=${role};PWD=${password};TrustServerCertificate=True`; }
   return `Server=${db};Database=Implem.Pleasanter;UID=${role};PWD=${password}`;
@@ -133,33 +136,33 @@ function certificate() {
   certB64 = fs.readFileSync(path.join(dir, 'c.pfx')).toString('base64');
   return certB64;
 }
-function startWrapper(accessRules, { role = 'vv213_reader', logLevel = 'Information', modes = ['ApiKey', 'Password'], extra = {} } = {}) {
+function startWrapper(accessRules, { role = 'vv213_reader', logLevel = 'Information', modes = ['ApiKey', 'Password'], extra = {}, name = `${PFX}-wrapper`, port = PORT, passwordLogin = { Provider: 'Local', MaxAttemptsPerIp: 1000, MaxAttemptsPerLoginId: 1000, MaxAttemptsPerLoginIdAndIp: 100 }, keepFiles = false } = {}) {
   const dir = path.join(W, 'wrapper');
-  fs.rmSync(path.join(dir, 'App_Data', 'Wrapper'), { recursive: true, force: true });
+  if (!keepFiles) { fs.rmSync(path.join(dir, 'App_Data', 'Wrapper'), { recursive: true, force: true }); }
   fs.mkdirSync(path.join(dir, 'App_Data', 'Parameters'), { recursive: true });
   const g = {
-    Enabled: true, Issuer: ISSUER, PleasanterUrl: `http://vv213-${L.kind}-app:8080/`, TenantId: 1, AllowDevelopmentHttp: true,
+    Enabled: true, Issuer: ISSUER, PleasanterUrl: `http://${PFX}-${L.kind}-app:8080/`, TenantId: 1, AllowDevelopmentHttp: true,
     SigningCertificateBase64: certificate(), EncryptionCertificateBase64: certificate(),
     Clients: [{ ClientId: 'vv213', DisplayName: 'vv213 test', RedirectUris: [CALLBACK] }],
-    PleasanterSession: { AllowInternalHttp: true }, LoginModes: modes, PasswordLogin: { Provider: 'Local', MaxAttemptsPerIp: 1000, MaxAttemptsPerLoginId: 1000, MaxAttemptsPerLoginIdAndIp: 100 },
+    PleasanterSession: { AllowInternalHttp: true }, LoginModes: modes, PasswordLogin: passwordLogin,
     AccessRules: accessRules, ...extra
   };
   fs.writeFileSync(path.join(dir, 'App_Data', 'Parameters', 'General.json'), JSON.stringify(g));
   const rds = { Dbms: { pg: 'PostgreSQL', mssql: 'SQLServer', mysql: 'MySQL' }[L.kind], Provider: 'Local', UserConnectionString: connString(role, role === 'vv213_reader' ? S.ROLE_READER_PW : S.ROLE_NOGROUP_PW), PasswordConnectionString: connString('vv213_pw', S.ROLE_PW_PW), SqlCommandTimeOut: 30 };
   fs.writeFileSync(path.join(dir, 'App_Data', 'Parameters', 'Rds.json'), JSON.stringify(rds));
-  try { docker('rm', '-f', 'vv213-wrapper'); } catch { /* なし */ }
-  docker('run', '-d', '--name', 'vv213-wrapper', '--network', NET, '-p', `127.0.0.1:${PORT}:8080`, '-v', `${dir}:/app`, '-w', '/app',
+  try { docker('rm', '-f', name); } catch { /* なし */ }
+  docker('run', '-d', '--name', name, '--network', NET, '-p', `127.0.0.1:${port}:8080`, '-v', `${dir}:/app`, '-w', '/app',
     '-e', 'ASPNETCORE_ENVIRONMENT=Development', '-e', 'ASPNETCORE_URLS=http://0.0.0.0:8080', '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1',
     '-e', `Logging__LogLevel__Default=${logLevel}`, 'mcr.microsoft.com/dotnet/sdk:10.0', 'dotnet', 'VehicleVision.PleasanterTools.McpOAuthWrapper.dll');
 }
 async function waitWrapper() {
   for (let i = 0; i < 60; i++) {
-    try { const r = await fetch(ISSUER + 'health/live'); if (r.ok) { return; } } catch { /* 待つ */ }
+    try { const r = await fetch(target.base + 'health/live'); if (r.ok) { return; } } catch { /* 待つ */ }
     await new Promise(r => setTimeout(r, 1000));
   }
   throw new Error('wrapper did not start: ' + logs().slice(-2000));
 }
-const logs = () => { const r = spawnSync('docker', ['logs', 'vv213-wrapper'], { encoding: 'utf8', env: ENV }); return (r.stdout || '') + (r.stderr || ''); };
+const logs = (name = `${PFX}-wrapper`) => { const r = spawnSync('docker', ['logs', name], { encoding: 'utf8', env: ENV }); return (r.stdout || '') + (r.stderr || ''); };
 const wrapper = async (rules, opts) => { startWrapper(rules, opts); await waitWrapper(); };
 
 // ---- OAuth クライアント ----
@@ -175,21 +178,21 @@ class Browser {
   }
   async req(url, init = {}) {
     for (let i = 0; i < 12; i++) {
-      const res = await fetch(url.startsWith('http') ? url : ISSUER.replace(/\/$/, '') + url, { redirect: 'manual', ...init, headers: { cookie: this.header(), ...(init.headers || {}) } });
+      const res = await fetch(url.startsWith('http') ? url : target.base.replace(/\/$/, '') + url, { redirect: 'manual', ...init, headers: { cookie: this.header(), ...target.headers, ...(init.headers || {}) } });
       this.store(res);
       if (res.status !== 429) { return res; }
       await new Promise(r => setTimeout(r, 10000));
     }
     throw new Error('429 が続きました');
   }
-  async post(url, form) { return this.req(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form).toString() }); }
+  async post(url, form) { return this.req(url, { method: 'POST', headers: { ...target.headers, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form).toString() }); }
 }
 const decode = s => s.replace(/&#x([0-9A-F]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 const hidden = (html, name) => decode((html.match(new RegExp(`name="${name}"[^>]*value="([^"]*)"`)) || [])[1] || '');
 const alertText = html => { const m = html.match(/role="alert">([\s\S]*?)<\/div>/); return m ? decode(m[1]).trim() : ''; };
 const verifier = 'v'.repeat(43);
 const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
-const authorizeUrl = () => `${ISSUER}connect/authorize?` + new URLSearchParams({ client_id: 'vv213', response_type: 'code', redirect_uri: CALLBACK, scope: 'mcp offline_access', state: 'st', code_challenge: challenge, code_challenge_method: 'S256', resource: ISSUER + 'mcp' });
+const authorizeUrl = () => `${target.base}connect/authorize?` + new URLSearchParams({ client_id: 'vv213', response_type: 'code', redirect_uri: CALLBACK, scope: 'mcp offline_access', state: 'st', code_challenge: challenge, code_challenge_method: 'S256', resource: ISSUER + 'mcp' });
 const DENIED = 'このアカウントはラッパーを利用できません。管理者へ確認してください。';
 
 // mode: 'key'（API キーモード。keyMode: personal|shared）または 'pw'（ID／パスワードモード）。
@@ -217,18 +220,18 @@ async function approve(r) {
   const loc = new URL(step.headers.get('location'));
   const code = loc.searchParams.get('code');
   if (!code) { return { error: loc.searchParams.get('error') }; }
-  const tokenRes = await fetch(ISSUER + 'connect/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', client_id: 'vv213', code, redirect_uri: CALLBACK, code_verifier: verifier, resource: ISSUER + 'mcp' }).toString() });
+  const tokenRes = await fetch(target.base + 'connect/token', { method: 'POST', headers: { ...target.headers, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', client_id: 'vv213', code, redirect_uri: CALLBACK, code_verifier: verifier, resource: ISSUER + 'mcp' }).toString() });
   const tokens = JSON.parse(await tokenRes.text());
   return { access: tokens.access_token, refresh: tokens.refresh_token };
 }
 const mcp = async access => {
-  const res = await fetch(ISSUER + 'mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer ' + access },
+  const res = await fetch(target.base + 'mcp', { method: 'POST', headers: { ...target.headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer ' + access },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'vv213', version: '1' } } }) });
   const text = await res.text();
   return { status: res.status, text };
 };
 const refresh = async token => {
-  const res = await fetch(ISSUER + 'connect/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', client_id: 'vv213', refresh_token: token }).toString() });
+  const res = await fetch(target.base + 'connect/token', { method: 'POST', headers: { ...target.headers, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', client_id: 'vv213', refresh_token: token }).toString() });
   return { status: res.status, text: await res.text() };
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -431,7 +434,10 @@ async function perf() {
   }
 }
 
-(async () => {
+// 別のスクリプト（redis.cjs など）から部品として使うときは、main を動かさない。
+if (require.main !== module) {
+  module.exports = { L, S, W, PFX, PORT, ISSUER, NET, target, check, checks, docker, startWrapper, waitWrapper, logs, wrapper, Browser, decode, hidden, alertText, authorizeUrl, DENIED, login, approve, mcp, refresh, sleep, who, short, one, q, loadIds, connString, ENV };
+} else (async () => {
   const cmd = process.argv[4];
   if (cmd === 'rund') { await runD(); } else if (cmd === 'roles') { roles(); } else if (cmd === 'setup') { await setup(); } else if (cmd === 'run') { await run(); await secrets(); await reflect(); } else if (cmd === 'rest') { await secrets(); await reflect(); } else if (cmd === 'perf') { await perf(); } else if (cmd === 'dbg') { await wrapper({}); const r = await login('vva_carol', { mode: 'pw' }); const t = await approve(r); const m = await mcp(t.access); console.log(m.status, m.text.slice(0, 300), JSON.stringify(t).slice(0, 60)); } else { console.log('usage: setup | run | perf'); }
   if (checks.length) {

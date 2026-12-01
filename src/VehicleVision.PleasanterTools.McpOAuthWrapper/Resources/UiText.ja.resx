@@ -74,4 +74,13 @@
   <data name="MissingKeyOidc" xml:space="preserve"><value>ログインは確認できましたが、API キーが未発行です。Pleasanter で発行するか管理者へ依頼し、もう一度ログインしてください。</value></data>
   <data name="SecurityNoteOidc" xml:space="preserve"><value>組織のアカウントの確認は IdP が行います。ラッパーはパスワードを受け取らず、API キーも保存しません。アプリからいつでも接続を解除できます。</value></data>
   <data name="OidcUnavailable" xml:space="preserve"><value>ログインサービスに接続できません。しばらくしてからもう一度お試しいただくか、管理者へ確認してください。</value></data>
+  <data name="StepCreateKey" xml:space="preserve"><value>API キーの発行</value></data>
+  <data name="CreateKeyExplain" xml:space="preserve"><value>Pleasanter アカウントの API キーはまだ発行されていません。続けると、Pleasanter があなたのアカウントに新しい API キーを発行します。</value></data>
+  <data name="CreateKeyPoint1" xml:space="preserve"><value>キーは Pleasanter 本体があなたとして発行します。ラッパーは保存しません。</value></data>
+  <data name="CreateKeyPoint2" xml:space="preserve"><value>キーはこの画面にも、ログにも表示されません。</value></data>
+  <data name="CreateKeyPoint3" xml:space="preserve"><value>まだキーがないため、既存の AI との接続には影響しません。あとで Pleasanter でキーを再発行すると、そのキーを使う接続は使えなくなります。</value></data>
+  <data name="CreateKeyButton" xml:space="preserve"><value>API キーを発行して続ける</value></data>
+  <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter が API キーの発行を許可しませんでした。アカウントまたはテナントで API の利用が無効かもしれません。管理者へ連絡してください。</value></data>
+  <data name="CreateKeyFailed" xml:space="preserve"><value>API キーを発行できなかったか、結果を確認できませんでした。二重に発行されることはありません。状態を確かめて、もう一度お試しください。繰り返し失敗する場合は管理者へ連絡してください。</value></data>
+  <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter は要求を受け付けましたが、アカウントの API キーを確認できません。管理者へ連絡してください。</value></data>
 </root>

@@ -74,4 +74,13 @@
   <data name="MissingKeyOidc" xml:space="preserve"><value>已确认登录，但尚未签发 API 密钥。请在 Pleasanter 中签发或联系管理员，然后重新登录。</value></data>
   <data name="SecurityNoteOidc" xml:space="preserve"><value>组织账户由 IdP 验证。包装器不会接收密码，也不会保存 API 密钥。您可以随时在应用中断开连接。</value></data>
   <data name="OidcUnavailable" xml:space="preserve"><value>无法连接到登录服务。请稍后重试，或联系管理员。</value></data>
+  <data name="StepCreateKey" xml:space="preserve"><value>签发 API 密钥</value></data>
+  <data name="CreateKeyExplain" xml:space="preserve"><value>您的 Pleasanter 账户尚未签发 API 密钥。继续后，Pleasanter 将为您的账户签发新的 API 密钥。</value></data>
+  <data name="CreateKeyPoint1" xml:space="preserve"><value>密钥由 Pleasanter 本体以您的身份签发。包装器不会保存。</value></data>
+  <data name="CreateKeyPoint2" xml:space="preserve"><value>密钥不会显示在此页面，也不会出现在任何日志中。</value></data>
+  <data name="CreateKeyPoint3" xml:space="preserve"><value>由于尚无密钥，现有的 AI 连接不受影响。以后在 Pleasanter 中重新签发密钥，会使使用该密钥的连接失效。</value></data>
+  <data name="CreateKeyButton" xml:space="preserve"><value>签发 API 密钥并继续</value></data>
+  <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter 不允许签发 API 密钥。您的账户或租户可能已禁用 API。请联系管理员。</value></data>
+  <data name="CreateKeyFailed" xml:space="preserve"><value>无法签发 API 密钥，或无法确认结果。不会重复签发：请确认状态后重试。如果持续失败，请联系管理员。</value></data>
+  <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter 已接受请求，但未找到您账户的 API 密钥。请联系管理员。</value></data>
 </root>

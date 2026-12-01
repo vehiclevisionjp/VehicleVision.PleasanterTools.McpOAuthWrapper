@@ -74,4 +74,13 @@
   <data name="MissingKeyOidc" xml:space="preserve"><value>Ha iniciado sesión, pero no se ha emitido ninguna clave de API. Emita una en Pleasanter o pídala a su administrador y vuelva a iniciar sesión.</value></data>
   <data name="SecurityNoteOidc" xml:space="preserve"><value>El proveedor de identidad de su organización verifica su cuenta. El wrapper no recibe su contraseña ni almacena claves de API. Puede desconectarse desde la aplicación en cualquier momento.</value></data>
   <data name="OidcUnavailable" xml:space="preserve"><value>No se puede conectar con el servicio de inicio de sesión. Inténtelo más tarde o póngase en contacto con su administrador.</value></data>
+  <data name="StepCreateKey" xml:space="preserve"><value>Emitir una clave API</value></data>
+  <data name="CreateKeyExplain" xml:space="preserve"><value>Aún no se ha emitido una clave API para su cuenta de Pleasanter. Si continúa, Pleasanter emitirá una nueva clave API para su cuenta.</value></data>
+  <data name="CreateKeyPoint1" xml:space="preserve"><value>La clave la emite el propio Pleasanter, en su nombre. El wrapper no la almacena.</value></data>
+  <data name="CreateKeyPoint2" xml:space="preserve"><value>La clave no se muestra en esta pantalla ni en ningún registro.</value></data>
+  <data name="CreateKeyPoint3" xml:space="preserve"><value>Las conexiones de IA existentes no se ven afectadas, porque todavía no existe ninguna clave. Si más adelante reemite la clave en Pleasanter, las conexiones que la usan dejarán de funcionar.</value></data>
+  <data name="CreateKeyButton" xml:space="preserve"><value>Emitir la clave API y continuar</value></data>
+  <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter no permitió emitir la clave API. Es posible que el uso de la API esté desactivado para su cuenta o inquilino. Póngase en contacto con su administrador.</value></data>
+  <data name="CreateKeyFailed" xml:space="preserve"><value>No se pudo emitir la clave API o no se pudo confirmar el resultado. No se emite nada dos veces: compruebe el estado y vuelva a intentarlo. Si sigue fallando, póngase en contacto con su administrador.</value></data>
+  <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter aceptó la solicitud, pero no se encontró ninguna clave API para su cuenta. Póngase en contacto con su administrador.</value></data>
 </root>

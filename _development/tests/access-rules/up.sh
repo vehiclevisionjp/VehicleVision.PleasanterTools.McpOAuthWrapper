@@ -5,13 +5,14 @@
 #   DB コンテナ（vv213-<dbms>-db）を起動し、Pleasanter 1.5.10.0 の CodeDefiner でスキーマを作り、
 #   Pleasanter 本体（vv213-<dbms>-app）を起動する。ポートは 127.0.0.1 の空きポート（<dbms>/ports.env に書く）。
 set -euo pipefail
+PFX="${VV_PREFIX:-vv213}"
 export MSYS_NO_PATHCONV=1
 WORK="$(cd "$1" && pwd -W 2>/dev/null || pwd)"
 KIND="$2"
 TAG="${PLEASANTER_TAG:-1.5.10.0}"
-NET=vv213-net
-DBC="vv213-$KIND-db"
-APP="vv213-$KIND-app"
+NET=${PFX}-net
+DBC="${PFX}-$KIND-db"
+APP="${PFX}-$KIND-app"
 
 [ -f "$WORK/secrets.env" ] || {
   r() { head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 20; }

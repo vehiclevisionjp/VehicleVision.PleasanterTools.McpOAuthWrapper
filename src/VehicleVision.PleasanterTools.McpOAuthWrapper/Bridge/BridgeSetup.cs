@@ -45,6 +45,8 @@ public static class BridgeSetup
 
         ValidateLoginModes(options);
         ValidateAccessRules(options);
+        ValidateMcpRateLimit(options);
+        TrustedProxySettings.Validate(options);
         ValidateMcpPath(options);
         _ = TimeZoneInfo.FindSystemTimeZoneById(options.DatabaseTimeZoneId);
         var allowHttp = options.AllowDevelopmentHttp && builder.Environment.IsDevelopment();
@@ -86,21 +88,10 @@ public static class BridgeSetup
             ValidateUrl(origin.TrimEnd('/') + "/", allowHttp);
         }
         // IIS 統合が設定する既定の転送元を、空の信頼一覧で消さない。
-        if (options.TrustedProxyAddresses.Count > 0)
+        if (options.UsesTrustedProxy)
         {
-            builder.Services.Configure<ForwardedHeadersOptions>(forwarded =>
-        {
-            forwarded.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
-            forwarded.ForwardLimit = 1;
-            forwarded.KnownProxies.Clear();
-            forwarded.KnownIPNetworks.Clear();
-            foreach (var address in options.TrustedProxyAddresses)
-            {
-                forwarded.KnownProxies.Add(System.Net.IPAddress.Parse(address));
-            }
-
-            forwarded.AllowedHosts.Add(new Uri(options.Issuer).Host);
-        });
+            var issuerHost = new Uri(options.Issuer).Host;
+            builder.Services.Configure<ForwardedHeadersOptions>(forwarded => TrustedProxySettings.Apply(forwarded, options, issuerHost));
         }
 
         if (!options.Clients.Any() && !options.AllowDynamicClientRegistration)
@@ -118,6 +109,7 @@ public static class BridgeSetup
         builder.Services.AddSingleton<IPleasanterConnectionFactory, PleasanterConnectionFactory>();
         // 利用者の Cookie を扱う専用の HTTP クライアント。中継用の共有クライアントとは分ける。
         builder.Services.AddSingleton<IPleasanterSessionVerifier>(_ => new PleasanterSessionVerifier(options));
+        builder.Services.AddSingleton<IPleasanterApiKeyCreator>(_ => new PleasanterApiKeyCreator(options));
         builder.Services.AddScoped<IPleasanterUserStore, PleasanterUserStore>();
         builder.Services.AddSingleton<IPleasanterGroupStore, PleasanterGroupStore>();
         builder.Services.AddSingleton<IAccessGate>(provider => new AccessGate(options, provider.GetRequiredService<IPleasanterGroupStore>()));
@@ -180,6 +172,17 @@ public static class BridgeSetup
             builder.AddOidcLogin(options, allowHttp);
         }
 
+        if (redis)
+        {
+            builder.Services.AddSingleton<IRateLimitStore, KvsRateLimitStore>();
+        }
+        else
+        {
+            builder.Services.AddSingleton<IRateLimitStore>(provider => new MemoryRateLimitStore(provider.GetService<TimeProvider>()));
+        }
+
+        builder.Services.AddSingleton(provider => new McpRateLimiter(options, provider.GetRequiredService<IRateLimitStore>(),
+            provider.GetRequiredService<ILogger<McpRateLimiter>>(), provider.GetService<TimeProvider>()));
         builder.Services.AddAntiforgery(anti =>
         {
             // __Host- の Cookie は Path=/ が必須。サブパスでは、サブパスに限定できる __Secure- を使う（Path は要求の PathBase）。
@@ -476,6 +479,15 @@ public static class BridgeSetup
         }
     }
 
+    private static void ValidateMcpRateLimit(BridgeOptions options)
+    {
+        var problems = options.McpRateLimit.Validate();
+        if (problems.Count > 0)
+        {
+            throw new InvalidOperationException("McpRateLimit の設定が不正です: " + string.Join(" ", problems));
+        }
+    }
+
     private static void ValidateAccessRules(BridgeOptions options)
     {
         var problems = options.AccessRules.Validate();
@@ -510,6 +522,11 @@ public static class BridgeSetup
 
         if (!options.UsesPleasanterSessionLogin)
         {
+            if (options.PleasanterSession.AllowCreateApiKey)
+            {
+                throw new InvalidOperationException("PleasanterSession:AllowCreateApiKey は LoginModes に PleasanterSession を含めたときだけ指定できます。");
+            }
+
             return;
         }
 
