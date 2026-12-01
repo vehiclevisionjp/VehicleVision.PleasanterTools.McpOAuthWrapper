@@ -469,7 +469,7 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
         }
 
         string? clientIp = null;
-        if (options.TrustedProxyAddresses.Count > 0 && HttpContext.Connection.RemoteIpAddress is { } address)
+        if (options.UsesTrustedProxy && HttpContext.Connection.RemoteIpAddress is { } address)
         {
             clientIp = (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
         }
