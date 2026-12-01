@@ -67,4 +67,10 @@
   <data name="MissingKeyPassword" xml:space="preserve"><value>ログインできましたが、API キーが未発行です。Pleasanter で API キーを発行するか管理者へ依頼してから、もう一度ログインしてください。</value></data>
   <data name="SecurityNotePassword" xml:space="preserve"><value>パスワードと API キーはラッパーに保存されません。パスワードは確認のためだけにメモリ上で使い、すぐに破棄します。許可した接続はアプリ側から解除できます。</value></data>
   <data name="AccessDenied" xml:space="preserve"><value>このアカウントはラッパーを利用できません。管理者へ確認してください。</value></data>
+  <data name="StepLoginOidc" xml:space="preserve"><value>組織のアカウントでログイン</value></data>
+  <data name="LoginWithOidc" xml:space="preserve"><value>組織のアカウントでログイン</value></data>
+  <data name="LoginWithOidcNamed" xml:space="preserve"><value>次でログイン:</value></data>
+  <data name="OidcFailed" xml:space="preserve"><value>ログインを確認できませんでした。もう一度お試しいただくか、管理者へ確認してください。</value></data>
+  <data name="MissingKeyOidc" xml:space="preserve"><value>ログインは確認できましたが、API キーが未発行です。Pleasanter で発行するか管理者へ依頼し、もう一度ログインしてください。</value></data>
+  <data name="SecurityNoteOidc" xml:space="preserve"><value>組織のアカウントの確認は IdP が行います。ラッパーはパスワードを受け取らず、API キーも保存しません。アプリからいつでも接続を解除できます。</value></data>
 </root>

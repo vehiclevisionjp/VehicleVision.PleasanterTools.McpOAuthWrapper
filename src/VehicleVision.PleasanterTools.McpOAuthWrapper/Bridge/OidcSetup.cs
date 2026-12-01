@@ -1,0 +1,290 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
+
+namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
+
+// IdP の結果をラッパーの同意へ引き渡す短命の票。数値の ID と使い捨ての値だけで、クレーム・メール・トークンは含めない。
+public sealed record IdpIdentityTicket(int TenantId, int UserId, string Nonce, string Route);
+
+public sealed class IdpTicketProtector(IDataProtectionProvider protection)
+{
+    private ITimeLimitedDataProtector Protector => protection.CreateProtector("Idp.Identity.v1").ToTimeLimitedDataProtector();
+
+    public string Protect(IdpIdentityTicket ticket) => Protector.Protect(JsonSerializer.Serialize(ticket), TimeSpan.FromMinutes(2));
+
+    public IdpIdentityTicket? Unprotect(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length > 4096)
+        {
+            return null;
+        }
+
+        try { return JsonSerializer.Deserialize<IdpIdentityTicket>(Protector.Unprotect(value)); }
+        catch (Exception ex) when (ex is CryptographicException or JsonException or ArgumentException) { return null; }
+    }
+}
+
+// OIDC（認可コード + PKCE）の IdP 連携の組み込み。ASP.NET Core 標準の OpenIdConnect ハンドラー（Microsoft、MIT）が、
+// 探索・署名鍵の取得と更新・state・nonce・PKCE・署名／発行者／宛先（aud）／期限の検証を行う。
+// ラッパー固有の処理（Users への対応付け・状態確認・同意への引き継ぎ）は、検証が済んだあとのイベントだけに置く。
+public static partial class OidcSetup
+{
+    public const string RequestTicketItem = "req";
+    public const string CultureItem = "culture";
+    public const string CompletePath = "/account/oidc/complete";
+    public const string TicketIdPrefix = "idp:";
+
+    [GeneratedRegex(@"IDX\d{4,6}", RegexOptions.CultureInvariant)]
+    private static partial Regex IdxCode();
+
+    [GeneratedRegex(@"error: '([a-z_]{1,40})'", RegexOptions.CultureInvariant)]
+    private static partial Regex ProtocolError();
+
+    public static void AddOidcLogin(this WebApplicationBuilder builder, BridgeOptions options, bool allowHttp)
+    {
+        var oidc = options.Oidc;
+        builder.Services.AddScoped<IPleasanterIdentityStore, PleasanterIdentityStore>();
+        builder.Services.AddScoped(provider => new IdpUserResolver(options, provider.GetRequiredService<IPleasanterIdentityStore>(),
+            provider.GetRequiredService<IPleasanterUserStore>()));
+        builder.Services.AddSingleton<IdpTicketProtector>();
+        // 名前の接頭辞: __Host- は Path=/ が必須だが、ハンドラーは Path をコールバックのパス（PathBase を含む）にするため、__Secure- を使う。
+        var cookiePrefix = allowHttp ? "McpBridge.Oidc" : "__Secure-McpBridge.Oidc";
+        builder.Services.AddAuthentication().AddOpenIdConnect(OidcLoginOptions.Scheme, o =>
+        {
+            o.Authority = oidc.NormalizedAuthority;
+            o.ClientId = oidc.ClientId;
+            o.ClientSecret = oidc.ClientSecret.Length == 0 ? null : oidc.ClientSecret;
+            o.ResponseType = OpenIdConnectResponseType.Code;
+            // クエリで受ける（form_post の SameSite=None の Cookie を避け、Lax にできる）。
+            o.ResponseMode = OpenIdConnectResponseMode.Query;
+            o.UsePkce = true;
+            o.Scope.Clear();
+            foreach (var scope in oidc.RequestedScopes)
+            {
+                o.Scope.Add(scope);
+            }
+
+            o.CallbackPath = OidcLoginOptions.CallbackPath;
+            o.SignedOutCallbackPath = "/account/oidc/signed-out";
+            o.RemoteSignOutPath = "/account/oidc/remote-signout";
+            o.SaveTokens = false;
+            o.GetClaimsFromUserInfoEndpoint = false;
+            // クレーム名を変換しない（sub が NameIdentifier などに化けると、対応付けの鍵がずれる）。
+            o.MapInboundClaims = false;
+            o.RequireHttpsMetadata = !allowHttp;
+            o.DisableTelemetry = true;
+            o.BackchannelTimeout = TimeSpan.FromSeconds(oidc.TimeoutSeconds);
+            // メタデータ・鍵・トークンの取得は、リダイレクトに従わない（IdP の応答で別の接続先へ誘導されない）。
+            o.BackchannelHttpHandler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(oidc.TimeoutSeconds) };
+            o.AutomaticRefreshInterval = TimeSpan.FromMinutes(oidc.AutomaticRefreshMinutes);
+            o.RefreshInterval = TimeSpan.FromMinutes(oidc.MinimumRefreshMinutes);
+            o.RefreshOnIssuerKeyNotFound = true;
+            o.UseTokenLifetime = false;
+            o.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuerSigningKey = true,
+                RequireSignedTokens = true,
+                RequireExpirationTime = true,
+                ValidateLifetime = true,
+                ValidateAudience = true,
+                ValidAudience = oidc.ClientId,
+                ValidateIssuer = true,
+                ClockSkew = TimeSpan.FromSeconds(oidc.ClockSkewSeconds),
+                // 共有シークレットの HMAC と none は受け付けない（鍵は IdP の JWKS の公開鍵だけ）。
+                ValidAlgorithms = [SecurityAlgorithms.RsaSha256, SecurityAlgorithms.RsaSha384, SecurityAlgorithms.RsaSha512,
+                    SecurityAlgorithms.RsaSsaPssSha256, SecurityAlgorithms.RsaSsaPssSha384, SecurityAlgorithms.RsaSsaPssSha512,
+                    SecurityAlgorithms.EcdsaSha256, SecurityAlgorithms.EcdsaSha384, SecurityAlgorithms.EcdsaSha512]
+            };
+            foreach (var (cookie, suffix) in new[] { (o.CorrelationCookie, ".Corr"), (o.NonceCookie, ".Nonce") })
+            {
+                cookie.Name = cookiePrefix + suffix;
+                cookie.SameSite = SameSiteMode.Lax;
+                cookie.HttpOnly = true;
+                cookie.SecurePolicy = allowHttp ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+            }
+
+            o.Events = new OpenIdConnectEvents
+            {
+                OnRedirectToIdentityProvider = context =>
+                {
+                    // 外部から与えられた Host で戻り先を作らず、設定した Issuer（PathBase を含む公開 URL）から組み立てる。
+                    // IdP に登録する URL と一致させる（導入手順に示す）。
+                    context.ProtocolMessage.RedirectUri = CallbackUri(options);
+                    if (oidc.ForceReauthentication)
+                    {
+                        context.ProtocolMessage.Prompt = "login";
+                    }
+
+                    return Task.CompletedTask;
+                },
+                OnTokenValidated = context =>
+                {
+                    // aud が複数のとき、認可された当事者（azp）が自分であることを要求する（OIDC Core 3.1.3.7）。
+                    var audiences = context.Principal?.FindAll("aud").Select(c => c.Value).Distinct(StringComparer.Ordinal).Count() ?? 0;
+                    if (audiences > 1 && context.Principal?.FindFirst("azp")?.Value != oidc.ClientId)
+                    {
+                        context.Fail("azp mismatch");
+                    }
+
+                    return Task.CompletedTask;
+                },
+                // IdP が署名鍵を入れ替えた直後は、IdP の応答の鍵 ID がまだ手元の鍵一覧にない。検証の前に 1 回だけ取り直して待ち、
+                // 最初のログインから通す（取り直しは MinimumRefreshMinutes に 1 回までで、IdP の応答に含まれる鍵 ID だけが契機になる）。
+                OnTokenResponseReceived = context => EnsureSigningKeyAsync(context, context.HttpContext.RequestAborted),
+                OnTicketReceived = context => TicketReceivedAsync(context, options),
+                OnRemoteFailure = context =>
+                {
+                    context.HandleResponse();
+                    LoggerFor(context.HttpContext).LogInformation("OIDC のログインに失敗しました（IdP {Idp}、分類 {Reason}）。",
+                        oidc.NormalizedAuthority, Classify(context.Failure));
+                    return CompleteAsync(context.HttpContext, context.Properties, null);
+                },
+                OnAccessDenied = context =>
+                {
+                    context.HandleResponse();
+                    LoggerFor(context.HttpContext).LogInformation("OIDC のログインが IdP で完了しませんでした（IdP {Idp}、分類 access_denied）。", oidc.NormalizedAuthority);
+                    return CompleteAsync(context.HttpContext, context.Properties, null);
+                },
+                // IdP 起点のログアウト通知は使わない（ラッパーは IdP のセッションを持たない）。
+                OnRemoteSignOut = context =>
+                {
+                    context.HandleResponse();
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return Task.CompletedTask;
+                }
+            };
+        });
+    }
+
+    private static async Task EnsureSigningKeyAsync(TokenResponseReceivedContext context, CancellationToken cancellationToken)
+    {
+        var manager = context.Options.ConfigurationManager;
+        string? kid;
+        try
+        {
+            kid = string.IsNullOrEmpty(context.TokenEndpointResponse.IdToken) ? null : new JsonWebToken(context.TokenEndpointResponse.IdToken).Kid;
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+
+        if (manager is null || string.IsNullOrEmpty(kid))
+        {
+            return;
+        }
+
+        static bool Has(OpenIdConnectConfiguration configuration, string kid)
+            => configuration.SigningKeys.Any(k => k.KeyId == kid) || configuration.JsonWebKeySet?.Keys.Any(k => k.Kid == kid) == true;
+        if (Has(await manager.GetConfigurationAsync(cancellationToken), kid))
+        {
+            return;
+        }
+
+        manager.RequestRefresh();
+        for (var i = 0; i < 10; i++)
+        {
+            await Task.Delay(300, cancellationToken);
+            if (Has(await manager.GetConfigurationAsync(cancellationToken), kid))
+            {
+                return;
+            }
+        }
+    }
+
+    // IdP に登録するリダイレクト URI（Issuer + account/oidc/callback。サブパスでも PathBase を含む）。
+    public static string CallbackUri(BridgeOptions options) => new Uri(new Uri(options.Issuer), OidcLoginOptions.CallbackPath.TrimStart('/')).AbsoluteUri;
+
+    private static ILogger LoggerFor(HttpContext context) => context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Oidc");
+
+    // 例外の種類と IDX の番号、プロトコルの error コードだけを残す。メッセージ全体はトークンの一部を含み得るため出さない。
+    private static string Classify(Exception? failure)
+    {
+        if (failure is null)
+        {
+            return "unknown";
+        }
+
+        var text = failure.Message + " " + failure.InnerException?.Message;
+        var idx = IdxCode().Match(text);
+        var error = ProtocolError().Match(text);
+        return failure.GetType().Name + (idx.Success ? " " + idx.Value : "") + (error.Success ? " error=" + error.Groups[1].Value : "");
+    }
+
+    private static async Task TicketReceivedAsync(TicketReceivedContext context, BridgeOptions options)
+    {
+        context.HandleResponse();
+        var oidc = options.Oidc;
+        var services = context.HttpContext.RequestServices;
+        var logger = LoggerFor(context.HttpContext);
+        var principal = context.Principal;
+        if (principal is null)
+        {
+            await CompleteAsync(context.HttpContext, context.Properties, null);
+            return;
+        }
+
+        var values = principal.FindAll(oidc.MatchClaim).Select(c => c.Value).ToList();
+        if (oidc.RequireEmailVerified && oidc.MatchClaim == "email"
+            && !string.Equals(principal.FindFirst("email_verified")?.Value, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            logger.LogInformation("OIDC のログインを拒否しました（IdP {Idp}、分類 メールが未確認）。", oidc.NormalizedAuthority);
+            await CompleteAsync(context.HttpContext, context.Properties, null);
+            return;
+        }
+
+        var result = await services.GetRequiredService<IdpUserResolver>().ResolveAsync(values, oidc.Match, context.HttpContext.RequestAborted);
+        if (result.Status != IdpResolveStatus.Success)
+        {
+            logger.LogInformation("OIDC のログインを拒否しました（IdP {Idp}、分類 {Reason}）。", oidc.NormalizedAuthority, result.Reason);
+            await CompleteAsync(context.HttpContext, context.Properties, null);
+            return;
+        }
+
+        var user = result.User!;
+        var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        await services.GetRequiredService<IBridgeState>().CreateConsentAsync(TicketIdPrefix + nonce, context.HttpContext.RequestAborted);
+        var ticket = services.GetRequiredService<IdpTicketProtector>().Protect(new IdpIdentityTicket(user.TenantId, user.UserId, nonce, "OIDC"));
+        logger.LogInformation("OIDC のログインを確認しました（IdP {Idp}、UserId {UserId}）。", oidc.NormalizedAuthority, user.UserId);
+        await CompleteAsync(context.HttpContext, context.Properties, ticket);
+    }
+
+    // 結果（票。失敗なら null）とともに、ラッパーの完了のパスへ戻す。要求の票と言語は、開始時に状態へ入れたものを使う。
+    private static async Task CompleteAsync(HttpContext context, AuthenticationProperties? properties, string? ticket)
+    {
+        var query = new Dictionary<string, string?>();
+        if (properties?.Items.TryGetValue(RequestTicketItem, out var request) == true && request is not null)
+        {
+            query["requestTicket"] = request;
+        }
+
+        if (properties?.Items.TryGetValue(CultureItem, out var culture) == true && culture is not null)
+        {
+            query["culture"] = culture;
+        }
+
+        if (ticket is not null)
+        {
+            query["ticket"] = ticket;
+        }
+
+        if (!query.ContainsKey("requestTicket"))
+        {
+            // 状態を復元できない（state の不一致・期限切れ）。戻り先がないので、案内だけ返す。
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            context.Response.ContentType = "text/plain; charset=utf-8";
+            await context.Response.WriteAsync("Sign-in could not be confirmed. Start the connection again from the app.");
+            return;
+        }
+
+        context.Response.Redirect(QueryHelpers.AddQueryString(context.Request.PathBase + CompletePath, query));
+    }
+}

@@ -67,4 +67,10 @@
   <data name="MissingKeyPassword" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then sign in again.</value></data>
   <data name="SecurityNotePassword" xml:space="preserve"><value>Passwords and API keys are not stored by the wrapper. The password is used only in memory for verification and discarded immediately. You can disconnect from the app at any time.</value></data>
   <data name="AccessDenied" xml:space="preserve"><value>This account is not allowed to use the wrapper. Contact your administrator.</value></data>
+  <data name="StepLoginOidc" xml:space="preserve"><value>Sign in with your organization account</value></data>
+  <data name="LoginWithOidc" xml:space="preserve"><value>Sign in with your organization account</value></data>
+  <data name="LoginWithOidcNamed" xml:space="preserve"><value>Sign in with</value></data>
+  <data name="OidcFailed" xml:space="preserve"><value>Unable to confirm your sign-in. Try again, or contact your administrator.</value></data>
+  <data name="MissingKeyOidc" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then sign in again.</value></data>
+  <data name="SecurityNoteOidc" xml:space="preserve"><value>Your organization account is verified by your identity provider. The wrapper does not receive your password and does not store API keys. You can disconnect from the app at any time.</value></data>
 </root>

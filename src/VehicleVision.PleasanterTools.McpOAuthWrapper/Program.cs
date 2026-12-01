@@ -18,6 +18,7 @@ var bridge = general.Get<BridgeOptions>() ?? new();
 if (bridge.Enabled)
 {
     AccessRulesConfigCheck.Validate(general);
+    OidcConfigCheck.Validate(general);
     builder.AddBridge(bridge);
 }
 

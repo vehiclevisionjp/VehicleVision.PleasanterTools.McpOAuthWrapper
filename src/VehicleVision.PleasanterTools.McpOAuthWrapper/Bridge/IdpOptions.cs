@@ -1,0 +1,114 @@
+using System.Text.RegularExpressions;
+
+namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
+
+// IdP の結果（OIDC のクレーム・SAML の NameID）から Users の行を 1 件に決めるための共通設定。
+// Pleasanter 本体の SAML は NameID を Users.LoginId と照合する（属性に ScimExternalId の対応があればそれを先に引く）。
+// ラッパーも同じ 2 つの列だけを選べるようにし、利用者の自動作成はしない。曖昧（複数一致）は拒否する。
+public sealed class IdpMatchOptions
+{
+    public const string LoginIdColumn = "LoginId";
+    public const string ScimExternalIdColumn = "ScimExternalId";
+
+    // 照合する Users の列。LoginId（既定）または ScimExternalId。
+    public string Column { get; set; } = LoginIdColumn;
+    // 既定は大文字小文字を区別する完全一致（PostgreSQL の照合順序に合わせた、安全側）。true にすると lower() 同士で比べる。
+    // 大文字小文字だけが違う行が複数あれば、どちらの場合も曖昧として拒否する。
+    public bool CaseInsensitive { get; set; }
+    // 値がメールアドレス形式のとき、@ より前だけを使う（user@example.com → user）。既定は無効。
+    // ドメインを捨てるため、別ドメインの同名の利用者と区別できない。IdP が単一の組織のものである場合にだけ使う。
+    public bool StripEmailDomain { get; set; }
+
+    internal void Validate(string prefix)
+    {
+        if (!Column.Equals(LoginIdColumn, StringComparison.Ordinal) && !Column.Equals(ScimExternalIdColumn, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"{prefix}:Column は LoginId または ScimExternalId を指定してください。");
+        }
+    }
+}
+
+// OIDC（認可コード + PKCE）の IdP 連携の設定。LoginModes に Oidc を含めたときだけ使う（既定は無効）。
+public sealed partial class OidcLoginOptions
+{
+    // IdP の発行者の URL（OpenID Connect Discovery の基点。{Authority}/.well-known/openid-configuration を取得する）。HTTPS のみ。
+    public string Authority { get; set; } = "";
+    public string ClientId { get; set; } = "";
+    // 機密クライアントのシークレット。設定ファイルに書かず、環境変数 MCP_GENERAL_Oidc__ClientSecret で渡す。
+    // 空なら公開クライアント（PKCE だけ）として動く。
+    public string ClientSecret { get; set; } = "";
+    // openid に加えて要求するスコープ（例 profile、email）。openid は常に要求する。
+    public List<string> Scopes { get; set; } = [];
+    // Users と対応付けるクレーム（ID トークンの中の名前）。既定は sub。1 つだけ、重複なく含まれることを要求する。
+    public string MatchClaim { get; set; } = "sub";
+    public IdpMatchOptions Match { get; set; } = new();
+    // MatchClaim が email のとき、email_verified が true であることを要求する（既定 true）。
+    public bool RequireEmailVerified { get; set; } = true;
+    // ログイン画面のボタンに出す名前。空なら既定の文言。
+    public string DisplayName { get; set; } = "";
+    // IdP との通信（メタデータ・鍵・トークン）のタイムアウト（秒）。
+    public int TimeoutSeconds { get; set; } = 10;
+    // ID トークンの時刻の許容差（秒）。
+    public int ClockSkewSeconds { get; set; } = 60;
+    // メタデータ（署名鍵を含む）を自動で取り直す間隔（分）。鍵のローテーションで未知の鍵 ID の署名が来たときは、この間隔を待たずに
+    // 取り直す。ただし取り直しは MinimumRefreshMinutes（分）に 1 回までに制限する（偽の鍵 ID による IdP への負荷・SSRF 的な連打を防ぐ）。
+    public int AutomaticRefreshMinutes { get; set; } = 60;
+    public int MinimumRefreshMinutes { get; set; } = 1;
+    // true なら IdP へ prompt=login を付け、IdP のセッションがあっても再認証させる。
+    public bool ForceReauthentication { get; set; }
+
+    internal const string Scheme = "WrapperOidc";
+    internal const string CallbackPath = "/account/oidc/callback";
+
+    [GeneratedRegex(@"^[\x21\x23-\x5B\x5D-\x7E]+$", RegexOptions.CultureInvariant)]
+    private static partial Regex ScopeToken();
+
+    [GeneratedRegex(@"^[A-Za-z0-9_.:/-]{1,128}$", RegexOptions.CultureInvariant)]
+    private static partial Regex ClaimName();
+
+    internal string[] RequestedScopes => ["openid", .. Scopes.Where(s => s != "openid")];
+
+    internal string NormalizedAuthority => Authority.TrimEnd('/');
+
+    internal void Validate(bool allowHttp)
+    {
+        if (!Uri.TryCreate(Authority, UriKind.Absolute, out var authority) || !string.IsNullOrEmpty(authority.UserInfo)
+            || !string.IsNullOrEmpty(authority.Query) || !string.IsNullOrEmpty(authority.Fragment)
+            || (authority.Scheme != "https" && !(allowHttp && authority.Scheme == "http" && authority.IsLoopback)))
+        {
+            throw new InvalidOperationException("Oidc:Authority は HTTPS の IdP の発行者 URL（クエリ・フラグメントなし）を指定してください。HTTP はローカル開発専用です。");
+        }
+
+        if (ClientId.Length is < 1 or > 256 || ClientId.Any(char.IsControl) || ClientId.Any(char.IsWhiteSpace))
+        {
+            throw new InvalidOperationException("Oidc:ClientId を 1～256 文字（空白・制御文字なし）で指定してください。");
+        }
+
+        if (ClientSecret.Length > 1024 || ClientSecret.Any(char.IsControl))
+        {
+            throw new InvalidOperationException("Oidc:ClientSecret が不正です。");
+        }
+
+        if (Scopes.Any(s => !ScopeToken().IsMatch(s)))
+        {
+            throw new InvalidOperationException("Oidc:Scopes に使えない文字があります（RFC 6749 のスコープ名）。");
+        }
+
+        if (!ClaimName().IsMatch(MatchClaim))
+        {
+            throw new InvalidOperationException("Oidc:MatchClaim にクレーム名（英数字と . _ : / -）を指定してください。");
+        }
+
+        if (DisplayName.Length > 64 || DisplayName.Any(char.IsControl))
+        {
+            throw new InvalidOperationException("Oidc:DisplayName は 64 文字以内で、制御文字を含めないでください。");
+        }
+
+        if (TimeoutSeconds is < 1 or > 60 || ClockSkewSeconds is < 0 or > 300 || AutomaticRefreshMinutes is < 5 or > 1440 || MinimumRefreshMinutes is < 1 or > 60)
+        {
+            throw new InvalidOperationException("Oidc の TimeoutSeconds（1～60）・ClockSkewSeconds（0～300）・AutomaticRefreshMinutes（5～1440）・MinimumRefreshMinutes（1～60）が範囲外です。");
+        }
+
+        Match.Validate("Oidc:Match");
+    }
+}

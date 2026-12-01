@@ -53,14 +53,18 @@ public sealed class BridgeOptions
     // 許可・拒否リスト（#213）。テナント・組織・グループ・利用者の ID で、ラッパーへ入れる人を許可または拒否する。
     // 許可が未設定なら全員を許可し、拒否が許可に勝つ。全ログインモード共通。
     public BridgeAccessRulesOptions AccessRules { get; set; } = new();
+    // IdP 連携モード（OIDC。#214）の設定。LoginModes に Oidc を含めたときだけ使う。
+    public OidcLoginOptions Oidc { get; set; } = new();
 
     public const string ApiKeyMode = "ApiKey";
     public const string PleasanterSessionMode = "PleasanterSession";
     public const string PasswordMode = "Password";
+    public const string OidcMode = "Oidc";
 
     public bool UsesApiKeyLogin => LoginModes.Count == 0 || LoginModes.Contains(ApiKeyMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesPleasanterSessionLogin => LoginModes.Contains(PleasanterSessionMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesPasswordLogin => LoginModes.Contains(PasswordMode, StringComparer.OrdinalIgnoreCase);
+    public bool UsesOidcLogin => LoginModes.Contains(OidcMode, StringComparer.OrdinalIgnoreCase);
     // 利用者へ見せるリンクと表示用の接続先。内部の経路を PleasanterUrl に指定した構成では PublicUrl を使う。
     public string PleasanterDisplayUrl => string.IsNullOrWhiteSpace(PleasanterSession.PublicUrl) ? PleasanterUrl : PleasanterSession.PublicUrl;
 

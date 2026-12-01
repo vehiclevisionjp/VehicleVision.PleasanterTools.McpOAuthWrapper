@@ -67,4 +67,10 @@
   <data name="MissingKeyPassword" xml:space="preserve"><value>Ha iniciado sesión, pero no se ha emitido ninguna clave de API. Emítala en Pleasanter o consulte a su administrador e inicie sesión de nuevo.</value></data>
   <data name="SecurityNotePassword" xml:space="preserve"><value>El wrapper no guarda las contraseñas ni las claves de API. La contraseña se usa solo en memoria para verificar y se descarta de inmediato. Puede desconectarse desde la aplicación en cualquier momento.</value></data>
   <data name="AccessDenied" xml:space="preserve"><value>Esta cuenta no puede usar el wrapper. Póngase en contacto con su administrador.</value></data>
+  <data name="StepLoginOidc" xml:space="preserve"><value>Iniciar sesión con la cuenta de su organización</value></data>
+  <data name="LoginWithOidc" xml:space="preserve"><value>Iniciar sesión con la cuenta de su organización</value></data>
+  <data name="LoginWithOidcNamed" xml:space="preserve"><value>Iniciar sesión con</value></data>
+  <data name="OidcFailed" xml:space="preserve"><value>No se pudo confirmar el inicio de sesión. Inténtelo de nuevo o póngase en contacto con su administrador.</value></data>
+  <data name="MissingKeyOidc" xml:space="preserve"><value>Ha iniciado sesión, pero no se ha emitido ninguna clave de API. Emita una en Pleasanter o pídala a su administrador y vuelva a iniciar sesión.</value></data>
+  <data name="SecurityNoteOidc" xml:space="preserve"><value>El proveedor de identidad de su organización verifica su cuenta. El wrapper no recibe su contraseña ni almacena claves de API. Puede desconectarse desde la aplicación en cualquier momento.</value></data>
 </root>

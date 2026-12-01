@@ -67,4 +67,10 @@
   <data name="MissingKeyPassword" xml:space="preserve"><value>Bạn đã đăng nhập nhưng chưa có khóa API. Hãy cấp khóa trong Pleasanter hoặc liên hệ quản trị viên rồi đăng nhập lại.</value></data>
   <data name="SecurityNotePassword" xml:space="preserve"><value>Wrapper không lưu mật khẩu và khóa API. Mật khẩu chỉ được dùng trong bộ nhớ để xác minh và bị hủy ngay. Bạn có thể ngắt kết nối từ ứng dụng bất cứ lúc nào.</value></data>
   <data name="AccessDenied" xml:space="preserve"><value>Tài khoản này không được phép sử dụng wrapper. Hãy liên hệ quản trị viên.</value></data>
+  <data name="StepLoginOidc" xml:space="preserve"><value>Đăng nhập bằng tài khoản của tổ chức</value></data>
+  <data name="LoginWithOidc" xml:space="preserve"><value>Đăng nhập bằng tài khoản của tổ chức</value></data>
+  <data name="LoginWithOidcNamed" xml:space="preserve"><value>Đăng nhập bằng</value></data>
+  <data name="OidcFailed" xml:space="preserve"><value>Không thể xác nhận đăng nhập. Hãy thử lại hoặc liên hệ quản trị viên.</value></data>
+  <data name="MissingKeyOidc" xml:space="preserve"><value>Bạn đã đăng nhập nhưng chưa được cấp khóa API. Hãy cấp khóa trong Pleasanter hoặc nhờ quản trị viên, rồi đăng nhập lại.</value></data>
+  <data name="SecurityNoteOidc" xml:space="preserve"><value>Tài khoản của tổ chức được nhà cung cấp danh tính xác minh. Wrapper không nhận mật khẩu và không lưu khóa API. Bạn có thể ngắt kết nối từ ứng dụng bất cứ lúc nào.</value></data>
 </root>

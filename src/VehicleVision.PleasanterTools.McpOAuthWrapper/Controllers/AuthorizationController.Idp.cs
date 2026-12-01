@@ -1,0 +1,75 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Mvc;
+using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
+
+namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers;
+
+// IdP 連携モード（OIDC。#214）の画面側。IdP との通信（探索・コード交換・署名などの検証）は OpenIdConnect ハンドラーが行い、
+// 検証が済んだ結果だけが完了の受け口（/account/oidc/complete）へ届く。既存の同意・許可・拒否の判定へは ConsentViewAsync で合流する。
+public sealed partial class AuthorizationController
+{
+    private string OidcStartUrl(AuthorizationInfo info) => CultureUrl("/account/oidc") + "&requestTicket="
+        + Uri.EscapeDataString(Protect(info, TimeSpan.FromMinutes(15)));
+
+    // 開始。IdP へ転送する（認可コード + PKCE。state・nonce・PKCE の検証値はハンドラーが Cookie と保護した state で結ぶ）。
+    // IdP での多要素認証に時間がかかるため、戻りの票は長め（15 分）にする。
+    [HttpGet("/account/oidc")]
+    public IActionResult OidcLogin([FromQuery] string? requestTicket)
+    {
+        if (!options.UsesOidcLogin)
+        {
+            return NotFound();
+        }
+
+        var info = Unprotect<AuthorizationInfo>(requestTicket);
+        if (info is null)
+        {
+            return BadRequest();
+        }
+
+        var properties = new AuthenticationProperties { RedirectUri = Request.PathBase + OidcSetup.CompletePath };
+        properties.Items[OidcSetup.RequestTicketItem] = Protect(info, TimeSpan.FromMinutes(15));
+        properties.Items[OidcSetup.CultureItem] = System.Globalization.CultureInfo.CurrentUICulture.Name;
+        return Challenge(properties, OidcLoginOptions.Scheme);
+    }
+
+    // 完了。IdP の結果を Users に対応付けた票（使い捨て・2 分）を受け、同意の画面へ進む。失敗は理由を区別せず、同じ案内にする。
+    [HttpGet(OidcSetup.CompletePath)]
+    public async Task<IActionResult> OidcComplete([FromQuery] string? requestTicket, [FromQuery] string? ticket, CancellationToken cancellationToken)
+    {
+        if (!options.UsesOidcLogin)
+        {
+            return NotFound();
+        }
+
+        var info = Unprotect<AuthorizationInfo>(requestTicket);
+        if (info is null)
+        {
+            return BadRequest();
+        }
+
+        var identity = HttpContext.RequestServices.GetRequiredService<IdpTicketProtector>().Unprotect(ticket);
+        if (identity is null || identity.TenantId != options.TenantId
+            || !await state.ConsumeConsentAsync(OidcSetup.TicketIdPrefix + identity.Nonce, cancellationToken))
+        {
+            return View("Consent", ViewFor(info, text["OidcFailed"].Value));
+        }
+
+        // 票の発行から数十秒の間に変わった状態も、ここで読み直して確かめる。
+        var user = await users.FindByIdAsync(identity.TenantId, identity.UserId, cancellationToken);
+        if (user is null || !user.CanUseApi(options.DatabaseNow))
+        {
+            logger.LogInformation("OIDC のログインを確認しましたが、利用できない状態です（UserId {UserId}）。", identity.UserId);
+            return View("Consent", ViewFor(info, text["OidcFailed"].Value));
+        }
+
+        if (string.IsNullOrWhiteSpace(user.ApiKey))
+        {
+            logger.LogInformation("OIDC のログインを確認しましたが、API キーが未発行です（UserId {UserId}）。", user.UserId);
+            return View("Consent", ViewFor(info, text["MissingKeyOidc"].Value));
+        }
+
+        // 共通アカウントの選択は API キーモードだけ。ここでは本人のキーを使う。
+        return await ConsentViewAsync(info, user, user, BridgeOptions.OidcMode, cancellationToken);
+    }
+}

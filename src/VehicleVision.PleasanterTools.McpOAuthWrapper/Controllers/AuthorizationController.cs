@@ -17,11 +17,12 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers;
 public sealed record ConsentView(string ClientName, string RedirectUri, string ActionUrl,
     string PleasanterUrl, bool AllowSharedKey, string RequestTicket, string? Error = null,
     string? Ticket = null, string? LoginId = null, string? KeyDescription = null,
-    bool ShowApiKey = true, string? PleasanterLoginUrl = null, bool ShowPassword = false, string? PasswordActionUrl = null);
+    bool ShowApiKey = true, string? PleasanterLoginUrl = null, bool ShowPassword = false, string? PasswordActionUrl = null,
+    string? OidcLoginUrl = null, string? OidcLabel = null);
 
 [EnableRateLimiting("oauth")]
 [RequestSizeLimit(16384)]
-public sealed class AuthorizationController(BridgeOptions options, IPleasanterUserStore users,
+public sealed partial class AuthorizationController(BridgeOptions options, IPleasanterUserStore users,
     IOpenIddictApplicationManager applications, LoginGuard guard, IBridgeState state, IDataProtectionProvider protection,
     Microsoft.Extensions.Localization.IStringLocalizer<UiText> text, IPleasanterSessionVerifier verifier,
     ILogger<AuthorizationController> logger, IAccessGate access, PasswordLoginService? passwordLogin = null)
@@ -86,9 +87,15 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
         // 戻り先（LocalRedirect）は PathBase を含む URL にする。
         var info = new AuthorizationInfo(Request.PathBase + Request.Path + Request.QueryString, request.RedirectUri!, name);
         // Pleasanter ログインだけが有効なら、API キーの画面を出さずに本人確認へ進む。
-        if (!options.UsesApiKeyLogin && !options.UsesPasswordLogin)
+        if (!options.UsesApiKeyLogin && !options.UsesPasswordLogin && !options.UsesOidcLogin)
         {
             return Redirect(SessionUrl(info));
+        }
+
+        // IdP 連携だけが有効なら、入力欄のない画面を挟まず、そのまま IdP へ進む。
+        if (!options.UsesApiKeyLogin && !options.UsesPasswordLogin && !options.UsesPleasanterSessionLogin)
+        {
+            return Redirect(OidcStartUrl(info));
         }
 
         return View("Consent", ViewFor(info));
@@ -362,6 +369,14 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
                 return BadRequest();
             }
         }
+        else if (identity.LoginMode == BridgeOptions.OidcMode)
+        {
+            if (!options.UsesOidcLogin)
+            {
+                await state.ConsumeConsentAsync(identity.Nonce, cancellationToken);
+                return BadRequest();
+            }
+        }
         else if (identity.LoginMode != BridgeOptions.ApiKeyMode)
         {
             return BadRequest();
@@ -456,7 +471,8 @@ public sealed class AuthorizationController(BridgeOptions options, IPleasanterUs
             options.UsesApiKeyLogin && options.SharedApiKeyUserId.HasValue, Protect(info with { Attempt = 0 }), error,
             ShowApiKey: options.UsesApiKeyLogin,
             PleasanterLoginUrl: options.UsesPleasanterSessionLogin ? Request.PathBase + "/account/pleasanter" : null,
-            ShowPassword: options.UsesPasswordLogin, PasswordActionUrl: CultureUrl("/account/password"));
+            ShowPassword: options.UsesPasswordLogin, PasswordActionUrl: CultureUrl("/account/password"),
+            OidcLoginUrl: options.UsesOidcLogin ? Request.PathBase + "/account/oidc" : null, OidcLabel: options.Oidc.DisplayName);
     }
 
     // 転送を許した Cookie だけを組み立てて本人を確認する。クライアント IP は信頼できるプロキシ経由の値だけを渡す。

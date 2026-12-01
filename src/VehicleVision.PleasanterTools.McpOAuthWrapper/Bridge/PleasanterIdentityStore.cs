@@ -1,0 +1,61 @@
+namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
+
+// IdP 連携モードが Users を引く結果。API キーやパスワードのハッシュは含めない。
+public sealed record IdentityRow(int TenantId, int UserId, string LoginId, string? UserSettings);
+
+public interface IPleasanterIdentityStore
+{
+    // 列（LoginId または ScimExternalId）が値に一致する行を 1 件だけ返す。0 件・2 件以上（曖昧）は null。
+    // caseInsensitive が false のときは、大文字小文字を区別する完全一致だけを一致とする（DB の照合順序が区別しない場合も、取得後に確かめる）。
+    Task<IdentityRow?> FindAsync(int tenantId, string column, string value, bool caseInsensitive, CancellationToken cancellationToken);
+}
+
+public sealed class PleasanterIdentityStore(IPleasanterConnectionFactory factory, RdsOptions options) : IPleasanterIdentityStore
+{
+    public async Task<IdentityRow?> FindAsync(int tenantId, string column, string value, bool caseInsensitive, CancellationToken cancellationToken)
+    {
+        // 識別子は固定の 2 つだけを許す。入力は必ずパラメーター。SELECT だけを実行する。
+        if (column is not (IdpMatchOptions.LoginIdColumn or IdpMatchOptions.ScimExternalIdColumn))
+        {
+            throw new ArgumentException("対応していない列です。", nameof(column));
+        }
+
+        string Quote(string identifier) => options.Dbms.ToLowerInvariant() switch
+        {
+            "sqlserver" => $"[{identifier}]",
+            "mysql" => $"`{identifier}`",
+            _ => $"\"{identifier}\""
+        };
+        await using var connection = factory.Create();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        var where = caseInsensitive ? $"lower({Quote(column)}) = lower(@value)" : $"{Quote(column)} = @value";
+        command.CommandText = $"SELECT {Quote("TenantId")}, {Quote("UserId")}, {Quote("LoginId")}, {Quote("UserSettings")}, {Quote(column)} FROM {Quote("Users")} "
+            + $"WHERE {Quote("TenantId")} = @tenant AND {where}";
+        command.CommandTimeout = options.SqlCommandTimeOut;
+        var tenant = command.CreateParameter(); tenant.ParameterName = "@tenant"; tenant.Value = tenantId;
+        var input = command.CreateParameter(); input.ParameterName = "@value"; input.Value = value;
+        command.Parameters.Add(tenant); command.Parameters.Add(input);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        IdentityRow? found = null;
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            // 照合順序が大文字小文字を区別しない DB でも、区別する指定なら完全一致の行だけを数える。
+            var stored = reader.IsDBNull(4) ? "" : reader.GetString(4);
+            if (!caseInsensitive && !string.Equals(stored, value, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (found is not null)
+            {
+                return null;
+            }
+
+            found = new IdentityRow(Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)), reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3));
+        }
+
+        return found;
+    }
+}
