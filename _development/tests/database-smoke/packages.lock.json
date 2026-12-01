@@ -1127,8 +1127,12 @@
           "OpenIddict.EntityFrameworkCore": "[7.9.0, )",
           "StackExchange.Redis": "[3.4.35, )",
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )",
+          "VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules": "[0.4.0, )",
           "Yarp.ReverseProxy": "[2.3.0, )"
         }
+      },
+      "vehiclevision.pleasantertools.mcpoauthwrapper.accessrules": {
+        "type": "Project"
       }
     }
   }
