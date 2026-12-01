@@ -67,4 +67,13 @@
   <data name="MissingKeyPassword" xml:space="preserve"><value>Sie sind angemeldet, aber es wurde kein API-Schlüssel ausgestellt. Stellen Sie ihn in Pleasanter aus oder fragen Sie Ihren Administrator, und melden Sie sich erneut an.</value></data>
   <data name="SecurityNotePassword" xml:space="preserve"><value>Passwörter und API-Schlüssel werden vom Wrapper nicht gespeichert. Das Passwort wird nur im Arbeitsspeicher zur Prüfung verwendet und sofort verworfen. Sie können die Verbindung jederzeit in der App trennen.</value></data>
   <data name="AccessDenied" xml:space="preserve"><value>Dieses Konto darf den Wrapper nicht verwenden. Wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="StepCreateKey" xml:space="preserve"><value>API-Schlüssel erstellen</value></data>
+  <data name="CreateKeyExplain" xml:space="preserve"><value>Für Ihr Pleasanter-Konto wurde noch kein API-Schlüssel erstellt. Wenn Sie fortfahren, erstellt Pleasanter einen neuen API-Schlüssel für Ihr Konto.</value></data>
+  <data name="CreateKeyPoint1" xml:space="preserve"><value>Der Schlüssel wird von Pleasanter selbst in Ihrem Namen erstellt. Der Wrapper speichert ihn nicht.</value></data>
+  <data name="CreateKeyPoint2" xml:space="preserve"><value>Der Schlüssel wird weder auf dieser Seite noch in Protokollen angezeigt.</value></data>
+  <data name="CreateKeyPoint3" xml:space="preserve"><value>Bestehende KI-Verbindungen sind nicht betroffen, da noch kein Schlüssel existiert. Wenn Sie den Schlüssel später in Pleasanter neu erstellen, funktionieren Verbindungen, die ihn verwenden, nicht mehr.</value></data>
+  <data name="CreateKeyButton" xml:space="preserve"><value>API-Schlüssel erstellen und fortfahren</value></data>
+  <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter hat die Erstellung des API-Schlüssels nicht erlaubt. Die API-Nutzung ist für Ihr Konto oder Ihren Mandanten möglicherweise deaktiviert. Wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="CreateKeyFailed" xml:space="preserve"><value>Der API-Schlüssel konnte nicht erstellt werden, oder das Ergebnis konnte nicht bestätigt werden. Es wird nichts doppelt erstellt: Prüfen Sie den Stand und versuchen Sie es erneut. Bei wiederholten Fehlern wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter hat die Anfrage angenommen, aber für Ihr Konto wurde kein API-Schlüssel gefunden. Wenden Sie sich an Ihren Administrator.</value></data>
 </root>

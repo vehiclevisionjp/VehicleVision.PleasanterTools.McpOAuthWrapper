@@ -67,4 +67,13 @@
   <data name="MissingKeyPassword" xml:space="preserve"><value>Bạn đã đăng nhập nhưng chưa có khóa API. Hãy cấp khóa trong Pleasanter hoặc liên hệ quản trị viên rồi đăng nhập lại.</value></data>
   <data name="SecurityNotePassword" xml:space="preserve"><value>Wrapper không lưu mật khẩu và khóa API. Mật khẩu chỉ được dùng trong bộ nhớ để xác minh và bị hủy ngay. Bạn có thể ngắt kết nối từ ứng dụng bất cứ lúc nào.</value></data>
   <data name="AccessDenied" xml:space="preserve"><value>Tài khoản này không được phép sử dụng wrapper. Hãy liên hệ quản trị viên.</value></data>
+  <data name="StepCreateKey" xml:space="preserve"><value>Cấp khóa API</value></data>
+  <data name="CreateKeyExplain" xml:space="preserve"><value>Tài khoản Pleasanter của bạn chưa được cấp khóa API. Nếu tiếp tục, Pleasanter sẽ cấp khóa API mới cho tài khoản của bạn.</value></data>
+  <data name="CreateKeyPoint1" xml:space="preserve"><value>Khóa do chính Pleasanter cấp, với danh nghĩa của bạn. Wrapper không lưu khóa.</value></data>
+  <data name="CreateKeyPoint2" xml:space="preserve"><value>Khóa không được hiển thị trên màn hình này hay trong bất kỳ nhật ký nào.</value></data>
+  <data name="CreateKeyPoint3" xml:space="preserve"><value>Các kết nối AI hiện có không bị ảnh hưởng, vì chưa có khóa nào. Nếu sau này bạn cấp lại khóa trong Pleasanter, các kết nối đang dùng khóa đó sẽ ngừng hoạt động.</value></data>
+  <data name="CreateKeyButton" xml:space="preserve"><value>Cấp khóa API và tiếp tục</value></data>
+  <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter không cho phép cấp khóa API. Việc dùng API có thể đã bị tắt cho tài khoản hoặc tenant của bạn. Hãy liên hệ quản trị viên.</value></data>
+  <data name="CreateKeyFailed" xml:space="preserve"><value>Không thể cấp khóa API hoặc không xác nhận được kết quả. Sẽ không có khóa nào được cấp hai lần: hãy kiểm tra trạng thái rồi thử lại. Nếu vẫn lỗi, hãy liên hệ quản trị viên.</value></data>
+  <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter đã nhận yêu cầu nhưng không tìm thấy khóa API cho tài khoản của bạn. Hãy liên hệ quản trị viên.</value></data>
 </root>

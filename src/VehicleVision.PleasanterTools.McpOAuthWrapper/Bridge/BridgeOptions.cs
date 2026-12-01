@@ -37,6 +37,11 @@ public sealed class BridgeOptions
     public string CertificatePassword { get; set; } = "";
     public bool AllowDevelopmentHttp { get; set; }
     public List<string> TrustedProxyAddresses { get; set; } = [];
+    // 信頼するプロキシを CIDR（IPv4・IPv6）で指定する。TrustedProxyAddresses と併用でき、どちらかに一致すれば信頼する。
+    public List<string> TrustedProxyNetworks { get; set; } = [];
+    // 転送ヘッダーを右（直近のプロキシ）から辿る最大の段数。既定の 1 は従来と同じ。信頼外のアドレスに当たった時点で止まる。
+    public int ForwardLimit { get; set; } = 1;
+    public bool UsesTrustedProxy => TrustedProxyAddresses.Count > 0 || TrustedProxyNetworks.Count > 0;
     public List<string> AllowedOrigins { get; set; } = [];
     public List<OAuthClient> Clients { get; set; } = [];
     public List<string> AllowedRedirectUris { get; set; } = [];
@@ -53,6 +58,8 @@ public sealed class BridgeOptions
     // 許可・拒否リスト（#213）。テナント・組織・グループ・利用者の ID で、ラッパーへ入れる人を許可または拒否する。
     // 許可が未設定なら全員を許可し、拒否が許可に勝つ。全ログインモード共通。
     public BridgeAccessRulesOptions AccessRules { get; set; } = new();
+    // MCP 通信の流量制限（#250）。既定は無効。
+    public McpRateLimitOptions McpRateLimit { get; set; } = new();
 
     public const string ApiKeyMode = "ApiKey";
     public const string PleasanterSessionMode = "PleasanterSession";
@@ -114,6 +121,9 @@ public sealed class PleasanterSessionOptions
     public bool AllowInternalHttp { get; set; }
     // 本人確認の API 呼び出しのタイムアウト（秒）。
     public int TimeoutSeconds { get; set; } = 10;
+    // 規約 7 の特例 2(b)（#221）。API キーが未発行の利用者が、確認画面で明示して実行したときだけ、本体の createapikey を
+    // 利用者の Cookie で呼ぶ。既定は無効。既存のキーがある利用者には呼ばない。
+    public bool AllowCreateApiKey { get; set; }
 }
 
 public sealed class CloudCertificateOptions
