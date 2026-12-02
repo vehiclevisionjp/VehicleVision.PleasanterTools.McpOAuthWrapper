@@ -187,8 +187,12 @@ public static class BridgeSetup
             builder.Services.AddSingleton<IRateLimitStore>(provider => new MemoryRateLimitStore(provider.GetService<TimeProvider>()));
         }
 
+        builder.Services.AddSingleton(provider => new McpRateLimitSettings(options, Path.GetFullPath(options.StateDirectory, root),
+            provider.GetService<KvsBackend>(), provider.GetRequiredService<ILogger<McpRateLimitSettings>>()));
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<McpRateLimitSettings>());
         builder.Services.AddSingleton(provider => new McpRateLimiter(options, provider.GetRequiredService<IRateLimitStore>(),
-            provider.GetRequiredService<ILogger<McpRateLimiter>>(), provider.GetService<TimeProvider>()));
+            provider.GetRequiredService<ILogger<McpRateLimiter>>(), provider.GetService<TimeProvider>(),
+            provider.GetRequiredService<McpRateLimitSettings>()));
         builder.Services.AddAntiforgery(anti =>
         {
             // __Host- の Cookie は Path=/ が必須。サブパスでは、サブパスに限定できる __Secure- を使う（Path は要求の PathBase）。
