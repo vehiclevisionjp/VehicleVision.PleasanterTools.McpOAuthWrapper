@@ -15,12 +15,16 @@ public sealed partial class BridgeFlowTests
     private const string SubIssuer = "http://localhost/wrapper/";
 
     private static BridgeFactory SubFactory(FakeVerifier? verifier = null, bool both = false, bool dynamicRegistration = true, bool stripped = false,
-        string issuer = SubIssuer, string mcpPath = "/mcp") => new(
+        string issuer = SubIssuer, string mcpPath = "/mcp", bool? enableSse = null) => new(
         issuer: issuer, dynamicRegistration: dynamicRegistration,
         configure: o =>
         {
             o.AllowIssuerSubPath = true;
             o.McpPath = mcpPath;
+            if (enableSse.HasValue)
+            {
+                o.EnableSse = enableSse.Value;
+            }
             if (verifier is not null)
             {
                 o.LoginModes = both ? ["ApiKey", "PleasanterSession"] : ["PleasanterSession"];
@@ -74,8 +78,7 @@ public sealed partial class BridgeFlowTests
         return await browser.PostAsync(P(action, stripped), new FormUrlEncodedContent(form));
     }
 
-    // 同意画面から、認可コード・トークン・POST /mcp（上流の MCP）まで通す。
-    private static async Task SubFinishAsync(BridgeFactory factory, HttpClient browser, string consent, bool stripped, string prefix = Sub, string mcpPath = "/mcp")
+    private static async Task<string> SubTokenAsync(HttpClient browser, string consent, bool stripped, string prefix, string mcpPath)
     {
         var approval = await SubPostAsync(browser, consent, new() { ["decision"] = "approve", ["ticket"] = Hidden(consent, "ticket") }, stripped, prefix);
         Assert.Equal(HttpStatusCode.Redirect, approval.StatusCode);
@@ -92,7 +95,14 @@ public sealed partial class BridgeFlowTests
         }));
         var payload = await token.Content.ReadAsStringAsync();
         Assert.True(token.IsSuccessStatusCode, payload);
-        var access = JsonDocument.Parse(payload).RootElement.GetProperty("access_token").GetString()!;
+        using var json = JsonDocument.Parse(payload);
+        return json.RootElement.GetProperty("access_token").GetString()!;
+    }
+
+    // 同意画面から、認可コード・トークン・POST /mcp（上流の MCP）まで通す。
+    private static async Task SubFinishAsync(BridgeFactory factory, HttpClient browser, string consent, bool stripped, string prefix = Sub, string mcpPath = "/mcp")
+    {
+        var access = await SubTokenAsync(browser, consent, stripped, prefix, mcpPath);
         // 旧パス（既定の /mcp）は、公開のパスを変えた構成ではラッパーが受けず、上流へも中継しない。
         if (mcpPath != "/mcp")
         {
@@ -262,6 +272,8 @@ public sealed partial class BridgeFlowTests
     }
 
     [Theory]
+    [InlineData("http://localhost/", "", "/", false)]
+    [InlineData("http://localhost/wrapper/", "/wrapper", "/", false)]
     [InlineData("http://localhost/", "", "/wrapper/mcp", false)]
     [InlineData("http://localhost/", "", "/gateway/mcp", false)]
     [InlineData("http://localhost/wrapper/", "/wrapper", "/api/mcp", false)]
@@ -293,6 +305,8 @@ public sealed partial class BridgeFlowTests
     }
 
     [Theory]
+    [InlineData("http://localhost/", "", "/")]
+    [InlineData("http://localhost/wrapper/", "/wrapper", "/")]
     [InlineData("http://localhost/", "", "/wrapper/mcp")]
     [InlineData("http://localhost/wrapper/", "/wrapper", "/api/mcp")]
     public async Task 公開のMCPのパスを変えると_メタデータと401の案内がそのパスに連動し旧パスは404になる(string issuer, string prefix, string mcpPath)
@@ -339,7 +353,6 @@ public sealed partial class BridgeFlowTests
     [Theory]
     [InlineData("mcp")]
     [InlineData("/mcp/")]
-    [InlineData("/")]
     [InlineData("")]
     [InlineData("/a b")]
     [InlineData("/.hidden")]

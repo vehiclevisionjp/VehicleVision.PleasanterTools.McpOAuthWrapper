@@ -998,6 +998,8 @@ public sealed partial class BridgeFlowTests
         public bool ReceivedAuthorization { get; private set; }
         public bool ReceivedCookie { get; private set; }
         public string? LastSession { get; private set; }
+        public string[] LastAccept { get; private set; } = [];
+        public HttpMethod? LastMethod { get; private set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Assert.Equal("/pleasanter/mcp", request.RequestUri!.AbsolutePath);
@@ -1005,6 +1007,8 @@ public sealed partial class BridgeFlowTests
             ReceivedAuthorization |= request.Headers.Contains("Authorization");
             ReceivedCookie |= request.Headers.Contains("Cookie");
             LastSession = request.Headers.TryGetValues("Mcp-Session-Id", out var ids) ? ids.Single() : null;
+            LastAccept = request.Headers.Accept.Select(value => value.MediaType!).ToArray();
+            LastMethod = request.Method;
             var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = ContentOverride ?? new StringContent("{\"jsonrpc\":\"2.0\",\"result\":{}}", Encoding.UTF8, "application/json") };
             response.Headers.Add("Mcp-Session-Id", "upstream-session");
             return Task.FromResult(response);

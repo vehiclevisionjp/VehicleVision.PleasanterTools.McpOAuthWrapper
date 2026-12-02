@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using OpenIddict.Abstractions;
 using Yarp.ReverseProxy.Forwarder;
 
@@ -60,12 +61,54 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
             upstreamSession = session.Count == 1 ? sessions.Unwrap(session.ToString(), binding) : null;
             if (upstreamSession is null) { context.Response.StatusCode = 403; return; }
         }
-        var error = await forwarder.SendAsync(context, options.PleasanterUrl, client,
-            new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromMinutes(10) },
-            new KeyTransformer(owner.ApiKey, upstreamSession, binding, sessions));
-        if (error != ForwarderError.None && !context.Response.HasStarted)
+        var request = context.Request;
+        if (!options.EnableSse && HttpMethods.IsGet(request.Method))
         {
-            context.Response.StatusCode = StatusCodes.Status502BadGateway;
+            context.Response.Headers.Allow = "POST, DELETE";
+            context.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
+            return;
+        }
+
+        var convertResponse = !options.EnableSse && HttpMethods.IsPost(request.Method);
+        using var deadline = convertResponse ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
+        deadline?.CancelAfter(TimeSpan.FromSeconds(25));
+        var forwardToken = deadline?.Token ?? cancellationToken;
+
+        var originalBody = request.Body;
+        using var bufferedBody = convertResponse ? new MemoryStream() : null;
+        try
+        {
+            JsonElement? requestId = null;
+            if (bufferedBody is not null)
+            {
+                requestId = await McpJsonResponse.BufferRequestAsync(request, bufferedBody, forwardToken);
+                request.Body = bufferedBody;
+            }
+
+            var error = await forwarder.SendAsync(context, options.PleasanterUrl, client,
+                new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromMinutes(10) },
+                new KeyTransformer(owner.ApiKey, upstreamSession, binding, sessions, convertResponse, requestId), forwardToken);
+            if (error != ForwarderError.None && !context.Response.HasStarted && !cancellationToken.IsCancellationRequested)
+            {
+                context.Response.StatusCode = deadline?.IsCancellationRequested == true
+                    ? StatusCodes.Status504GatewayTimeout : StatusCodes.Status502BadGateway;
+            }
+        }
+        catch (BadHttpRequestException exception) when (convertResponse && !context.Response.HasStarted)
+        {
+            context.Response.StatusCode = exception.StatusCode;
+        }
+        catch (OperationCanceledException) when (deadline?.IsCancellationRequested == true
+            && !cancellationToken.IsCancellationRequested && !context.Response.HasStarted)
+        {
+            context.Response.StatusCode = StatusCodes.Status504GatewayTimeout;
+        }
+        finally
+        {
+            if (bufferedBody is not null)
+            {
+                request.Body = originalBody;
+            }
         }
     }
 
@@ -79,7 +122,8 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
             && int.TryParse(principal.FindFirstValue("key_owner_id"), out owner) && owner > 0;
     }
 
-    private sealed class KeyTransformer(string key, string? session, string binding, SessionBinding sessions) : HttpTransformer
+    private sealed class KeyTransformer(string key, string? session, string binding, SessionBinding sessions,
+        bool convertResponse, JsonElement? requestId) : HttpTransformer
     {
         public override async ValueTask TransformRequestAsync(HttpContext context, HttpRequestMessage request,
             string destinationPrefix, CancellationToken cancellationToken)
@@ -94,6 +138,16 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
             }
 
             request.Headers.Host = null;
+            if (request.Method == HttpMethod.Post)
+            {
+                request.Headers.Remove("Accept");
+                request.Headers.Accept.ParseAdd("application/json, text/event-stream");
+            }
+            if (convertResponse)
+            {
+                request.Headers.Remove("Accept-Encoding");
+                request.Headers.AcceptEncoding.ParseAdd("identity");
+            }
             request.Headers.TryAddWithoutValidation("X-API-Key", key);
             if (session is not null)
             {
@@ -104,12 +158,54 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
         public override async ValueTask<bool> TransformResponseAsync(HttpContext context, HttpResponseMessage? response,
             CancellationToken cancellationToken)
         {
+            string? json = null;
+            var sse = convertResponse && string.Equals(response?.Content.Headers.ContentType?.MediaType,
+                "text/event-stream", StringComparison.OrdinalIgnoreCase);
+            if (sse && requestId.HasValue)
+            {
+                using var stream = await response!.Content.ReadAsStreamAsync(cancellationToken);
+                json = await McpJsonResponse.FindAsync(stream, requestId.Value, cancellationToken);
+                if (json is null)
+                {
+                    context.Response.StatusCode = StatusCodes.Status502BadGateway;
+                    context.Response.ContentLength = 0;
+                    return false;
+                }
+            }
+
             var result = await base.TransformResponseAsync(context, response, cancellationToken);
             context.Response.Headers.Remove("Set-Cookie");
             context.Response.Headers.Remove("WWW-Authenticate");
             if (response?.Headers.TryGetValues("Mcp-Session-Id", out var ids) == true)
             {
                 context.Response.Headers["Mcp-Session-Id"] = sessions.Wrap(ids.First(), binding);
+            }
+
+            if (!convertResponse || response?.IsSuccessStatusCode != true && !sse)
+            {
+                return result;
+            }
+
+            if (!requestId.HasValue || sse)
+            {
+                foreach (var header in new[] { "Content-Length", "Content-Encoding", "Content-Range", "Content-Type",
+                             "Content-Digest", "Repr-Digest", "Digest", "Content-MD5", "ETag", "Last-Modified" })
+                {
+                    context.Response.Headers.Remove(header);
+                }
+                if (!requestId.HasValue)
+                {
+                    context.Response.StatusCode = response?.IsSuccessStatusCode == true
+                        ? StatusCodes.Status202Accepted : context.Response.StatusCode;
+                    context.Response.ContentLength = 0;
+                }
+                else
+                {
+                    context.Response.ContentType = "application/json; charset=utf-8";
+                    context.Response.ContentLength = Encoding.UTF8.GetByteCount(json!);
+                    await context.Response.WriteAsync(json!, cancellationToken);
+                }
+                return false;
             }
 
             return result;

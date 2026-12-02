@@ -65,12 +65,20 @@ else
         }
         // 外部から与えられた Host で OAuth の URL を構成しない。
         var issuer = new Uri(bridge.Issuer);
-        if (context.Request.Path == bridge.McpPath && context.Request.Query.ContainsKey("access_token"))
-        { context.Response.StatusCode = 400; return; }
-        if (context.Request.Path == bridge.McpPath && context.Request.Headers.TryGetValue("Origin", out var origin)
+        var isMcpPath = string.Equals(
+            (context.Request.Path.Value ?? "").TrimEnd('/'), bridge.McpPath.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+        if (isMcpPath && context.Request.Query.ContainsKey("access_token"))
+        {
+            context.Response.StatusCode = 400;
+            return;
+        }
+        if (isMcpPath && context.Request.Headers.TryGetValue("Origin", out var origin)
             && (origin.Count != 1 || (origin.ToString() != issuer.GetLeftPart(UriPartial.Authority)
                 && !bridge.AllowedOrigins.Contains(origin.ToString(), StringComparer.Ordinal))))
-        { context.Response.StatusCode = 403; return; }
+        {
+            context.Response.StatusCode = 403;
+            return;
+        }
         if (context.Request.Path != "/health/live" &&
             (!string.Equals(context.Request.Host.Value, issuer.Authority, StringComparison.OrdinalIgnoreCase)
              || context.Request.Scheme != issuer.Scheme))
@@ -86,7 +94,7 @@ else
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
         context.Response.OnStarting(() =>
         {
-            if (context.Response.StatusCode == 401 && context.Request.Path == bridge.McpPath)
+            if (context.Response.StatusCode == 401 && isMcpPath)
             {
                 context.Response.Headers.WWWAuthenticate = $"Bearer resource_metadata=\"{new Uri(new Uri(bridge.Issuer), ".well-known/oauth-protected-resource")}\", scope=\"mcp\"";
             }
@@ -107,7 +115,10 @@ else
     });
     app.MapGet("/.well-known/oauth-protected-resource", resourceMetadata);
     // RFC 9728 のパス挿入形式（リソースのパスを付けた形）。公開の MCP のパスに連動し、同じメタデータをそのまま返す。
-    app.MapGet("/.well-known/oauth-protected-resource" + bridge.McpPath, resourceMetadata);
+    if (bridge.McpPath != "/")
+    {
+        app.MapGet("/.well-known/oauth-protected-resource" + bridge.McpPath, resourceMetadata);
+    }
     app.MapMethods(bridge.McpPath, ["GET", "POST", "DELETE"], async (HttpContext context, McpProxy proxy) =>
     {
         await proxy.ForwardAsync(context);

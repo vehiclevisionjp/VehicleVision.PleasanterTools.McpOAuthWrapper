@@ -87,6 +87,8 @@ public sealed class BridgeOptions
     // 上流の Pleasanter へは、この設定に関係なく常に /mcp で中継する。
     public string McpPath { get; set; } = "/mcp";
 
+    public bool EnableSse { get; set; } = true;
+
     public string Resource => new Uri(new Uri(Issuer), McpPath.TrimStart('/')).AbsoluteUri;
 }
 
