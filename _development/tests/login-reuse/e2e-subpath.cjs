@@ -1,6 +1,6 @@
 // #220 通し確認: ラッパーをサブパス（/wrapper/）に置いた同一ホストの構成で、メタデータの URL の解決（クライアントがパス挿入形式で辿る）と、
 // API キーモード・Pleasanter ログイン再利用モードの、ログイン → 同意 → トークン → POST /mcp（initialize）を通す。
-// 使い方: VV=vv220 BASE=http://localhost:18220 [SUB=/wrapper|空] [MCP_PATH=/mcp] PLAYWRIGHT_CORE=<playwright-core のパス> node e2e-subpath.cjs <workdir>
+// 使い方: VV=vv220 BASE=http://localhost:18220 [SUB=/wrapper|空] [MCP_PATH=/mcp] [EXPECT_SSE=true|false] PLAYWRIGHT_CORE=<playwright-core のパス> node e2e-subpath.cjs <workdir>
 // 前提: e2e.cjs の setup を同じ環境で実行済み（vvuser1 が API キーを持つ）。LoginModes に ApiKey と PleasanterSession の両方を設定する。
 // 画面・応答は要約だけを出力し、Cookie・キー・コードの値は出さない。
 const fs = require('fs');
@@ -15,6 +15,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_CORE || path.join(workdir, '
 const BASE = process.env.BASE || 'http://localhost:18220';
 const SUB = process.env.SUB === undefined ? '/wrapper' : process.env.SUB; // 空ならルート配置
 const MCP = process.env.MCP_PATH || '/mcp'; // 公開 MCP のパス（SUB からの相対）
+const EXPECT_SSE = process.env.EXPECT_SSE;
 const CALLBACK = 'http://localhost:18299/callback';
 const psql = q => execFileSync('docker', ['exec', VV + '-pg', 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'Implem.Pleasanter', '-At', '-c', q], { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' } }).trim();
 const checks = [];
@@ -38,6 +39,34 @@ async function exchangeAndCall(meta, clientId, resource, code, verifier, label) 
   const text = await res.text();
   let ok = false; try { ok = !!sse(text).result; } catch { /* 要約のみ */ }
   check(`${label} POST ${new URL(resource).pathname}（initialize）が 200 で、MCP の結果が返る`, res.status === 200 && ok, `${res.status} ${res.headers.get('content-type')}`);
+  if (EXPECT_SSE !== undefined) {
+    const type = EXPECT_SSE === 'true' ? 'text/event-stream' : 'application/json';
+    check(`${label} initialize の応答形式`, res.headers.get('content-type')?.split(';')[0] === type, type);
+    const headers = {
+      'content-type': 'application/json', accept: 'application/json, text/event-stream',
+      authorization: 'Bearer ' + tj.access_token, 'mcp-protocol-version': '2025-06-18',
+    };
+    const session = res.headers.get('mcp-session-id');
+    if (session) { headers['mcp-session-id'] = session; }
+    const notified = await fetch(resource, { method: 'POST', headers,
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) });
+    check(`${label} 初期化通知は本文なしの 202`, notified.status === 202 && (await notified.text()) === '', String(notified.status));
+    const tools = await fetch(resource, { method: 'POST', headers,
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }) });
+    const list = sse(await tools.text());
+    check(`${label} tools/list の結果と応答形式`, tools.status === 200 && tools.headers.get('content-type')?.split(';')[0] === type
+      && list.id === 2 && list.result?.tools?.length > 0, `${tools.status} ${tools.headers.get('content-type')}`);
+    const tool = await fetch(resource, { method: 'POST', headers, body: JSON.stringify({
+      jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'GetSiteTemplates', arguments: {} },
+    }) });
+    const call = sse(await tool.text());
+    check(`${label} 読み取り用の GetSiteTemplates が成功`, tool.status === 200 && tool.headers.get('content-type')?.split(';')[0] === type
+      && call.id === 3 && !call.result?.isError && call.result?.content?.length > 0, `${tool.status} ${tool.headers.get('content-type')}`);
+    if (EXPECT_SSE === 'false') {
+      const get = await fetch(resource, { headers });
+      check(`${label} JSON モードで GET は 405`, get.status === 405, String(get.status));
+    }
+  }
   if (MCP !== '/mcp' || SUB !== '') {
     // 旧パス（既定の /mcp）: サブパス構成ではラッパーが 404 にする。ルート配置では Pleasanter へ届き、ラッパーのトークンは受け付けられない。
     const legacy = await fetch(BASE + SUB + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: 'Bearer ' + tj.access_token }, body: '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' });
@@ -104,6 +133,13 @@ async function main() {
   const approvalLeft = (await ctx.cookies()).filter(c => /Approval/.test(c.name) && c.path !== (SUB || '/')).length === 0;
   check('M6 同意後に戻り先へコードと state が届き、承認の Cookie はサブパスに限定されている', !!code && new URL(callback).searchParams.get('state') === 's220' && approvalLeft);
   await exchangeAndCall(meta, clientId, resource, code, a.verifier, 'M7 モード D:');
+  if (EXPECT_SSE !== undefined) {
+    const reuse = await authorizeUrl(meta, clientId, resource);
+    await page.goto(reuse.url);
+    await page.locator('form[method=get] button').click();
+    check('M8 Pleasanter にログイン済みならパスワード入力画面を経ずに同意画面へ進む',
+      page.url().startsWith(BASE + SUB + '/account/pleasanter') && await page.locator('button[value=approve]').count() === 1);
+  }
   await ctx.close();
 
   // API キーモード

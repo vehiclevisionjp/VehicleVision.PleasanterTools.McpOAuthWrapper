@@ -467,9 +467,14 @@ public static class BridgeSetup
     // 公開 MCP エンドポイントのパス。/ で始まり、安全なセグメントだけ（末尾の / なし）。ラッパー自身のパスと重ならない。
     private static void ValidateMcpPath(BridgeOptions options)
     {
+        if (options.McpPath == "/")
+        {
+            return;
+        }
+
         if (!System.Text.RegularExpressions.Regex.IsMatch(options.McpPath, "^(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$"))
         {
-            throw new InvalidOperationException("McpPath は / で始まり、英数字と . _ ~ - だけのセグメントを / で区切って指定してください（末尾の / なし。例 /wrapper/mcp）。");
+            throw new InvalidOperationException("McpPath には / または、英数字と . _ ~ - のセグメントを / で区切ったパスを指定してください（例 /wrapper/mcp）。");
         }
 
         var first = options.McpPath.Split('/', StringSplitOptions.RemoveEmptyEntries)[0];

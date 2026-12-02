@@ -1,5 +1,6 @@
 {
   "Enabled": false,
+  "EnableSse": true,
   "Issuer": "https://localhost:7042/",
   "PleasanterUrl": "https://localhost/",
   "TenantId": 1,
