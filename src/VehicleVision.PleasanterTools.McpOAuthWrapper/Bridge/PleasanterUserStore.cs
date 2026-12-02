@@ -12,6 +12,8 @@ public sealed record PleasanterUser(int TenantId, int UserId, string LoginId,
     DateTime? LoginExpirationLimit,
     int LoginExpirationPeriod, DateTime? LastLoginTime, int DeptId = 0)
 {
+    public bool? IsTenantManager { get; init; }
+
     public bool CanUseApi(DateTime now) => !Disabled && !Lockout
         && !Expired(LoginExpirationLimit, now)
         && !(LoginExpirationPeriod > 0 && LastLoginTime is { } last && last > new DateTime(1900, 1, 1)
@@ -29,6 +31,8 @@ public interface IPleasanterUserStore
 {
     Task<PleasanterUser?> FindByApiKeyAsync(int tenantId, string apiKey, CancellationToken cancellationToken);
     Task<PleasanterUser?> FindByIdAsync(int tenantId, int userId, CancellationToken cancellationToken);
+    Task<PleasanterUser?> FindByIdWithTenantManagerAsync(int tenantId, int userId, CancellationToken cancellationToken)
+        => FindByIdAsync(tenantId, userId, cancellationToken);
 }
 
 public interface IPleasanterConnectionFactory
@@ -78,7 +82,11 @@ public sealed class PleasanterUserStore(IPleasanterConnectionFactory factory, Rd
     public Task<PleasanterUser?> FindByIdAsync(int tenantId, int userId, CancellationToken cancellationToken)
         => FindAsync(tenantId, "UserId", userId, cancellationToken);
 
-    private async Task<PleasanterUser?> FindAsync(int tenantId, string column, object value, CancellationToken cancellationToken)
+    public Task<PleasanterUser?> FindByIdWithTenantManagerAsync(int tenantId, int userId, CancellationToken cancellationToken)
+        => FindAsync(tenantId, "UserId", userId, cancellationToken, readTenantManager: true);
+
+    private async Task<PleasanterUser?> FindAsync(int tenantId, string column, object value,
+        CancellationToken cancellationToken, bool readTenantManager = false)
     {
         string Quote(string identifier) => options.Dbms.ToLowerInvariant() switch
         {
@@ -91,6 +99,11 @@ public sealed class PleasanterUserStore(IPleasanterConnectionFactory factory, Rd
         if (readsDept)
         {
             columns.Add("DeptId");
+        }
+        var tenantManagerOrdinal = columns.Count;
+        if (readTenantManager)
+        {
+            columns.Add("TenantManager");
         }
 
         await using var connection = factory.Create();
@@ -113,7 +126,12 @@ public sealed class PleasanterUserStore(IPleasanterConnectionFactory factory, Rd
         var user = new PleasanterUser(Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)),
             reader.GetString(2), reader.IsDBNull(3) ? "" : reader.GetString(3),
             Convert.ToBoolean(reader.GetValue(4)), Convert.ToBoolean(reader.GetValue(5)), Date(6),
-            Convert.ToInt32(reader.GetValue(7)), Date(8), readsDept && !reader.IsDBNull(9) ? Convert.ToInt32(reader.GetValue(9)) : 0);
+            Convert.ToInt32(reader.GetValue(7)), Date(8), readsDept && !reader.IsDBNull(9) ? Convert.ToInt32(reader.GetValue(9)) : 0)
+        {
+            IsTenantManager = readTenantManager && !reader.IsDBNull(tenantManagerOrdinal)
+                ? Convert.ToBoolean(reader.GetValue(tenantManagerOrdinal))
+                : null
+        };
         // 同じテナントでAPI キーが一意でないときは曖昧な認証をしない。
         return await reader.ReadAsync(cancellationToken) ? null : user;
     }

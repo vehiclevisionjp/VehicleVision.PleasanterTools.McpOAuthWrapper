@@ -79,10 +79,11 @@ public static class BridgeSetup
             options.PleasanterSession.PublicUrl = ValidateUrl(options.PleasanterSession.PublicUrl, allowHttp);
         }
         if (options.Admin.Enabled && (!options.UsesPleasanterSessionLogin
-            || options.Admin.AllowedUserIds.Count == 0 || options.Admin.AllowedUserIds.Any(id => id <= 0)
+            || options.Admin.AllowedUserIds.Any(id => id <= 0)
+            || options.Admin.AllowedUserIds.Count == 0 && (!options.Admin.IncludeTenantManagers || options.Admin.ExcludeTenantManagers)
             || !string.Equals(new Uri(options.Issuer).Authority, new Uri(options.PleasanterDisplayUrl).Authority, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new InvalidOperationException("Admin.Enabled には同一ホストの PleasanterSession と正の AllowedUserIds が必要です。");
+            throw new InvalidOperationException("Admin.Enabled には同一ホストの PleasanterSession と、正の AllowedUserIds またはテナント管理者の許可条件が必要です。");
         }
         foreach (var uri in options.AllowedRedirectUris.Concat(options.Clients.SelectMany(c => c.RedirectUris)))
         {

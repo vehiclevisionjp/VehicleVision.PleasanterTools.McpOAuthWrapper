@@ -1,7 +1,7 @@
 {
   "Enabled": false,
   "EnableSse": true,
-  "Admin": { "Enabled": false, "AllowedUserIds": [], "EnableConnectorExport": false },
+  "Admin": { "Enabled": false, "AllowedUserIds": [], "IncludeTenantManagers": false, "ExcludeTenantManagers": false, "EnableConnectorExport": false },
   "Issuer": "https://localhost:7042/",
   "PleasanterUrl": "https://localhost/",
   "TenantId": 1,

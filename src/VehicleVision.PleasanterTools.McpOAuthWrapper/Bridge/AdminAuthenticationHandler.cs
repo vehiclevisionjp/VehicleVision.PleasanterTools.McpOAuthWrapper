@@ -38,14 +38,18 @@ internal sealed class AdminAuthenticationHandler(IOptionsMonitor<AuthenticationS
         var cancellationToken = Context.RequestAborted;
         var session = await verifier.VerifyAsync(cookie, clientIp, cancellationToken);
         _notLoggedIn = session.Status == SessionCheck.NotLoggedIn;
-        if (session.Status != SessionCheck.Verified || !bridge.Admin.AllowedUserIds.Contains(session.UserId)
+        if (session.Status != SessionCheck.Verified
+            || !bridge.Admin.IncludeTenantManagers && !bridge.Admin.AllowedUserIds.Contains(session.UserId)
             || session.TenantId is { } tenantId && tenantId != bridge.TenantId)
         {
             return AuthenticateResult.NoResult();
         }
-        var user = await users.FindByIdAsync(bridge.TenantId, session.UserId, cancellationToken);
+        var user = bridge.Admin.UsesTenantManagerCondition
+            ? await users.FindByIdWithTenantManagerAsync(bridge.TenantId, session.UserId, cancellationToken)
+            : await users.FindByIdAsync(bridge.TenantId, session.UserId, cancellationToken);
         if (user is null || !user.CanUseApi(bridge.DatabaseNow)
             || !string.Equals(user.LoginId, session.LoginId, StringComparison.OrdinalIgnoreCase)
+            || !bridge.Admin.Allows(user)
             || !(await access.CheckAsync(user, user, cancellationToken)).IsAllowed)
         {
             return AuthenticateResult.NoResult();

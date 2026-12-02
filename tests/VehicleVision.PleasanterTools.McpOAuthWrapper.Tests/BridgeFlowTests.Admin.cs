@@ -8,6 +8,38 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
 
 public sealed partial class BridgeFlowTests
 {
+    [Theory]
+    [InlineData(true, false, HttpStatusCode.OK, HttpStatusCode.Forbidden)]
+    [InlineData(false, true, HttpStatusCode.Forbidden, HttpStatusCode.OK)]
+    [InlineData(true, true, HttpStatusCode.Forbidden, HttpStatusCode.OK)]
+    public async Task 管理画面のテナント管理者は最新の値で判定し除外を優先する(
+        bool include, bool exclude, HttpStatusCode manager, HttpStatusCode ordinary)
+    {
+        using var factory = SessionFactory(new FakeVerifier(Alice), configure: options =>
+        {
+            options.Admin = new BridgeAdminOptions
+            {
+                Enabled = true,
+                AllowedUserIds = exclude ? [1] : [],
+                IncludeTenantManagers = include,
+                ExcludeTenantManagers = exclude
+            };
+        });
+        factory.Sql("ALTER TABLE Users ADD TenantManager INTEGER NULL; UPDATE Users SET TenantManager = 1 WHERE UserId = 1;");
+        using var browser = SessionBrowser(factory);
+
+        using var asManager = await browser.GetAsync("/account/admin");
+        Assert.Equal(manager, asManager.StatusCode);
+
+        factory.Sql("UPDATE Users SET TenantManager = 0 WHERE UserId = 1;");
+        using var asOrdinary = await browser.GetAsync("/account/admin");
+        Assert.Equal(ordinary, asOrdinary.StatusCode);
+
+        factory.Sql("UPDATE Users SET TenantManager = NULL WHERE UserId = 1;");
+        using var unknown = await browser.GetAsync("/account/admin");
+        Assert.Equal(HttpStatusCode.Forbidden, unknown.StatusCode);
+    }
+
     [Fact]
     public async Task 管理画面のレート制限はCSRFを検証して保存し次のMCP通信に適用する()
     {

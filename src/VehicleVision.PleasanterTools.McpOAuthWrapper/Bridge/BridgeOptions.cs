@@ -97,7 +97,16 @@ public sealed class BridgeAdminOptions
 {
     public bool Enabled { get; set; }
     public List<int> AllowedUserIds { get; set; } = [];
+    public bool IncludeTenantManagers { get; set; }
+    public bool ExcludeTenantManagers { get; set; }
     public bool EnableConnectorExport { get; set; }
+
+    internal bool UsesTenantManagerCondition => IncludeTenantManagers || ExcludeTenantManagers;
+
+    internal bool Allows(PleasanterUser user) =>
+        (!UsesTenantManagerCondition || user.IsTenantManager.HasValue)
+        && (!ExcludeTenantManagers || user.IsTenantManager != true)
+        && (AllowedUserIds.Contains(user.UserId) || IncludeTenantManagers && user.IsTenantManager == true);
 }
 
 // 許可・拒否リストの設定。評価の部品（AccessRules）の設定に、ラッパー固有の項目を足す。
