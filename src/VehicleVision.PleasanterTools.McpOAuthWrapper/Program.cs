@@ -84,9 +84,11 @@ else
         context.Response.Headers["Referrer-Policy"] = "no-referrer";
         context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        // 上位ホストが PathBase/Path を復元した後でも、MCP の401に探索先を返す。
+        var isMcpRequest = context.Request.Path == bridge.McpPath;
         context.Response.OnStarting(() =>
         {
-            if (context.Response.StatusCode == 401 && context.Request.Path == bridge.McpPath)
+            if (context.Response.StatusCode == 401 && isMcpRequest)
             {
                 context.Response.Headers.WWWAuthenticate = $"Bearer resource_metadata=\"{new Uri(new Uri(bridge.Issuer), ".well-known/oauth-protected-resource")}\", scope=\"mcp\"";
             }
