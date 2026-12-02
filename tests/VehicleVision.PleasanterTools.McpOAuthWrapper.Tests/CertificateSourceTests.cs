@@ -27,6 +27,12 @@ public sealed class CertificateSourceTests
                 Assert.NotEqual(encryption.Thumbprint, restarted.Thumbprint);
                 Assert.InRange(restarted.NotAfter.ToUniversalTime(), DateTime.UtcNow.AddYears(10).AddMinutes(-2), DateTime.UtcNow.AddYears(10).AddMinutes(2));
                 Assert.Equal(4096, restarted.GetRSAPublicKey()!.KeySize);
+                if (OperatingSystem.IsWindows())
+                {
+                    using var key = restarted.GetRSAPrivateKey();
+                    Assert.True(Assert.IsAssignableFrom<RSACng>(key).Key.IsEphemeral);
+                }
+
                 var folder = Path.Combine(root, "state", "certificates");
                 Assert.Equal(2, Directory.GetFiles(folder).Length);
                 if (OperatingSystem.IsWindows())
@@ -57,6 +63,55 @@ public sealed class CertificateSourceTests
                     certificate.Dispose();
                 }
             }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData("data/wrapper/certificates", true)]
+    [InlineData("data/wrapper/../certificates", true)]
+    [InlineData("data-other/certificates", false)]
+    [InlineData("data/../site/wwwroot/certificates", false)]
+    [InlineData("site/wwwroot/certificates", false)]
+    [InlineData("data/../../other/certificates", false)]
+    public void AppServiceの分離を使う保存先は専用HOMEのdata配下だけ(string relative, bool expected)
+    {
+        var home = Path.Combine(Path.GetTempPath(), "app-service-home");
+        var target = Path.GetFullPath(Path.Combine(home, relative.Replace('/', Path.DirectorySeparatorChar)));
+        Assert.Equal(expected, CertificateLoader.IsAppServiceDataDirectory(target, home, "site", "instance"));
+    }
+
+    [Theory]
+    [InlineData(null, "site", "instance")]
+    [InlineData("relative-home", "site", "instance")]
+    [InlineData(" ", "site", "instance")]
+    [InlineData("home", null, "instance")]
+    [InlineData("home", "site", null)]
+    public void AppServiceの環境情報が揃わなければ通常のACL保護を選ぶ(string? homeValue, string? site, string? instance)
+    {
+        var home = Path.Combine(Path.GetTempPath(), "app-service-home");
+        var actualHome = homeValue == "home" ? home : homeValue;
+        Assert.False(CertificateLoader.IsAppServiceDataDirectory(Path.Combine(home, "data", "certificates"), actualHome, site, instance));
+    }
+
+    [Fact]
+    public void 自動生成の失敗段階を示し保存先や秘密値は公開しない()
+    {
+        var root = CreateRoot();
+        const string secret = "private-directory-content";
+        try
+        {
+            var state = Path.Combine(root, "private-state");
+            File.WriteAllText(state, secret);
+            var options = new BridgeOptions { StateDirectory = state, CertificatePassword = "private-password" };
+            var error = Assert.Throws<InvalidOperationException>(() => CertificateLoader.Load(options, root, true));
+            Assert.Contains("段階: directory-create", error.Message);
+            Assert.Contains("コード: 0x", error.Message);
+            Assert.DoesNotContain(root, error.ToString());
+            Assert.DoesNotContain(secret, error.ToString());
+            Assert.DoesNotContain(options.CertificatePassword, error.ToString());
+            Assert.Null(error.InnerException);
+            Assert.Equal(secret, File.ReadAllText(state));
         }
         finally { Directory.Delete(root, true); }
     }
@@ -117,6 +172,12 @@ public sealed class CertificateSourceTests
                 return Task.FromResult(bytes);
             });
             Assert.Equal(original.Thumbprint, loaded.Thumbprint);
+            if (OperatingSystem.IsWindows())
+            {
+                using var key = loaded.GetRSAPrivateKey();
+                Assert.True(Assert.IsAssignableFrom<RSACng>(key).Key.IsEphemeral);
+            }
+
             Assert.All(bytes, value => Assert.Equal(0, value));
             var error = Assert.Throws<InvalidOperationException>(() => CertificateLoader.Load(options, root, true,
                 (_, _) => throw new InvalidOperationException("secret-password-and-pfx")));

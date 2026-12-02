@@ -24,6 +24,11 @@ public sealed class CertificateTests
         using var actual = BridgeSetup.LoadCertificate("", base64, password, ".", "署名用");
         Assert.Equal(original.Thumbprint, actual.Thumbprint);
         using var rsa = actual.GetRSAPrivateKey()!;
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.True(Assert.IsAssignableFrom<RSACng>(rsa).Key.IsEphemeral);
+        }
+
         var data = Encoding.UTF8.GetBytes("test");
         var signature = rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         Assert.True(rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
@@ -40,6 +45,12 @@ public sealed class CertificateTests
             using var actual = BridgeSetup.LoadCertificate("test.pfx", "", "test-password", root, "暗号化用");
             Assert.Equal(original.Thumbprint, actual.Thumbprint);
             Assert.True(actual.HasPrivateKey);
+            if (OperatingSystem.IsWindows())
+            {
+                using var key = actual.GetRSAPrivateKey();
+                Assert.True(Assert.IsAssignableFrom<RSACng>(key).Key.IsEphemeral);
+            }
+
         });
     }
 
