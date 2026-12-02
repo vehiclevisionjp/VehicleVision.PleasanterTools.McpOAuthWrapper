@@ -200,6 +200,26 @@ internal static class CertificateLoader
     {
         if (OperatingSystem.IsWindows())
         {
+            var home = Environment.GetEnvironmentVariable("HOME");
+            if (IsAppServiceDataDirectory(path, home,
+                Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME"),
+                Environment.GetEnvironmentVariable("WEBSITE_INSTANCE_ID")))
+            {
+                // App Service の HOME はアプリ専用の永続共有。worker の SID に固定せず、プラットフォームの分離を使う。
+                // 公開コンテンツやリンク先に秘密鍵を置かないよう、HOME/data の実ディレクトリーに限定する。
+                var homePath = Path.GetFullPath(home!);
+                for (DirectoryInfo? current = new(Path.GetFullPath(path)); current is not null
+                    && !string.Equals(current.FullName, homePath, StringComparison.OrdinalIgnoreCase); current = current.Parent)
+                {
+                    if (current.Exists && current.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    {
+                        throw new InvalidOperationException("App Service の証明書保存先にリンクは使用できません。");
+                    }
+                }
+                Directory.CreateDirectory(path);
+                return;
+            }
+
             using var identity = WindowsIdentity.GetCurrent();
             var security = new DirectorySecurity();
             security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
@@ -212,6 +232,19 @@ internal static class CertificateLoader
             Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
         // 既存の領域の権限は変更しない。共有時は配置側で実行アカウントだけに権限を設定する。
+    }
+
+    internal static bool IsAppServiceDataDirectory(string path, string? home, string? siteName, string? instanceId)
+    {
+        if (string.IsNullOrWhiteSpace(home) || string.IsNullOrWhiteSpace(siteName) || string.IsNullOrWhiteSpace(instanceId)
+            || !Path.IsPathFullyQualified(home) || !Path.IsPathFullyQualified(path))
+        {
+            return false;
+        }
+
+        var relative = Path.GetRelativePath(Path.Combine(Path.GetFullPath(home), "data"), Path.GetFullPath(path));
+        return !Path.IsPathRooted(relative) && relative != ".."
+            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 
     private static void Validate(X509Certificate2 certificate, string purpose, bool signing, bool requireValidPeriod)

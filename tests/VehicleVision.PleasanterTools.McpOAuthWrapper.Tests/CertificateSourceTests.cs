@@ -67,6 +67,33 @@ public sealed class CertificateSourceTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Theory]
+    [InlineData("data/wrapper/certificates", true)]
+    [InlineData("data/wrapper/../certificates", true)]
+    [InlineData("data-other/certificates", false)]
+    [InlineData("data/../site/wwwroot/certificates", false)]
+    [InlineData("site/wwwroot/certificates", false)]
+    [InlineData("data/../../other/certificates", false)]
+    public void AppServiceの分離を使う保存先は専用HOMEのdata配下だけ(string relative, bool expected)
+    {
+        var home = Path.Combine(Path.GetTempPath(), "app-service-home");
+        var target = Path.GetFullPath(Path.Combine(home, relative.Replace('/', Path.DirectorySeparatorChar)));
+        Assert.Equal(expected, CertificateLoader.IsAppServiceDataDirectory(target, home, "site", "instance"));
+    }
+
+    [Theory]
+    [InlineData(null, "site", "instance")]
+    [InlineData("relative-home", "site", "instance")]
+    [InlineData(" ", "site", "instance")]
+    [InlineData("home", null, "instance")]
+    [InlineData("home", "site", null)]
+    public void AppServiceの環境情報が揃わなければ通常のACL保護を選ぶ(string? homeValue, string? site, string? instance)
+    {
+        var home = Path.Combine(Path.GetTempPath(), "app-service-home");
+        var actualHome = homeValue == "home" ? home : homeValue;
+        Assert.False(CertificateLoader.IsAppServiceDataDirectory(Path.Combine(home, "data", "certificates"), actualHome, site, instance));
+    }
+
     [Fact]
     public void 自動生成の失敗段階を示し保存先や秘密値は公開しない()
     {
