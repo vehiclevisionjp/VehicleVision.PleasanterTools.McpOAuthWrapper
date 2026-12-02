@@ -62,6 +62,7 @@ public sealed class BridgeOptions
     public OidcLoginOptions Oidc { get; set; } = new();
     // MCP 通信の流量制限（#250）。既定は無効。
     public McpRateLimitOptions McpRateLimit { get; set; } = new();
+    public BridgeAdminOptions Admin { get; set; } = new();
 
     public const string ApiKeyMode = "ApiKey";
     public const string PleasanterSessionMode = "PleasanterSession";
@@ -90,6 +91,13 @@ public sealed class BridgeOptions
     public bool EnableSse { get; set; } = true;
 
     public string Resource => new Uri(new Uri(Issuer), McpPath.TrimStart('/')).AbsoluteUri;
+}
+
+public sealed class BridgeAdminOptions
+{
+    public bool Enabled { get; set; }
+    public List<int> AllowedUserIds { get; set; } = [];
+    public bool EnableConnectorExport { get; set; }
 }
 
 // 許可・拒否リストの設定。評価の部品（AccessRules）の設定に、ラッパー固有の項目を足す。
