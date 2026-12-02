@@ -7,6 +7,11 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 internal static class CertificateLoader
 {
+    // ユーザー鍵領域に依存しないコンテキストを選ぶ。EphemeralKeySet は維持し、OS の鍵ストアには永続化しない。
+    internal static X509KeyStorageFlags PfxKeyStorageFlags => OperatingSystem.IsWindows()
+        ? X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.MachineKeySet
+        : X509KeyStorageFlags.EphemeralKeySet;
+
     internal static X509Certificate2 Load(BridgeOptions options, string root, bool signing,
         Func<CloudCertificateOptions, CancellationToken, Task<byte[]>>? cloudReader = null)
     {
@@ -52,37 +57,43 @@ internal static class CertificateLoader
 
         X509Certificate2 certificate;
         byte[]? pfx = null;
+        var operation = "source-selection";
         try
         {
             if (!string.IsNullOrWhiteSpace(thumbprint))
             {
+                operation = "store-read";
                 certificate = LoadStore(thumbprint, options.CertificateStoreName, options.CertificateStoreLocation);
             }
             else if (cloudSpecified)
             {
+                operation = "cloud-read";
                 CloudCertificateReader.Validate(cloud);
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
                 pfx = (cloudReader ?? CloudCertificateReader.ReadAsync)(cloud, timeout.Token).GetAwaiter().GetResult();
-                certificate = X509CertificateLoader.LoadPkcs12(pfx, options.CertificatePassword, X509KeyStorageFlags.EphemeralKeySet);
+                operation = "pfx-import";
+                certificate = X509CertificateLoader.LoadPkcs12(pfx, options.CertificatePassword, PfxKeyStorageFlags);
             }
             else if (sources == 1)
             {
+                operation = "configured-pfx-read";
                 certificate = BridgeSetup.LoadCertificate(path, base64, options.CertificatePassword, root, purpose,
                     requireValidPeriod: !previous);
             }
             else
             {
                 certificate = LoadOrCreate(Path.Combine(Path.GetFullPath(options.StateDirectory, root), "certificates"), signing,
-                    options.CertificatePassword);
+                    options.CertificatePassword, ref operation);
             }
 
+            operation = "certificate-validation";
             Validate(certificate, purpose, signing, requireValidPeriod: !previous);
             return certificate;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // SDK の例外や設定値には秘密値を含む可能性があるため、内部例外も公開しない。
-            throw new InvalidOperationException($"{purpose}証明書を読み込めません。設定方式、PFX、秘密鍵、有効期限、保存先の権限、クラウド認証を確認してください。");
+            throw new InvalidOperationException($"{purpose}証明書を読み込めません（段階: {operation}、種類: {ex.GetType().Name}、コード: 0x{ex.HResult:X8}）。設定方式、PFX、秘密鍵、有効期限、保存先の権限、クラウド認証を確認してください。");
         }
         finally
         {
@@ -133,19 +144,23 @@ internal static class CertificateLoader
         }
     }
 
-    private static X509Certificate2 LoadOrCreate(string directory, bool signing, string password)
+    private static X509Certificate2 LoadOrCreate(string directory, bool signing, string password, ref string operation)
     {
+        operation = "directory-create";
         CreateProtectedDirectory(directory);
         var path = Path.Combine(directory, signing ? "signing.pfx" : "encryption.pfx");
         if (!File.Exists(path))
         {
+            operation = "rsa-create";
             using var rsa = RSA.Create(4096);
             var request = new CertificateRequest(signing ? "CN=McpOAuthWrapper Signing" : "CN=McpOAuthWrapper Encryption",
                 rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             request.CertificateExtensions.Add(new X509KeyUsageExtension(signing
                 ? X509KeyUsageFlags.DigitalSignature : X509KeyUsageFlags.KeyEncipherment, critical: true));
             var now = DateTimeOffset.UtcNow;
+            operation = "certificate-create";
             using var generated = request.CreateSelfSigned(now.AddMinutes(-5), now.AddYears(10));
+            operation = "pfx-export";
             var pfx = generated.Export(X509ContentType.Pfx, password);
             var temporary = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".pfx");
             try
@@ -156,12 +171,15 @@ internal static class CertificateLoader
                     fileOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
                 }
 
+                operation = "pfx-write";
                 using (var file = new FileStream(temporary, fileOptions))
                 {
                     file.Write(pfx);
+                    operation = "pfx-flush";
                     file.Flush(flushToDisk: true);
                 }
                 // 同時起動時は先に保存された証明書を採用する。既存ファイルを上書きしない。
+                operation = "pfx-publish";
                 try { File.Move(temporary, path, overwrite: false); }
                 catch (IOException) when (File.Exists(path)) { }
             }
@@ -174,13 +192,34 @@ internal static class CertificateLoader
                 }
             }
         }
-        return X509CertificateLoader.LoadPkcs12FromFile(path, password, X509KeyStorageFlags.EphemeralKeySet);
+        operation = "pfx-import";
+        return X509CertificateLoader.LoadPkcs12FromFile(path, password, PfxKeyStorageFlags);
     }
 
     private static void CreateProtectedDirectory(string path)
     {
         if (OperatingSystem.IsWindows())
         {
+            var home = Environment.GetEnvironmentVariable("HOME");
+            if (IsAppServiceDataDirectory(path, home,
+                Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME"),
+                Environment.GetEnvironmentVariable("WEBSITE_INSTANCE_ID")))
+            {
+                // App Service の HOME はアプリ専用の永続共有。worker の SID に固定せず、プラットフォームの分離を使う。
+                // 公開コンテンツやリンク先に秘密鍵を置かないよう、HOME/data の実ディレクトリーに限定する。
+                var homePath = Path.GetFullPath(home!);
+                for (DirectoryInfo? current = new(Path.GetFullPath(path)); current is not null
+                    && !string.Equals(current.FullName, homePath, StringComparison.OrdinalIgnoreCase); current = current.Parent)
+                {
+                    if (current.Exists && current.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    {
+                        throw new InvalidOperationException("App Service の証明書保存先にリンクは使用できません。");
+                    }
+                }
+                Directory.CreateDirectory(path);
+                return;
+            }
+
             using var identity = WindowsIdentity.GetCurrent();
             var security = new DirectorySecurity();
             security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
@@ -193,6 +232,19 @@ internal static class CertificateLoader
             Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
         // 既存の領域の権限は変更しない。共有時は配置側で実行アカウントだけに権限を設定する。
+    }
+
+    internal static bool IsAppServiceDataDirectory(string path, string? home, string? siteName, string? instanceId)
+    {
+        if (string.IsNullOrWhiteSpace(home) || string.IsNullOrWhiteSpace(siteName) || string.IsNullOrWhiteSpace(instanceId)
+            || !Path.IsPathFullyQualified(home) || !Path.IsPathFullyQualified(path))
+        {
+            return false;
+        }
+
+        var relative = Path.GetRelativePath(Path.Combine(Path.GetFullPath(home), "data"), Path.GetFullPath(path));
+        return !Path.IsPathRooted(relative) && relative != ".."
+            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 
     private static void Validate(X509Certificate2 certificate, string purpose, bool signing, bool requireValidPeriod)

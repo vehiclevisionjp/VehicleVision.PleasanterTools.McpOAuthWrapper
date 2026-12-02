@@ -435,12 +435,12 @@ public static class BridgeSetup
             if (fromSecret)
             {
                 pfx = Convert.FromBase64String(base64);
-                certificate = X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.EphemeralKeySet);
+                certificate = X509CertificateLoader.LoadPkcs12(pfx, password, CertificateLoader.PfxKeyStorageFlags);
             }
             else
             {
                 certificate = X509CertificateLoader.LoadPkcs12FromFile(Path.GetFullPath(path, root), password,
-                    X509KeyStorageFlags.EphemeralKeySet);
+                    CertificateLoader.PfxKeyStorageFlags);
             }
         }
         catch (Exception ex) when (ex is FormatException or CryptographicException or IOException or ArgumentException)

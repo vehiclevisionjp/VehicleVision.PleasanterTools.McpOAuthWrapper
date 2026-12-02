@@ -65,6 +65,7 @@ else
         }
         // 外部から与えられた Host で OAuth の URL を構成しない。
         var issuer = new Uri(bridge.Issuer);
+        // 上位ホストが PathBase/Path を復元した後でも、MCP の 401 に探索先を返す。
         var isMcpPath = string.Equals(
             (context.Request.Path.Value ?? "").TrimEnd('/'), bridge.McpPath.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
         if (isMcpPath && context.Request.Query.ContainsKey("access_token"))
