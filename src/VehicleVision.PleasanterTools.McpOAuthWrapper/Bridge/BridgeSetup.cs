@@ -277,7 +277,9 @@ public static class BridgeSetup
                 validation.EnableTokenEntryValidation();
                 validation.UseAspNetCore();
             });
-        builder.Services.AddAuthentication();
+        builder.Services.AddAuthentication()
+            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AdminAuthenticationHandler>(
+                AdminAuthenticationHandler.SchemeName, _ => { });
         builder.Services.AddAuthorization();
         builder.Services.AddControllersWithViews(mvc => mvc.Filters.Add<AntiforgeryFailureFilter>());
         builder.Services.AddHttpForwarder();

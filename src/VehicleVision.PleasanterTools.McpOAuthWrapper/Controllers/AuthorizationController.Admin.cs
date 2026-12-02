@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.WebUtilities;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers;
@@ -10,31 +10,11 @@ public sealed record AdminView(string Resource, bool ConnectorExport, bool ApiKe
 
 public sealed partial class AuthorizationController
 {
+    [Authorize(AuthenticationSchemes = AdminAuthenticationHandler.SchemeName)]
     [HttpGet("/account/admin")]
     [HttpGet("/account/admin/connectors/{client}")]
-    public async Task<IActionResult> Admin([FromRoute] string? client, [FromQuery] bool returned, CancellationToken cancellationToken)
+    public IActionResult Admin([FromRoute] string? client)
     {
-        if (!options.Admin.Enabled || (client is not null && (!options.Admin.EnableConnectorExport
-            || client is not ("claude-code" or "claude" or "chatgpt"))))
-        {
-            return NotFound();
-        }
-
-        var (session, _) = await CheckSessionAsync(cancellationToken);
-        if (session.Status == SessionCheck.NotLoggedIn && !returned && client is null)
-        {
-            var returnPath = Request.PathBase + "/account/admin?returned=true";
-            return Redirect(QueryHelpers.AddQueryString(options.PleasanterSession.LoginPath, "ReturnUrl", returnPath));
-        }
-        if (session.Status != SessionCheck.Verified || !options.Admin.AllowedUserIds.Contains(session.UserId))
-        {
-            return StatusCode(StatusCodes.Status403Forbidden);
-        }
-        var user = await VerifiedUserAsync(session, cancellationToken);
-        if (user is null || !user.CanUseApi(options.DatabaseNow) || !(await access.CheckAsync(user, user, cancellationToken)).IsAllowed)
-        {
-            return StatusCode(StatusCodes.Status403Forbidden);
-        }
         if (client is null)
         {
             return View("Admin", new AdminView(options.Resource, options.Admin.EnableConnectorExport,
