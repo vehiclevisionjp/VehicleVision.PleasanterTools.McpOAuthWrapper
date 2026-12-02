@@ -13,6 +13,7 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
 {
     public async Task ForwardAsync(HttpContext context)
     {
+        rateLimiter.RecordAuthenticatedRequest();
         var cancellationToken = context.RequestAborted;
         if (!context.User.HasScope("mcp"))
         {
@@ -88,6 +89,16 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
             var error = await forwarder.SendAsync(context, options.PleasanterUrl, client,
                 new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromMinutes(10) },
                 new KeyTransformer(owner.ApiKey, upstreamSession, binding, sessions, convertResponse, requestId), forwardToken);
+            if (error == ForwarderError.None && context.Response.StatusCode is >= 200 and < 300)
+            {
+                var response = context.Response;
+                var requestSize = HttpMethods.IsPost(request.Method)
+                    ? PayloadLength(request.Headers, bufferedBody?.Length ?? request.ContentLength)
+                    : 0;
+                var responseSize = response.StatusCode == StatusCodes.Status204NoContent
+                    ? 0 : PayloadLength(response.Headers, response.ContentLength);
+                rateLimiter.RecordPayload(requestSize, responseSize);
+            }
             if (error != ForwarderError.None && !context.Response.HasStarted && !cancellationToken.IsCancellationRequested)
             {
                 context.Response.StatusCode = deadline?.IsCancellationRequested == true
@@ -111,6 +122,10 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
             }
         }
     }
+
+    private static long? PayloadLength(IHeaderDictionary headers, long? length) =>
+        !headers.TryGetValue("Content-Encoding", out var encoding)
+        || string.Equals(encoding.ToString(), "identity", StringComparison.OrdinalIgnoreCase) ? length : null;
 
     public static string Stamp(string hash) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hash)));
 

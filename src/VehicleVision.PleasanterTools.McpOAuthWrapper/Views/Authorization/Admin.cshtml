@@ -1,4 +1,5 @@
 @model VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers.AdminView
+@using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -12,7 +13,7 @@
 <body>
 <main class="shell">
     <header class="brand"><span class="brand-mark" aria-hidden="true">P</span><div>Pleasanter<small>MCP OAuth Wrapper</small></div></header>
-    <div class="workspace">
+    <div class="workspace admin-workspace">
         <section class="intro" aria-labelledby="page-title">
             <h1 id="page-title">管理</h1>
             <dl class="details">
@@ -22,22 +23,90 @@
             </dl>
             <p>API キーを発行できるのは、キーが未発行で本人が確認画面から実行した場合です。</p>
         </section>
-        <section class="card" aria-labelledby="export-title">
-            <h2 id="export-title">コネクタ登録情報</h2>
-            @if (Model.ConnectorExport)
+        <section class="card" aria-labelledby="rate-limit-title">
+            <h2 id="rate-limit-title">MCP レート制限</h2>
+            <dl class="details">
+                <dt>現在の設定</dt><dd>@(Model.Traffic.Limits.IsActive ? "有効" : "無制限")</dd>
+                <dt>同時実行中</dt><dd>@Model.Traffic.InFlight</dd>
+                <dt>上限超過による拒否</dt><dd>@Model.Traffic.Rejected</dd>
+                <dt>計数ストアの障害</dt><dd>@Model.Traffic.StoreFailures</dd>
+                <dt>窓・日次カウンター</dt><dd>@(Model.Traffic.SharedCounters ? "Redis（共有）" : "メモリ（インスタンス単位）")</dd>
+            </dl>
+            @if (Model.Traffic.BypassingWindowLimits)
             {
-                <ul>
-                    <li><a href="~/account/admin/connectors/claude-code">Claude Code の設定ファイル</a></li>
-                    <li><a href="~/account/admin/connectors/claude">Claude Web / Desktop の登録テンプレート</a></li>
-                    <li><a href="~/account/admin/connectors/chatgpt">ChatGPT の登録テンプレート</a></li>
-                </ul>
+                <p role="status">計数ストアの障害により、窓・日次の制限を一時的に迂回しています。</p>
             }
-            else
+            @if (Model.SettingsStorageUnavailable)
             {
-                <p>エクスポートは無効です。</p>
+                <p role="status">設定の保存先にアクセスできません。最後に読み込めた設定を使っています。</p>
             }
-            <p class="support">設定を変更するには General.json を更新し、ラッパーを再起動してください。</p>
+            @if (Model.RateLimitSaved)
+            {
+                <p role="status">MCP レート制限の設定を保存しました。</p>
+            }
+            <p>上限に 0 を指定すると無制限になります。同時実行数と画面の集計値は、このインスタンスの値です。</p>
+            <form action="~/account/admin/rate-limit" method="post" asp-antiforgery="true">
+                <div asp-validation-summary="All" role="alert"></div>
+                <div class="field">
+                    <label asp-for="RateLimit.WindowSeconds">固定窓の長さ（秒）</label>
+                    <input asp-for="RateLimit.WindowSeconds" required min="1" max="@McpRateLimitOptions.MaxWindowSeconds">
+                </div>
+                <div class="field">
+                    <label asp-for="RateLimit.PerUserPerWindow">利用者ごとの窓あたり上限</label>
+                    <input asp-for="RateLimit.PerUserPerWindow" required min="0" max="@McpRateLimitOptions.MaxCount">
+                </div>
+                <div class="field">
+                    <label asp-for="RateLimit.PerUserPerDay">利用者ごとの日次上限</label>
+                    <input asp-for="RateLimit.PerUserPerDay" required min="0" max="@McpRateLimitOptions.MaxCount">
+                </div>
+                <div class="field">
+                    <label asp-for="RateLimit.GlobalPerWindow">全体の窓あたり上限</label>
+                    <input asp-for="RateLimit.GlobalPerWindow" required min="0" max="@McpRateLimitOptions.MaxCount">
+                </div>
+                <div class="field">
+                    <label asp-for="RateLimit.MaxConcurrentPerUser">利用者ごとの同時実行上限</label>
+                    <input asp-for="RateLimit.MaxConcurrentPerUser" required min="0" max="@McpRateLimitOptions.MaxConcurrent">
+                </div>
+                <div class="field">
+                    <label asp-for="RateLimit.MaxConcurrentGlobal">全体の同時実行上限</label>
+                    <input asp-for="RateLimit.MaxConcurrentGlobal" required min="0" max="@McpRateLimitOptions.MaxConcurrent">
+                </div>
+                <div class="field">
+                    <label asp-for="RateLimit.DayTimeZoneId">日次リセットのタイムゾーン</label>
+                    <input asp-for="RateLimit.DayTimeZoneId" required maxlength="128" placeholder="Asia/Tokyo">
+                </div>
+                <div class="actions"><button type="submit" class="primary">レート制限を保存</button></div>
+            </form>
         </section>
+        <div class="admin-sidebar">
+            <section class="card" aria-labelledby="usage-title">
+                <h2 id="usage-title">トークン使用量</h2>
+                <dl class="details">
+                    <dt>OAuth アクセストークンで認証した MCP リクエスト</dt><dd>@Model.Traffic.AuthenticatedRequests</dd>
+                    <dt>モデル入力の目安（MCP 応答）</dt><dd>約 @Model.Traffic.ApproximateResponseTokens トークン</dd>
+                    <dt>モデル出力の目安（MCP リクエスト）</dt><dd>約 @Model.Traffic.ApproximateRequestTokens トークン</dd>
+                    <dt>サイズを計測できなかったリクエスト / 応答</dt><dd>@Model.Traffic.UnmeasuredRequests / @Model.Traffic.UnmeasuredResponses</dd>
+                </dl>
+                <p>このインスタンスの起動後の累計です。同じ OAuth トークンを再利用したリクエストも数えます。</p>
+                <p>MCP の成功応答とそのリクエストのうち、サイズを確認できた本文を 4 バイトで割った概算です。会話履歴、最終回答、ほかのツールを含むモデル全体の使用量は対象外です。</p>
+            </section>
+            <section class="card" aria-labelledby="export-title">
+                <h2 id="export-title">コネクタ登録情報</h2>
+                @if (Model.ConnectorExport)
+                {
+                    <ul>
+                        <li><a href="~/account/admin/connectors/claude-code">Claude Code の設定ファイル</a></li>
+                        <li><a href="~/account/admin/connectors/claude">Claude Web / Desktop の登録テンプレート</a></li>
+                        <li><a href="~/account/admin/connectors/chatgpt">ChatGPT の登録テンプレート</a></li>
+                    </ul>
+                }
+                else
+                {
+                    <p>エクスポートは無効です。</p>
+                }
+                <p class="support">コネクタ出力や API キー発行の設定を変更するには General.json を更新し、ラッパーを再起動してください。</p>
+            </section>
+        </div>
     </div>
 </main>
 </body>

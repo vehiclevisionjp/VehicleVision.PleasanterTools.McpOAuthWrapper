@@ -1,11 +1,87 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
 
 public sealed partial class BridgeFlowTests
 {
+    [Fact]
+    public async Task 管理画面のレート制限はCSRFを検証して保存し次のMCP通信に適用する()
+    {
+        var verifier = new FakeVerifier(Alice);
+        using var factory = SessionFactory(verifier, configure: options =>
+        {
+            options.Admin = new BridgeAdminOptions { Enabled = true, AllowedUserIds = [1] };
+            options.Issuer = VpResource;
+            options.AllowIssuerSubPath = true;
+            options.McpPath = "/";
+            options.EnableSse = false;
+        });
+        using var browser = SessionBrowser(factory);
+        var page = await browser.GetStringAsync("/vp/account/admin");
+        Assert.Contains("action=\"/vp/account/admin/rate-limit\"", page);
+        Assert.Contains("トークン使用量", page);
+        var form = new Dictionary<string, string>
+        {
+            ["RateLimit.WindowSeconds"] = "60",
+            ["RateLimit.PerUserPerWindow"] = "1",
+            ["RateLimit.PerUserPerDay"] = "0",
+            ["RateLimit.GlobalPerWindow"] = "0",
+            ["RateLimit.MaxConcurrentPerUser"] = "0",
+            ["RateLimit.MaxConcurrentGlobal"] = "0",
+            ["RateLimit.DayTimeZoneId"] = "Asia/Tokyo"
+        };
+        const string action = "/vp/account/admin/rate-limit";
+        using var noCsrf = await browser.PostAsync(action, new FormUrlEncodedContent(form));
+        Assert.Equal(HttpStatusCode.BadRequest, noCsrf.StatusCode);
+        form["__RequestVerificationToken"] = Hidden(page, "__RequestVerificationToken");
+        verifier.Result = new SessionResult(SessionCheck.Verified, 3, "bob", 1);
+        using var unauthorized = await browser.PostAsync(action, new FormUrlEncodedContent(form));
+        Assert.Equal(HttpStatusCode.Forbidden, unauthorized.StatusCode);
+        verifier.Result = Alice;
+        form["RateLimit.WindowSeconds"] = "0";
+        using var invalid = await browser.PostAsync(action, new FormUrlEncodedContent(form));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        var limiter = factory.Services.GetRequiredService<McpRateLimiter>();
+        Assert.False(limiter.IsActive);
+        form["RateLimit.WindowSeconds"] = "60";
+        form.Remove("RateLimit.GlobalPerWindow");
+        using var incomplete = await browser.PostAsync(action, new FormUrlEncodedContent(form));
+        Assert.Equal(HttpStatusCode.BadRequest, incomplete.StatusCode);
+        form["RateLimit.GlobalPerWindow"] = "0";
+        using var saved = await browser.PostAsync(action, new FormUrlEncodedContent(form));
+        Assert.Equal(HttpStatusCode.Redirect, saved.StatusCode);
+        Assert.StartsWith("/vp/account/admin?", saved.Headers.Location!.OriginalString);
+        Assert.Contains("MCP レート制限の設定を保存しました。", await browser.GetStringAsync(saved.Headers.Location));
+        Assert.True(limiter.IsActive);
+        Assert.Equal(1, limiter.GetSnapshot().Limits.PerUserPerWindow);
+        if (!factory.IsKvs)
+        {
+            var persisted = await File.ReadAllTextAsync(Path.Combine(factory.Root, "state", "mcp-rate-limit-settings.json"));
+            Assert.Equal("Asia/Tokyo", JsonSerializer.Deserialize<McpRateLimitOptions>(persisted)!.DayTimeZoneId);
+        }
+
+        var token = await VpTokenAsync(browser);
+        const string payload = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
+        const string result = """{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}""";
+        factory.Upstream.ContentOverride = EventStream($"data: {result}\n\n");
+        using var first = VpRequest(HttpMethod.Post, token, payload);
+        using var response = await browser.SendAsync(first);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var second = VpRequest(HttpMethod.Post, token, payload);
+        using var denied = await browser.SendAsync(second);
+        Assert.Equal(HttpStatusCode.TooManyRequests, denied.StatusCode);
+        var traffic = limiter.GetSnapshot();
+        Assert.Equal(2, traffic.AuthenticatedRequests);
+        Assert.Equal(1, traffic.Rejected);
+        Assert.Equal(Encoding.UTF8.GetByteCount(payload) / 4, traffic.ApproximateRequestTokens);
+        Assert.Equal(Encoding.UTF8.GetByteCount(result) / 4, traffic.ApproximateResponseTokens);
+        Assert.Equal(0, traffic.InFlight);
+    }
+
     [Theory]
     [InlineData(false, false, HttpStatusCode.NotFound, HttpStatusCode.NotFound)]
     [InlineData(true, false, HttpStatusCode.OK, HttpStatusCode.NotFound)]

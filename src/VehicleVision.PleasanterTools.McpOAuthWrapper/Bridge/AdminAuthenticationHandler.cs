@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Globalization;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.WebUtilities;
@@ -49,7 +50,8 @@ internal sealed class AdminAuthenticationHandler(IOptionsMonitor<AuthenticationS
         {
             return AuthenticateResult.NoResult();
         }
-        var identity = new ClaimsIdentity(SchemeName);
+        var identity = new ClaimsIdentity(
+            [new Claim(ClaimTypes.NameIdentifier, session.UserId.ToString(CultureInfo.InvariantCulture))], SchemeName);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }
 
@@ -59,7 +61,7 @@ internal sealed class AdminAuthenticationHandler(IOptionsMonitor<AuthenticationS
         {
             Response.StatusCode = StatusCodes.Status404NotFound;
         }
-        else if (_notLoggedIn && Client is null && !Request.Query.ContainsKey("returned"))
+        else if (_notLoggedIn && HttpMethods.IsGet(Request.Method) && Client is null && !Request.Query.ContainsKey("returned"))
         {
             var returnPath = Request.PathBase.Add(new PathString("/account/admin")).ToUriComponent() + "?returned=true";
             Response.Redirect(QueryHelpers.AddQueryString(bridge.PleasanterSession.LoginPath, "ReturnUrl", returnPath));
