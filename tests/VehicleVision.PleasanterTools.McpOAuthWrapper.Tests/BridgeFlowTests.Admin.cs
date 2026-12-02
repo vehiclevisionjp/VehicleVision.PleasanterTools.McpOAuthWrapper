@@ -8,6 +8,36 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
 
 public sealed partial class BridgeFlowTests
 {
+    [Fact]
+    public async Task 管理画面は指定グループの管理者を許可しユーザーの拒否を優先する()
+    {
+        var verifier = new FakeVerifier(Alice);
+        using var factory = SessionFactory(verifier, configure: options =>
+        {
+            options.Admin.Enabled = true;
+            options.Admin.AccessRules.Allow.GroupManagerIds = [50];
+            options.Admin.AccessRules.Deny.UserIds = [3];
+        });
+        factory.Sql("""
+            ALTER TABLE GroupMembers ADD Admin INTEGER DEFAULT 0;
+            INSERT INTO Groups (TenantId, GroupId) VALUES (1, 50);
+            UPDATE Users SET DeptId = 4 WHERE UserId IN (1, 3);
+            INSERT INTO GroupMembers (GroupId, DeptId, Admin) VALUES (50, 4, 1);
+            """);
+        using var browser = SessionBrowser(factory);
+        using var allowed = await browser.GetAsync("/account/admin");
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+
+        verifier.Result = new SessionResult(SessionCheck.Verified, 3, "bob", 1);
+        using var deniedBob = await browser.GetAsync("/account/admin");
+        Assert.Equal(HttpStatusCode.Forbidden, deniedBob.StatusCode);
+
+        verifier.Result = Alice;
+        factory.Sql("UPDATE GroupMembers SET Admin = 0 WHERE GroupId = 50;");
+        using var memberOnly = await browser.GetAsync("/account/admin");
+        Assert.Equal(HttpStatusCode.Forbidden, memberOnly.StatusCode);
+    }
+
     [Theory]
     [InlineData(true, false, HttpStatusCode.OK, HttpStatusCode.Forbidden)]
     [InlineData(false, true, HttpStatusCode.Forbidden, HttpStatusCode.OK)]

@@ -33,6 +33,16 @@ public interface IPleasanterUserStore
     Task<PleasanterUser?> FindByIdAsync(int tenantId, int userId, CancellationToken cancellationToken);
     Task<PleasanterUser?> FindByIdWithTenantManagerAsync(int tenantId, int userId, CancellationToken cancellationToken)
         => FindByIdAsync(tenantId, userId, cancellationToken);
+    Task<PleasanterUser?> FindForAccessRulesAsync(int tenantId, int userId, bool readDept, bool readTenantManager,
+        CancellationToken cancellationToken)
+    {
+        if (readDept)
+        {
+            throw new NotSupportedException("組織を使うアクセス条件には、利用者の組織を取得できるストアが必要です。");
+        }
+        return readTenantManager ? FindByIdWithTenantManagerAsync(tenantId, userId, cancellationToken)
+            : FindByIdAsync(tenantId, userId, cancellationToken);
+    }
 }
 
 public interface IPleasanterConnectionFactory
@@ -85,9 +95,14 @@ public sealed class PleasanterUserStore(IPleasanterConnectionFactory factory, Rd
     public Task<PleasanterUser?> FindByIdWithTenantManagerAsync(int tenantId, int userId, CancellationToken cancellationToken)
         => FindAsync(tenantId, "UserId", userId, cancellationToken, readTenantManager: true);
 
+    public Task<PleasanterUser?> FindForAccessRulesAsync(int tenantId, int userId, bool readDept, bool readTenantManager,
+        CancellationToken cancellationToken)
+        => FindAsync(tenantId, "UserId", userId, cancellationToken, readTenantManager, readDept);
+
     private async Task<PleasanterUser?> FindAsync(int tenantId, string column, object value,
-        CancellationToken cancellationToken, bool readTenantManager = false)
+        CancellationToken cancellationToken, bool readTenantManager = false, bool readDeptForPolicy = false)
     {
+        var readDept = readsDept || readDeptForPolicy;
         string Quote(string identifier) => options.Dbms.ToLowerInvariant() switch
         {
             "sqlserver" => $"[{identifier}]",
@@ -96,7 +111,7 @@ public sealed class PleasanterUserStore(IPleasanterConnectionFactory factory, Rd
         };
         var columns = new List<string> { "TenantId", "UserId", "LoginId", "ApiKey", "Disabled", "Lockout",
             "LoginExpirationLimit", "LoginExpirationPeriod", "LastLoginTime" };
-        if (readsDept)
+        if (readDept)
         {
             columns.Add("DeptId");
         }
@@ -126,7 +141,7 @@ public sealed class PleasanterUserStore(IPleasanterConnectionFactory factory, Rd
         var user = new PleasanterUser(Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)),
             reader.GetString(2), reader.IsDBNull(3) ? "" : reader.GetString(3),
             Convert.ToBoolean(reader.GetValue(4)), Convert.ToBoolean(reader.GetValue(5)), Date(6),
-            Convert.ToInt32(reader.GetValue(7)), Date(8), readsDept && !reader.IsDBNull(9) ? Convert.ToInt32(reader.GetValue(9)) : 0)
+            Convert.ToInt32(reader.GetValue(7)), Date(8), readDept && !reader.IsDBNull(9) ? Convert.ToInt32(reader.GetValue(9)) : 0)
         {
             IsTenantManager = readTenantManager && !reader.IsDBNull(tenantManagerOrdinal)
                 ? Convert.ToBoolean(reader.GetValue(tenantManagerOrdinal))

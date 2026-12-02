@@ -31,6 +31,9 @@ public interface IPleasanterGroupStore
 
     /// <summary>テナント内のグループの親子関係（GroupChildren）と、無効なグループ。</summary>
     Task<GroupHierarchy> ReadHierarchyAsync(int tenantId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyCollection<int>?> ReadManagedGroupIdsAsync(int tenantId, int userId, int deptId,
+        CancellationToken cancellationToken) => Task.FromResult<IReadOnlyCollection<int>?>(null);
 }
 
 public sealed class PleasanterGroupStore(IPleasanterConnectionFactory factory, RdsOptions options) : IPleasanterGroupStore
@@ -102,6 +105,27 @@ public sealed class PleasanterGroupStore(IPleasanterConnectionFactory factory, R
         return new GroupHierarchy(edges, disabled);
     }
 
+    public async Task<IReadOnlyCollection<int>?> ReadManagedGroupIdsAsync(int tenantId, int userId, int deptId,
+        CancellationToken cancellationToken)
+    {
+        var sql = $"SELECT DISTINCT m.{Quote("GroupId")} FROM {Quote("GroupMembers")} m "
+            + $"INNER JOIN {Quote("Groups")} g ON g.{Quote("GroupId")} = m.{Quote("GroupId")} "
+            + $"WHERE g.{Quote("TenantId")} = @tenant AND g.{Quote("Disabled")} = @disabled "
+            + $"AND m.{Quote("Admin")} = @admin AND m.{Quote("ChildGroup")} = @childGroup "
+            + $"AND (m.{Quote("UserId")} IN (@user, -1) OR (@dept > 0 AND m.{Quote("DeptId")} = @dept))";
+        await using var connection = factory.Create();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = Command(connection, sql, ("@tenant", tenantId), ("@disabled", false),
+            ("@admin", true), ("@childGroup", false), ("@user", userId), ("@dept", deptId));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var ids = new List<int>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            ids.Add(Convert.ToInt32(reader.GetValue(0)));
+        }
+        return ids;
+    }
+
     private DbCommand Command(DbConnection connection, string sql, params (string Name, object Value)[] parameters)
     {
         var command = connection.CreateCommand();
@@ -150,7 +174,7 @@ public sealed class AccessGate(BridgeOptions options, IPleasanterGroupStore grou
             return AccessCheckResult.Allowed;
         }
 
-        var result = await EvaluateAsync(login, cancellationToken);
+        var result = (await EvaluateAsync(login, [rules], cancellationToken))[0];
         if (!result.IsAllowed)
         {
             return new AccessCheckResult(false, "login", result.Reason);
@@ -158,7 +182,7 @@ public sealed class AccessGate(BridgeOptions options, IPleasanterGroupStore grou
 
         if (owner.UserId != login.UserId)
         {
-            result = await EvaluateAsync(owner, cancellationToken);
+            result = (await EvaluateAsync(owner, [rules], cancellationToken))[0];
             if (!result.IsAllowed)
             {
                 return new AccessCheckResult(false, "owner", result.Reason);
@@ -168,17 +192,25 @@ public sealed class AccessGate(BridgeOptions options, IPleasanterGroupStore grou
         return new AccessCheckResult(true, "-", result.Reason);
     }
 
-    private async Task<AccessDecision> EvaluateAsync(PleasanterUser user, CancellationToken cancellationToken)
+    internal async Task<AccessDecision[]> EvaluateAsync(PleasanterUser user, IReadOnlyList<AccessRulesOptions> policies,
+        CancellationToken cancellationToken)
     {
         GroupHierarchy? hierarchy = null;
         IReadOnlyCollection<int> direct = [];
-        if (rules.UsesGroups)
+        if (policies.Any(policy => policy.UsesGroups))
         {
             hierarchy = await HierarchyAsync(user.TenantId, cancellationToken);
             direct = await DirectAsync(user, cancellationToken);
         }
 
-        return new AccessEvaluator(rules, hierarchy).Evaluate(new AccessSubject(user.TenantId, user.UserId, user.DeptId, direct));
+        var subject = new AccessSubject(user.TenantId, user.UserId, user.DeptId, direct)
+        {
+            IsTenantManager = user.IsTenantManager,
+            ManagedGroupIds = policies.Any(policy => policy.UsesGroupManagers)
+                ? await groups.ReadManagedGroupIdsAsync(user.TenantId, user.UserId, user.DeptId, cancellationToken)
+                : null
+        };
+        return policies.Select(policy => new AccessEvaluator(policy, hierarchy).Evaluate(subject)).ToArray();
     }
 
     private async Task<IReadOnlyCollection<int>> DirectAsync(PleasanterUser user, CancellationToken cancellationToken)
