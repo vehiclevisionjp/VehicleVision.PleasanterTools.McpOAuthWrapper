@@ -117,7 +117,7 @@ App Service の HOME はアプリ専用の永続共有として提供される�
 - Pleasanter 側へ改善を相談するなら、発行時の `web.config` を .NET SDK の既定と同様に継承抑止で囲むことと、App Service 向けに `OutOfProcess` の発行構成を選べることを、別々の論点にする。通常の配布物全体の既定を変更する提案とは分ける。
 - 前段で別アプリへ振り分ける構成は、同じ IIS プロセスに二つ載せる条件を避ける候補になる。この記録で Front Door／Application Gateway の実機確認や本番の構成調査・変更は行っていない。
 
-親の変更を減らす検討は [Issue #268](https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.McpOAuthWrapper/issues/268) に整理した。Pleasanter 本体への変更依頼はまだ投稿していない。参照根拠は [Microsoft の web.config の既定例](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/iis/web-config?view=aspnetcore-10.0) と [IIS のサブアプリの説明](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/iis/?view=aspnetcore-10.0#sub-applications)（参照日 2026-12-02）。
+親の変更を減らす検討は [Issue #268](https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.McpOAuthWrapper/issues/268) に整理した。本体側の配布・発行設定の見直しは、このラッパーの実装修正と分けて扱う。参照根拠は [Microsoft の web.config の既定例](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/iis/web-config?view=aspnetcore-10.0) と [IIS のサブアプリの説明](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/iis/?view=aspnetcore-10.0#sub-applications)（参照日 2026-12-02）。
 
 ## 標準ユーザーの発行済み・未発行の比較
 
