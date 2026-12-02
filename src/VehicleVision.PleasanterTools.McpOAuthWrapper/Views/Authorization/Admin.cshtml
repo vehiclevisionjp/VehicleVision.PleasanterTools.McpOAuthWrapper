@@ -1,0 +1,44 @@
+@model VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers.AdminView
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>管理 | Pleasanter MCP OAuth Wrapper</title>
+    <link rel="icon" href="~/account/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="~/account/assets/app-fonts.css" asp-append-version="true">
+    <link rel="stylesheet" href="~/account/assets/app.css" asp-append-version="true">
+</head>
+<body>
+<main class="shell">
+    <header class="brand"><span class="brand-mark" aria-hidden="true">P</span><div>Pleasanter<small>MCP OAuth Wrapper</small></div></header>
+    <div class="workspace">
+        <section class="intro" aria-labelledby="page-title">
+            <h1 id="page-title">管理</h1>
+            <dl class="details">
+                <dt>公開 MCP URL</dt><dd><code>@Model.Resource</code></dd>
+                <dt>OAuth クライアントの動的登録</dt><dd>@(Model.DynamicRegistration ? "有効" : "無効")</dd>
+                <dt>未発行ユーザーへの API キー発行</dt><dd>@(Model.ApiKeyIssuance ? "有効" : "無効")</dd>
+            </dl>
+            <p>API キーを発行できるのは、キーが未発行で本人が確認画面から実行した場合です。</p>
+        </section>
+        <section class="card" aria-labelledby="export-title">
+            <h2 id="export-title">コネクタ登録情報</h2>
+            @if (Model.ConnectorExport)
+            {
+                <ul>
+                    <li><a href="~/account/admin/connectors/claude-code">Claude Code の設定ファイル</a></li>
+                    <li><a href="~/account/admin/connectors/claude">Claude Web / Desktop の登録テンプレート</a></li>
+                    <li><a href="~/account/admin/connectors/chatgpt">ChatGPT の登録テンプレート</a></li>
+                </ul>
+            }
+            else
+            {
+                <p>エクスポートは無効です。</p>
+            }
+            <p class="support">設定を変更するには General.json を更新し、ラッパーを再起動してください。</p>
+        </section>
+    </div>
+</main>
+</body>
+</html>
