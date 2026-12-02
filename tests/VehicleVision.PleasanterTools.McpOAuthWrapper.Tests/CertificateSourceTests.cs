@@ -27,6 +27,12 @@ public sealed class CertificateSourceTests
                 Assert.NotEqual(encryption.Thumbprint, restarted.Thumbprint);
                 Assert.InRange(restarted.NotAfter.ToUniversalTime(), DateTime.UtcNow.AddYears(10).AddMinutes(-2), DateTime.UtcNow.AddYears(10).AddMinutes(2));
                 Assert.Equal(4096, restarted.GetRSAPublicKey()!.KeySize);
+                if (OperatingSystem.IsWindows())
+                {
+                    using var key = restarted.GetRSAPrivateKey();
+                    Assert.True(Assert.IsAssignableFrom<RSACng>(key).Key.IsEphemeral);
+                }
+
                 var folder = Path.Combine(root, "state", "certificates");
                 Assert.Equal(2, Directory.GetFiles(folder).Length);
                 if (OperatingSystem.IsWindows())
@@ -117,6 +123,12 @@ public sealed class CertificateSourceTests
                 return Task.FromResult(bytes);
             });
             Assert.Equal(original.Thumbprint, loaded.Thumbprint);
+            if (OperatingSystem.IsWindows())
+            {
+                using var key = loaded.GetRSAPrivateKey();
+                Assert.True(Assert.IsAssignableFrom<RSACng>(key).Key.IsEphemeral);
+            }
+
             Assert.All(bytes, value => Assert.Equal(0, value));
             var error = Assert.Throws<InvalidOperationException>(() => CertificateLoader.Load(options, root, true,
                 (_, _) => throw new InvalidOperationException("secret-password-and-pfx")));

@@ -7,6 +7,11 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 internal static class CertificateLoader
 {
+    // ユーザー鍵領域に依存しないコンテキストを選ぶ。EphemeralKeySet は維持し、OS の鍵ストアには永続化しない。
+    internal static X509KeyStorageFlags PfxKeyStorageFlags => OperatingSystem.IsWindows()
+        ? X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.MachineKeySet
+        : X509KeyStorageFlags.EphemeralKeySet;
+
     internal static X509Certificate2 Load(BridgeOptions options, string root, bool signing,
         Func<CloudCertificateOptions, CancellationToken, Task<byte[]>>? cloudReader = null)
     {
@@ -63,7 +68,7 @@ internal static class CertificateLoader
                 CloudCertificateReader.Validate(cloud);
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
                 pfx = (cloudReader ?? CloudCertificateReader.ReadAsync)(cloud, timeout.Token).GetAwaiter().GetResult();
-                certificate = X509CertificateLoader.LoadPkcs12(pfx, options.CertificatePassword, X509KeyStorageFlags.EphemeralKeySet);
+                certificate = X509CertificateLoader.LoadPkcs12(pfx, options.CertificatePassword, PfxKeyStorageFlags);
             }
             else if (sources == 1)
             {
@@ -174,7 +179,7 @@ internal static class CertificateLoader
                 }
             }
         }
-        return X509CertificateLoader.LoadPkcs12FromFile(path, password, X509KeyStorageFlags.EphemeralKeySet);
+        return X509CertificateLoader.LoadPkcs12FromFile(path, password, PfxKeyStorageFlags);
     }
 
     private static void CreateProtectedDirectory(string path)
