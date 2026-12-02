@@ -57,37 +57,43 @@ internal static class CertificateLoader
 
         X509Certificate2 certificate;
         byte[]? pfx = null;
+        var operation = "source-selection";
         try
         {
             if (!string.IsNullOrWhiteSpace(thumbprint))
             {
+                operation = "store-read";
                 certificate = LoadStore(thumbprint, options.CertificateStoreName, options.CertificateStoreLocation);
             }
             else if (cloudSpecified)
             {
+                operation = "cloud-read";
                 CloudCertificateReader.Validate(cloud);
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
                 pfx = (cloudReader ?? CloudCertificateReader.ReadAsync)(cloud, timeout.Token).GetAwaiter().GetResult();
+                operation = "pfx-import";
                 certificate = X509CertificateLoader.LoadPkcs12(pfx, options.CertificatePassword, PfxKeyStorageFlags);
             }
             else if (sources == 1)
             {
+                operation = "configured-pfx-read";
                 certificate = BridgeSetup.LoadCertificate(path, base64, options.CertificatePassword, root, purpose,
                     requireValidPeriod: !previous);
             }
             else
             {
                 certificate = LoadOrCreate(Path.Combine(Path.GetFullPath(options.StateDirectory, root), "certificates"), signing,
-                    options.CertificatePassword);
+                    options.CertificatePassword, ref operation);
             }
 
+            operation = "certificate-validation";
             Validate(certificate, purpose, signing, requireValidPeriod: !previous);
             return certificate;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // SDK の例外や設定値には秘密値を含む可能性があるため、内部例外も公開しない。
-            throw new InvalidOperationException($"{purpose}証明書を読み込めません。設定方式、PFX、秘密鍵、有効期限、保存先の権限、クラウド認証を確認してください。");
+            throw new InvalidOperationException($"{purpose}証明書を読み込めません（段階: {operation}、種類: {ex.GetType().Name}、コード: 0x{ex.HResult:X8}）。設定方式、PFX、秘密鍵、有効期限、保存先の権限、クラウド認証を確認してください。");
         }
         finally
         {
@@ -138,19 +144,23 @@ internal static class CertificateLoader
         }
     }
 
-    private static X509Certificate2 LoadOrCreate(string directory, bool signing, string password)
+    private static X509Certificate2 LoadOrCreate(string directory, bool signing, string password, ref string operation)
     {
+        operation = "directory-create";
         CreateProtectedDirectory(directory);
         var path = Path.Combine(directory, signing ? "signing.pfx" : "encryption.pfx");
         if (!File.Exists(path))
         {
+            operation = "rsa-create";
             using var rsa = RSA.Create(4096);
             var request = new CertificateRequest(signing ? "CN=McpOAuthWrapper Signing" : "CN=McpOAuthWrapper Encryption",
                 rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             request.CertificateExtensions.Add(new X509KeyUsageExtension(signing
                 ? X509KeyUsageFlags.DigitalSignature : X509KeyUsageFlags.KeyEncipherment, critical: true));
             var now = DateTimeOffset.UtcNow;
+            operation = "certificate-create";
             using var generated = request.CreateSelfSigned(now.AddMinutes(-5), now.AddYears(10));
+            operation = "pfx-export";
             var pfx = generated.Export(X509ContentType.Pfx, password);
             var temporary = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".pfx");
             try
@@ -161,12 +171,15 @@ internal static class CertificateLoader
                     fileOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
                 }
 
+                operation = "pfx-write";
                 using (var file = new FileStream(temporary, fileOptions))
                 {
                     file.Write(pfx);
+                    operation = "pfx-flush";
                     file.Flush(flushToDisk: true);
                 }
                 // 同時起動時は先に保存された証明書を採用する。既存ファイルを上書きしない。
+                operation = "pfx-publish";
                 try { File.Move(temporary, path, overwrite: false); }
                 catch (IOException) when (File.Exists(path)) { }
             }
@@ -179,6 +192,7 @@ internal static class CertificateLoader
                 }
             }
         }
+        operation = "pfx-import";
         return X509CertificateLoader.LoadPkcs12FromFile(path, password, PfxKeyStorageFlags);
     }
 

@@ -67,6 +67,28 @@ public sealed class CertificateSourceTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Fact]
+    public void 自動生成の失敗段階を示し保存先や秘密値は公開しない()
+    {
+        var root = CreateRoot();
+        const string secret = "private-directory-content";
+        try
+        {
+            var state = Path.Combine(root, "private-state");
+            File.WriteAllText(state, secret);
+            var options = new BridgeOptions { StateDirectory = state, CertificatePassword = "private-password" };
+            var error = Assert.Throws<InvalidOperationException>(() => CertificateLoader.Load(options, root, true));
+            Assert.Contains("段階: directory-create", error.Message);
+            Assert.Contains("コード: 0x", error.Message);
+            Assert.DoesNotContain(root, error.ToString());
+            Assert.DoesNotContain(secret, error.ToString());
+            Assert.DoesNotContain(options.CertificatePassword, error.ToString());
+            Assert.Null(error.InnerException);
+            Assert.Equal(secret, File.ReadAllText(state));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [Theory]
     [InlineData("path", "base64")]
     [InlineData("path", "store")]
