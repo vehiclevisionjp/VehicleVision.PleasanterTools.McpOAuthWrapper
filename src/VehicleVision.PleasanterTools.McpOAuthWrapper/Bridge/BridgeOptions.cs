@@ -1,3 +1,5 @@
+using VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules;
+
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 public sealed class BridgeOptions
@@ -63,6 +65,7 @@ public sealed class BridgeOptions
     // MCP 通信の流量制限（#250）。既定は無効。
     public McpRateLimitOptions McpRateLimit { get; set; } = new();
     public BridgeAdminOptions Admin { get; set; } = new();
+    public List<McpToolSetOptions> ToolSets { get; set; } = [];
 
     public const string ApiKeyMode = "ApiKey";
     public const string PleasanterSessionMode = "PleasanterSession";
@@ -97,11 +100,20 @@ public sealed class BridgeAdminOptions
 {
     public bool Enabled { get; set; }
     public List<int> AllowedUserIds { get; set; } = [];
+    public bool IncludeTenantManagers { get; set; }
+    public bool ExcludeTenantManagers { get; set; }
     public bool EnableConnectorExport { get; set; }
+    public AccessRulesOptions AccessRules { get; set; } = new();
+}
+
+public sealed class McpToolSetOptions
+{
+    public List<string> Tools { get; set; } = [];
+    public AccessRulesOptions AccessRules { get; set; } = new();
 }
 
 // 許可・拒否リストの設定。評価の部品（AccessRules）の設定に、ラッパー固有の項目を足す。
-public sealed class BridgeAccessRulesOptions : VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules.AccessRulesOptions
+public sealed class BridgeAccessRulesOptions : AccessRulesOptions
 {
     public const int MaxCacheSeconds = 300;
 

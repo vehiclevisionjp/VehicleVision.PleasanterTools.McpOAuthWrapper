@@ -78,12 +78,22 @@ public static class BridgeSetup
         {
             options.PleasanterSession.PublicUrl = ValidateUrl(options.PleasanterSession.PublicUrl, allowHttp);
         }
+        var adminRules = options.Admin.AccessRules;
+        adminRules.Allow.UserIds = [.. adminRules.Allow.UserIds, .. options.Admin.AllowedUserIds];
+        adminRules.Allow.TenantManagers |= options.Admin.IncludeTenantManagers;
+        adminRules.Deny.TenantManagers |= options.Admin.ExcludeTenantManagers;
+        var adminProblems = adminRules.Validate();
+        if (adminProblems.Count > 0)
+        {
+            throw new InvalidOperationException("Admin.AccessRules の設定が不正です。 " + string.Join(" ", adminProblems));
+        }
         if (options.Admin.Enabled && (!options.UsesPleasanterSessionLogin
-            || options.Admin.AllowedUserIds.Count == 0 || options.Admin.AllowedUserIds.Any(id => id <= 0)
+            || adminRules.Allow.IsEmpty
             || !string.Equals(new Uri(options.Issuer).Authority, new Uri(options.PleasanterDisplayUrl).Authority, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new InvalidOperationException("Admin.Enabled には同一ホストの PleasanterSession と正の AllowedUserIds が必要です。");
+            throw new InvalidOperationException("Admin.Enabled には同一ホストの PleasanterSession と、管理画面の許可条件が必要です。");
         }
+        McpToolPolicy.Validate(options);
         foreach (var uri in options.AllowedRedirectUris.Concat(options.Clients.SelectMany(c => c.RedirectUris)))
         {
             ValidateRedirect(uri, allowHttp);
@@ -118,7 +128,9 @@ public static class BridgeSetup
         builder.Services.AddSingleton<IPleasanterApiKeyCreator>(_ => new PleasanterApiKeyCreator(options));
         builder.Services.AddScoped<IPleasanterUserStore, PleasanterUserStore>();
         builder.Services.AddSingleton<IPleasanterGroupStore, PleasanterGroupStore>();
-        builder.Services.AddSingleton<IAccessGate>(provider => new AccessGate(options, provider.GetRequiredService<IPleasanterGroupStore>()));
+        builder.Services.AddSingleton<AccessGate>();
+        builder.Services.AddSingleton<IAccessGate>(provider => provider.GetRequiredService<AccessGate>());
+        builder.Services.AddSingleton<McpToolPolicy>();
         if (options.UsesPasswordLogin)
         {
             builder.Services.AddScoped<IPleasanterCredentialStore, PleasanterCredentialStore>();

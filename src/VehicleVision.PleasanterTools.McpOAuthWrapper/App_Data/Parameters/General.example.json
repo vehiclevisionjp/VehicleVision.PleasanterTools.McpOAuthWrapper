@@ -1,7 +1,15 @@
 {
   "Enabled": false,
   "EnableSse": true,
-  "Admin": { "Enabled": false, "AllowedUserIds": [], "EnableConnectorExport": false },
+  "Admin": {
+    "Enabled": false,
+    "EnableConnectorExport": false,
+    "AccessRules": {
+      "Allow": { "TenantIds": [], "TenantManagers": false, "DeptIds": [], "GroupIds": [], "GroupManagerIds": [], "UserIds": [] },
+      "Deny": { "TenantIds": [], "TenantManagers": false, "DeptIds": [], "GroupIds": [], "GroupManagerIds": [], "UserIds": [] }
+    }
+  },
+  "ToolSets": [],
   "Issuer": "https://localhost:7042/",
   "PleasanterUrl": "https://localhost/",
   "TenantId": 1,

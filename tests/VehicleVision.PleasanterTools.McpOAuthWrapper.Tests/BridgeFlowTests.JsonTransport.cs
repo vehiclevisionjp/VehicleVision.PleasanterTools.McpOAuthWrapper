@@ -12,6 +12,62 @@ public sealed partial class BridgeFlowTests
     private const string VpResource = "http://localhost/vp/";
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ToolSetsは管理者の条件で一覧を絞り拒否したツールを上流へ通さない(bool upstreamUsesSse)
+    {
+        using var factory = SessionFactory(new FakeVerifier(Alice), configure: options =>
+        {
+            options.Issuer = VpResource;
+            options.AllowIssuerSubPath = true;
+            options.McpPath = "/";
+            options.EnableSse = false;
+            var department = new McpToolSetOptions { Tools = ["GetSiteTemplates", "WriteRecord"] };
+            department.AccessRules.Allow.DeptIds = [4];
+            var excluded = new McpToolSetOptions { Tools = ["WriteRecord"] };
+            excluded.AccessRules.Allow.TenantIds = [1];
+            excluded.AccessRules.Deny.GroupManagerIds = [50];
+            options.ToolSets = [department, excluded];
+        });
+        factory.Sql("""
+            ALTER TABLE GroupMembers ADD Admin INTEGER DEFAULT 0;
+            UPDATE Users SET DeptId = 4 WHERE UserId = 1;
+            INSERT INTO Groups (TenantId, GroupId) VALUES (1, 50);
+            INSERT INTO GroupMembers (GroupId, DeptId, Admin) VALUES (50, 4, 1);
+            """);
+        using var browser = SessionBrowser(factory);
+        var token = await VpTokenAsync(browser);
+        const string result = """{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"GetSiteTemplates"},{"name":"WriteRecord"}],"nextCursor":"next"}}""";
+        factory.Upstream.ContentOverride = upstreamUsesSse
+            ? EventStream($"data: {result}\n\n")
+            : new StringContent(result, System.Text.Encoding.UTF8, "application/json");
+        using var list = VpRequest(HttpMethod.Post, token, """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
+        using var listing = await browser.SendAsync(list);
+        Assert.Equal(HttpStatusCode.OK, listing.StatusCode);
+        using var json = JsonDocument.Parse(await listing.Content.ReadAsStringAsync());
+        var response = json.RootElement.GetProperty("result");
+        Assert.Equal("GetSiteTemplates", Assert.Single(response.GetProperty("tools").EnumerateArray()).GetProperty("name").GetString());
+        Assert.Equal("next", response.GetProperty("nextCursor").GetString());
+
+        using var forbiddenCall = VpRequest(HttpMethod.Post, token, """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"WriteRecord"}}""");
+        using var denied = await browser.SendAsync(forbiddenCall);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Single(factory.Upstream.Keys);
+
+        using var duplicateName = VpRequest(HttpMethod.Post, token, """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"GetSiteTemplates","Name":"WriteRecord"}}""");
+        using var badRequest = await browser.SendAsync(duplicateName);
+        Assert.Equal(HttpStatusCode.BadRequest, badRequest.StatusCode);
+        Assert.Single(factory.Upstream.Keys);
+
+        factory.Upstream.ContentOverride = new StringContent("""{"jsonrpc":"2.0","id":1,"result":{"content":[]}}""",
+            System.Text.Encoding.UTF8, "application/json");
+        using var allowedCall = VpRequest(HttpMethod.Post, token, """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"GetSiteTemplates"}}""");
+        using var allowed = await browser.SendAsync(allowedCall);
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        Assert.Equal(2, factory.Upstream.Keys.Count);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData(true)]
     [InlineData(false)]

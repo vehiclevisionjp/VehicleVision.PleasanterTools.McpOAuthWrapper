@@ -9,7 +9,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, IHttpForwarder forwarder,
     HttpMessageInvoker client, SessionBinding sessions, Microsoft.Extensions.Localization.IStringLocalizer<UiText> text,
-    IAccessGate access, McpRateLimiter rateLimiter, ILogger<McpProxy> logger)
+    IAccessGate access, McpRateLimiter rateLimiter, ILogger<McpProxy> logger, McpToolPolicy toolPolicy)
 {
     public async Task ForwardAsync(HttpContext context)
     {
@@ -23,7 +23,8 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
         }
         if (!TryIdentity(context.User, out var tenantId, out var userId, out var ownerId) || tenantId != options.TenantId)
         { context.Response.StatusCode = 401; return; }
-        var user = await users.FindByIdAsync(tenantId, userId, cancellationToken);
+        var user = await users.FindForAccessRulesAsync(tenantId, userId, toolPolicy.NeedsDeptColumn,
+            toolPolicy.UsesTenantManagers, cancellationToken);
         if (user is null || !user.CanUseApi(options.DatabaseNow)
             || Stamp(user.ApiKey) != context.User.FindFirstValue("api_key_stamp"))
         { context.Response.StatusCode = 401; return; }
@@ -80,15 +81,41 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
         try
         {
             JsonElement? requestId = null;
+            HashSet<string>? listTools = null;
             if (bufferedBody is not null)
             {
+                if (toolPolicy.Enabled && PayloadLength(request.Headers, 0) is null)
+                {
+                    context.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType;
+                    return;
+                }
                 requestId = await McpJsonResponse.BufferRequestAsync(request, bufferedBody, forwardToken);
                 request.Body = bufferedBody;
+                if (toolPolicy.Enabled)
+                {
+                    var (list, tool) = McpToolPolicy.ReadRequest(bufferedBody, requestId);
+                    if (list || tool is not null)
+                    {
+                        var allowed = await toolPolicy.GetAllowedToolsAsync(user, forwardToken);
+                        if (tool is not null && !allowed.Contains(tool))
+                        {
+                            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                            await context.Response.WriteAsJsonAsync(new
+                            {
+                                jsonrpc = "2.0",
+                                id = requestId,
+                                error = new { code = -32000, message = text["AccessDenied"].Value }
+                            }, forwardToken);
+                            return;
+                        }
+                        listTools = list ? allowed : null;
+                    }
+                }
             }
 
             var error = await forwarder.SendAsync(context, options.PleasanterUrl, client,
                 new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromMinutes(10) },
-                new KeyTransformer(owner.ApiKey, upstreamSession, binding, sessions, convertResponse, requestId), forwardToken);
+                new KeyTransformer(owner.ApiKey, upstreamSession, binding, sessions, convertResponse, requestId, listTools), forwardToken);
             if (error == ForwarderError.None && context.Response.StatusCode is >= 200 and < 300)
             {
                 var response = context.Response;
@@ -138,7 +165,7 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
     }
 
     private sealed class KeyTransformer(string key, string? session, string binding, SessionBinding sessions,
-        bool convertResponse, JsonElement? requestId) : HttpTransformer
+        bool convertResponse, JsonElement? requestId, HashSet<string>? listTools) : HttpTransformer
     {
         public override async ValueTask TransformRequestAsync(HttpContext context, HttpRequestMessage request,
             string destinationPrefix, CancellationToken cancellationToken)
@@ -188,6 +215,17 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
                 }
             }
 
+            if (listTools is not null && response is not null && requestId is { } listId)
+            {
+                json = await McpToolPolicy.FilterListAsync(response.Content, json, listId, listTools, cancellationToken);
+                if (json is null)
+                {
+                    context.Response.StatusCode = StatusCodes.Status502BadGateway;
+                    context.Response.ContentLength = 0;
+                    return false;
+                }
+            }
+
             var result = await base.TransformResponseAsync(context, response, cancellationToken);
             context.Response.Headers.Remove("Set-Cookie");
             context.Response.Headers.Remove("WWW-Authenticate");
@@ -196,12 +234,12 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
                 context.Response.Headers["Mcp-Session-Id"] = sessions.Wrap(ids.First(), binding);
             }
 
-            if (!convertResponse || response?.IsSuccessStatusCode != true && !sse)
+            if (!convertResponse || response?.IsSuccessStatusCode != true && !sse && listTools is null)
             {
                 return result;
             }
 
-            if (!requestId.HasValue || sse)
+            if (!requestId.HasValue || json is not null)
             {
                 foreach (var header in new[] { "Content-Length", "Content-Encoding", "Content-Range", "Content-Type",
                              "Content-Digest", "Repr-Digest", "Digest", "Content-MD5", "ETag", "Last-Modified" })

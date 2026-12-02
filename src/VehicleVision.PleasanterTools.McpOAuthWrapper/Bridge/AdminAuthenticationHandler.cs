@@ -9,7 +9,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 internal sealed class AdminAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> schemeOptions,
     ILoggerFactory logger, UrlEncoder encoder, BridgeOptions bridge, IPleasanterSessionVerifier verifier,
-    IPleasanterUserStore users, IAccessGate access) : AuthenticationHandler<AuthenticationSchemeOptions>(schemeOptions, logger, encoder)
+    IPleasanterUserStore users, IAccessGate access, AccessGate evaluator) : AuthenticationHandler<AuthenticationSchemeOptions>(schemeOptions, logger, encoder)
 {
     internal const string SchemeName = "McpBridge.PleasanterAdmin";
     private bool _notLoggedIn;
@@ -38,14 +38,17 @@ internal sealed class AdminAuthenticationHandler(IOptionsMonitor<AuthenticationS
         var cancellationToken = Context.RequestAborted;
         var session = await verifier.VerifyAsync(cookie, clientIp, cancellationToken);
         _notLoggedIn = session.Status == SessionCheck.NotLoggedIn;
-        if (session.Status != SessionCheck.Verified || !bridge.Admin.AllowedUserIds.Contains(session.UserId)
+        if (session.Status != SessionCheck.Verified
             || session.TenantId is { } tenantId && tenantId != bridge.TenantId)
         {
             return AuthenticateResult.NoResult();
         }
-        var user = await users.FindByIdAsync(bridge.TenantId, session.UserId, cancellationToken);
+        var rules = bridge.Admin.AccessRules;
+        var user = await users.FindForAccessRulesAsync(bridge.TenantId, session.UserId,
+            rules.NeedsDeptColumn, rules.UsesTenantManagers, cancellationToken);
         if (user is null || !user.CanUseApi(bridge.DatabaseNow)
             || !string.Equals(user.LoginId, session.LoginId, StringComparison.OrdinalIgnoreCase)
+            || !(await evaluator.EvaluateAsync(user, [rules], cancellationToken))[0].IsAllowed
             || !(await access.CheckAsync(user, user, cancellationToken)).IsAllowed)
         {
             return AuthenticateResult.NoResult();
