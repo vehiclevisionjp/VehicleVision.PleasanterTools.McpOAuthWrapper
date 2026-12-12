@@ -64,6 +64,10 @@ Microsoft.IdentityModel.Protocols.OpenIdConnect 8.23.0 — MIT（既存の Micro
 https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/dev/LICENSE.txt
 SAML は未実装（#255）。部品の候補（Sustainsys.Saml2: MIT、ITfoxtec.Identity.Saml2: BSD-3-Clause。2026-12-01 に NuGet のメタデータで確認）は、採用を決めるまで依存に含めない。
 
+推移的な依存の固定（#286、参照日 2026-12-12）:
+Microsoft.Bcl.Cryptography 10.0.16 — MIT（Microsoft.Data.SqlClient と Microsoft.IdentityModel.Tokens が推移的に伴う。脆弱性 GHSA-jhxf-6qff-p2jg の修正版へ固定している）
+https://www.nuget.org/packages/Microsoft.Bcl.Cryptography/10.0.16
+
 証明書のクラウド取得用の直接依存（参照日: 2026-10-10）:
 Azure.Identity / Azure.Security.KeyVault.Secrets — MIT
 https://github.com/Azure/azure-sdk-for-net/blob/main/LICENSE.txt
