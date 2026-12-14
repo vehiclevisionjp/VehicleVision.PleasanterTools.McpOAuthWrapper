@@ -114,7 +114,7 @@ Components:
   Microsoft.AspNetCore.DataProtection.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.AspNetCore.DataProtection.StackExchangeRedis 11.0.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.Bcl.AsyncInterfaces 10.0.10  [© Microsoft Corporation. All rights reserved.]
-  Microsoft.Bcl.Cryptography 10.0.15  [© Microsoft Corporation. All rights reserved.]
+  Microsoft.Bcl.Cryptography 10.0.16  [© Microsoft Corporation. All rights reserved.]
   Microsoft.Extensions.Configuration.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.Extensions.DependencyInjection.Abstractions 11.0.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.Extensions.DependencyModel 10.0.15  [© Microsoft Corporation. All rights reserved.]
