@@ -37,8 +37,8 @@
       },
       "Microsoft.Bcl.Cryptography": {
         "type": "Transitive",
-        "resolved": "10.0.15",
-        "contentHash": "hJw6ERV3MBPjI/nhGPAUQMLBhc0xu2UPxcUuKPgrhsGiV0uKEcZknXICvo14PL+v37U9SdZFCUYo19qbkvLg3A=="
+        "resolved": "10.0.16",
+        "contentHash": "RwBTKBhOWE9vu8iX9RQPoEooRSaBwGdQMK+fRRjzan21cmjstnitC5d31xmxzdtXnpxXSFVhw1GZFOIo7NTHkA=="
       },
       "Microsoft.CodeCoverage": {
         "type": "Transitive",
@@ -241,10 +241,11 @@
       "apikey-issuer": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Bcl.Cryptography": "[10.0.16, )",
           "Microsoft.Data.SqlClient": "[8.0.0, )",
           "MySqlConnector": "[3.0.0, )",
           "Npgsql": "[11.0.0, )",
-          "VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules": "[0.4.0, )"
+          "VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules": "[0.5.1, )"
         }
       },
       "vehiclevision.pleasantertools.mcpoauthwrapper.accessrules": {
