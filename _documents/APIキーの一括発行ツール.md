@@ -50,7 +50,7 @@ dotnet build src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer -c R
 
 **グループの扱い**: 子グループの所属者は、親グループの所属者でもあります。たとえば、許可に親グループ G1 を書くと、G1 の子や孫のグループに属する人（直接の所属、または所属する組織経由）も対象です。拒否に子グループを書くと、その子グループの人だけを外し、親グループにだけ属する人は外しません。
 
-- 入れ子は、グループの親子関係の表（`GroupChildren`、`GroupId` が親・`ChildId` が子）と、直接の所属（`GroupMembers` の `ChildGroup = false` の行）から、親へ向けてツール自身が展開します。本体が展開して持つ行（`ChildGroup = true`）は、更新が遅れうるため使いません。無効なグループ（`Groups.Disabled`）は所属にも経路にもなりません
+- 入れ子は、グループの親子関係の表（`GroupChildren`、`GroupId` が親・`ChildId` が子）と、直接の所属（`GroupMembers` の `ChildGroup = false` の行）から、親へ向けてツール自身が展開します。本体が展開して持つ行（`ChildGroup = true`）は使いません（本体はグループの CSV インポートではこの行を作らないため。[導入手順](導入手順.md) の許可・拒否リストの節）。無効なグループ（`Groups.Disabled`）は所属にも経路にもなりません
 - 循環は訪問済みの集合で止めます。深さまたは件数が上限を超えて判定できない人は、安全側で**対象から外します**（予行の内訳の `groupLimitExceeded`）
 - グループの規則がないときは、グループの表を読みません（読み取り用に権限も要りません）
 

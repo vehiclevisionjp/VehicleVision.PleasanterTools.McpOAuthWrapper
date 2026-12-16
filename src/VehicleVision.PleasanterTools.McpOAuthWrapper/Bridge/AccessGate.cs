@@ -47,7 +47,7 @@ public sealed class PleasanterGroupStore(IPleasanterConnectionFactory factory, R
 
     public async Task<IReadOnlyCollection<int>> ReadDirectGroupIdsAsync(int tenantId, int userId, int deptId, CancellationToken cancellationToken)
     {
-        // ChildGroup = true は、子グループの所属者を展開して持った行（本体が更新し、遅れうる）。使わず、親子関係から自分で展開する。
+        // ChildGroup = true は、子グループの所属者を展開して持った行。本体はグループの CSV インポートではこの行を作らないため（#303）、使わず、親子関係から自分で展開する。
         // 識別子は固定値、値は必ずパラメーター。組織が 0（所属なし）のときは組織の条件を付けない。
         var sql = $"SELECT DISTINCT m.{Quote("GroupId")} FROM {Quote("GroupMembers")} m "
             + $"INNER JOIN {Quote("Groups")} g ON g.{Quote("GroupId")} = m.{Quote("GroupId")} "
