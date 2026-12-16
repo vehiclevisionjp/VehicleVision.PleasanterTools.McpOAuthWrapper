@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
+using VehicleVision.PleasanterTools.SessionLink;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
 

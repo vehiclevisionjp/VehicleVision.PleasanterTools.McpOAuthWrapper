@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
+using VehicleVision.PleasanterTools.SessionLink;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers;
@@ -25,7 +26,7 @@ public sealed record ConsentView(string ClientName, string RedirectUri, string A
 [RequestSizeLimit(16384)]
 public sealed partial class AuthorizationController(BridgeOptions options, IPleasanterUserStore users,
     IOpenIddictApplicationManager applications, LoginGuard guard, IBridgeState state, IDataProtectionProvider protection,
-    Microsoft.Extensions.Localization.IStringLocalizer<UiText> text, IPleasanterSessionVerifier verifier, IPleasanterApiKeyCreator creator,
+    Microsoft.Extensions.Localization.IStringLocalizer<UiText> text, PleasanterSsoClient sso, IPleasanterApiKeyCreator creator,
     ILogger<AuthorizationController> logger, IAccessGate access, PasswordLoginService? passwordLogin = null)
     : Controller
 {
@@ -135,7 +136,8 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         if (check.Status != SessionCheck.Verified)
         {
             // 内部ログでは API 無効（403）と想定外の応答を区別し、利用者には一般的な案内だけを返す。
-            logger.LogWarning("Pleasanter の本人確認ができません（{Status}）。API の有効化・テナントと利用者の API 禁止・IP 制限・接続先を確認してください。", check.Status);
+            logger.LogWarning("Pleasanter の本人確認ができません（{Status}、{Reason}）。API の有効化・テナントと利用者の API 禁止・IP 制限・接続先を確認してください。",
+                check.Status, check.FailureReason);
             return View("Consent", ViewFor(info, text["SessionUnavailable"].Value));
         }
 
@@ -361,7 +363,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
                 || (check.TenantId is { } tenant && tenant != identity.TenantId))
             {
                 await state.ConsumeConsentAsync(identity.Nonce, cancellationToken);
-                logger.LogWarning("同意の確定時に Pleasanter のログイン状態が変わっていたため拒否しました（{Status}）。", check.Status);
+                logger.LogWarning("同意の確定時に Pleasanter のログイン状態が変わっていたため拒否しました（{Status}、{Reason}）。", check.Status, check.FailureReason);
                 return View("Consent", ViewFor(info, text["SessionChanged"].Value));
             }
         }
@@ -479,24 +481,16 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
             OidcLoginUrl: options.UsesOidcLogin ? Request.PathBase + "/account/oidc" : null, OidcLabel: options.Oidc.DisplayName);
     }
 
-    // 転送を許した Cookie だけを組み立てて本人を確認する。クライアント IP は信頼できるプロキシ経由の値だけを渡す。
+    // 転送を許した Cookie だけで本人を確認する（Cookie の選別と本人確認は SessionLink。#283）。
+    // クライアント IP は信頼できるプロキシ経由の値だけを渡す。認証 Cookie がなければ Pleasanter を呼ばずに未ログインを返す。
     private async Task<(SessionResult Result, bool CookieSent)> CheckSessionAsync(CancellationToken cancellationToken)
     {
-        var cookie = PleasanterSessionCookies.Select(Request.Headers.Cookie.Select(x => x ?? ""), options.PleasanterSession.CookieName);
-        if (cookie is null)
-        {
-            return (new SessionResult(SessionCheck.NotLoggedIn), false);
-        }
-
-        string? clientIp = null;
-        if (options.UsesTrustedProxy && HttpContext.Connection.RemoteIpAddress is { } address)
-        {
-            clientIp = (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
-        }
-
-        _sessionCookie = cookie;
-        _sessionClientIp = clientIp;
-        return (await verifier.VerifyAsync(cookie, clientIp, cancellationToken), true);
+        var headers = Request.Headers.Cookie.Select(x => x ?? "").ToList();
+        var clientIp = BridgeSetup.TrustedClientIp(options, HttpContext);
+        // createapikey へ渡す Cookie も、本人確認と同じ選別で組み立てる。
+        _sessionCookie = sso.GetForwardingCookie(headers);
+        _sessionClientIp = clientIp?.ToString();
+        return (await sso.VerifyAsync(headers, clientIp, cancellationToken), _sessionCookie is not null);
     }
 
     // 応答のテナントと ID、ログイン ID を Users と突き合わせる。一致しなければ null。
@@ -508,7 +502,8 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
 
         var user = await users.FindByIdAsync(options.TenantId, check.UserId, cancellationToken);
-        if (user is null || (check.LoginId.Length > 0 && !string.Equals(user.LoginId, check.LoginId, StringComparison.OrdinalIgnoreCase)))
+        // SessionLink はログイン ID のない応答を確認済みにしないので、ログイン ID は常に照合する。
+        if (user is null || !string.Equals(user.LoginId, check.LoginId, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }

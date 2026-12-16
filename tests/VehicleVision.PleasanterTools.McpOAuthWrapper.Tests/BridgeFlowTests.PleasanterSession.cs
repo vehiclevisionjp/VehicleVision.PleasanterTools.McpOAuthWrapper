@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
+using VehicleVision.PleasanterTools.SessionLink;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
 
@@ -23,8 +24,7 @@ public sealed partial class BridgeFlowTests
             configure?.Invoke(o);
         }, configureServices: s =>
         {
-            s.RemoveAll<IPleasanterSessionVerifier>();
-            s.AddSingleton<IPleasanterSessionVerifier>(verifier);
+            UseFakePleasanter(s, verifier);
             services?.Invoke(s);
         });
 
@@ -207,11 +207,12 @@ public sealed partial class BridgeFlowTests
     [Fact]
     public async Task 信頼するプロキシ経由の利用者のIPだけをPleasanterへ渡し既定では渡さない()
     {
-        using var untrusted = SessionFactory(new FakeVerifier(Alice));
+        var untrustedVerifier = new FakeVerifier(Alice);
+        using var untrusted = SessionFactory(untrustedVerifier);
         using (var browser = SessionBrowser(untrusted))
         {
             await PageAsync(browser, await SessionLandingAsync(browser));
-            Assert.Null(((FakeVerifier)untrusted.Services.GetRequiredService<IPleasanterSessionVerifier>()).LastIp);
+            Assert.Null(untrustedVerifier.LastIp);
         }
 
         var verifier = new FakeVerifier(Alice);
@@ -292,6 +293,33 @@ public sealed partial class BridgeFlowTests
         // 区切り・制御文字・空白を含む値は渡さない。
         Assert.Null(PleasanterSessionCookies.Select([".AspNetCore.Cookies=a\\b"], ".AspNetCore.Cookies"));
         Assert.Null(PleasanterSessionCookies.Select([".AspNetCore.Cookies=" + new string('a', 9000)], ".AspNetCore.Cookies"));
+        // 値 1 つあたりの上限（SessionLink の既定 4096 文字）を超える Cookie があれば、何も転送しない。
+        Assert.Null(PleasanterSessionCookies.Select([".AspNetCore.Cookies=" + new string('a', 4097)], ".AspNetCore.Cookies"));
+        Assert.NotNull(PleasanterSessionCookies.Select([".AspNetCore.Cookies=" + new string('a', 4096)], ".AspNetCore.Cookies"));
+    }
+
+    [Fact]
+    public async Task 値が長すぎる認証Cookieは転送せずPleasanterを呼ばずにログインへ転送する()
+    {
+        var verifier = new FakeVerifier(Alice);
+        using var factory = SessionFactory(verifier);
+        using var browser = SessionBrowser(factory, cookie: ".AspNetCore.Cookies=" + new string('a', 4097));
+        using var response = await browser.GetAsync(await SessionLandingAsync(browser));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.StartsWith("/users/login?ReturnUrl=", response.Headers.Location!.OriginalString);
+        Assert.Equal(0, verifier.Calls);
+    }
+
+    [Fact]
+    public async Task 本人確認はSessionLinkを通して設定のCookie名だけをapi_users_getへ渡す()
+    {
+        var verifier = new FakeVerifier(Alice);
+        using var factory = SessionFactory(verifier, configure: o => o.PleasanterSession.CookieName = "Custom.Auth");
+        using var browser = SessionBrowser(factory, cookie: ".AspNetCore.Cookies=other; Custom.Auth=mine; Custom.AuthC1=part");
+        var consent = await PageAsync(browser, await SessionLandingAsync(browser));
+        Assert.Contains("name=\"ticket\"", consent);
+        Assert.EndsWith("/api/users/get", verifier.LastUri);
+        Assert.Equal("Custom.Auth=mine; Custom.AuthC1=part", verifier.LastCookie);
     }
 
     [Theory]
@@ -307,14 +335,16 @@ public sealed partial class BridgeFlowTests
     [InlineData(200, """{"StatusCode":200,"Response":{"TotalCount":1,"Data":[{"LoginId":"alice"}]}}""", SessionCheck.Failed)]
     [InlineData(200, """{"StatusCode":200,"Response":{"TotalCount":1,"Data":[{"UserId":0}]}}""", SessionCheck.Failed)]
     [InlineData(200, """{"StatusCode":200,"Response":{"TotalCount":1,"Data":[{"UserId":5,"TenantId":"x"}]}}""", SessionCheck.Failed)]
+    [InlineData(200, """{"StatusCode":200,"Response":{"TotalCount":1,"Data":[{"UserId":5,"TenantId":1}]}}""", SessionCheck.Failed)]
+    [InlineData(200, """{"StatusCode":200,"Response":{"TotalCount":1,"Data":[{"UserId":5,"LoginId":" ","TenantId":1}]}}""", SessionCheck.Failed)]
     [InlineData(200, """{"StatusCode":401,"Response":{"TotalCount":1,"Data":[{"UserId":5}]}}""", SessionCheck.Failed)]
     [InlineData(200, "<html>login</html>", SessionCheck.Failed)]
     [InlineData(200, "[]", SessionCheck.Failed)]
     public async Task 本人確認の応答のステータス件数IDを検証する(int status, string body, SessionCheck expected)
     {
         var handler = new RecordingHandler((HttpStatusCode)status, body);
-        var verifier = new PleasanterSessionVerifier(new BridgeOptions { PleasanterUrl = "http://pleasanter:8080/" }, handler);
-        var result = await verifier.VerifyAsync(".AspNetCore.Cookies=abc", null, CancellationToken.None);
+        using var verifier = Sso(handler);
+        var result = await verifier.VerifyAsync([".AspNetCore.Cookies=abc"], null, CancellationToken.None);
         Assert.Equal(expected, result.Status);
         if (expected == SessionCheck.Verified)
         {
@@ -327,9 +357,9 @@ public sealed partial class BridgeFlowTests
     {
         var handler = new RecordingHandler(HttpStatusCode.OK,
             """{"StatusCode":200,"Response":{"TotalCount":1,"Data":[{"UserId":5,"LoginId":"alice"}]}}""", setCookie: "Pleasanter_SessionGuid=fresh; path=/");
-        var verifier = new PleasanterSessionVerifier(new BridgeOptions { PleasanterUrl = "http://pleasanter:8080/" }, handler);
-        await verifier.VerifyAsync(".AspNetCore.Cookies=first", "203.0.113.7", CancellationToken.None);
-        await verifier.VerifyAsync(".AspNetCore.Cookies=second", null, CancellationToken.None);
+        using var verifier = Sso(handler);
+        await verifier.VerifyAsync([".AspNetCore.Cookies=first; other=1"], IPAddress.Parse("203.0.113.7"), CancellationToken.None);
+        await verifier.VerifyAsync([".AspNetCore.Cookies=second"], null, CancellationToken.None);
         Assert.Equal(2, handler.Requests.Count);
         var first = handler.Requests[0];
         Assert.Equal(HttpMethod.Post, first.Method);
@@ -344,16 +374,57 @@ public sealed partial class BridgeFlowTests
         Assert.Null(handler.Requests[1].ForwardedFor);
     }
 
+    // SessionLink 0.6.0 で、未ログインの理由が None から NoCookie・Unauthorized に分かれた（#304）。
+    // ラッパーは Status（NotLoggedIn）だけでログインへの転送を決めるので、どちらでも従来どおりログインへ送る。
+    [Theory]
+    [InlineData("", HttpStatusCode.OK, SessionCheck.NotLoggedIn, SessionFailureReason.NoCookie, 0)]
+    [InlineData("Pleasanter_SessionGuid=only-guid", HttpStatusCode.OK, SessionCheck.NotLoggedIn, SessionFailureReason.NoCookie, 0)]
+    [InlineData(".AspNetCore.Cookies=abc", HttpStatusCode.Unauthorized, SessionCheck.NotLoggedIn, SessionFailureReason.Unauthorized, 1)]
+    [InlineData(".AspNetCore.Cookies=abc", HttpStatusCode.Forbidden, SessionCheck.ApiUnavailable, SessionFailureReason.None, 1)]
+    public async Task 未ログインの理由はCookieなしと401で区別しStatusは変わらない(
+        string cookie, HttpStatusCode status, SessionCheck expected, SessionFailureReason reason, int requests)
+    {
+        var handler = new RecordingHandler(status, "");
+        using var verifier = Sso(handler);
+        var result = await verifier.VerifyAsync([cookie], null, CancellationToken.None);
+        Assert.Equal(expected, result.Status);
+        Assert.Equal(reason, result.FailureReason);
+        Assert.Equal(requests, handler.Requests.Count);
+    }
+
     [Fact]
     public async Task 大きすぎる応答や通信の失敗は失敗として扱う()
     {
         var big = new RecordingHandler(HttpStatusCode.OK, new string(' ', 300000) + """{"StatusCode":200}""");
-        var verifier = new PleasanterSessionVerifier(new BridgeOptions { PleasanterUrl = "http://pleasanter:8080/" }, big);
-        Assert.Equal(SessionCheck.Failed, (await verifier.VerifyAsync("a=b", null, CancellationToken.None)).Status);
-        var broken = new PleasanterSessionVerifier(new BridgeOptions { PleasanterUrl = "http://pleasanter:8080/" },
-            new RecordingHandler(HttpStatusCode.OK, "", throwError: true));
-        Assert.Equal(SessionCheck.Failed, (await broken.VerifyAsync("a=b", null, CancellationToken.None)).Status);
+        using var verifier = Sso(big);
+        var tooLarge = await verifier.VerifyAsync([".AspNetCore.Cookies=b"], null, CancellationToken.None);
+        Assert.Equal(SessionCheck.Failed, tooLarge.Status);
+        Assert.Equal(SessionFailureReason.ResponseTooLarge, tooLarge.FailureReason);
+        using var broken = Sso(new RecordingHandler(HttpStatusCode.OK, "", throwError: true));
+        var unreachable = await broken.VerifyAsync([".AspNetCore.Cookies=b"], null, CancellationToken.None);
+        Assert.Equal(SessionCheck.Failed, unreachable.Status);
+        Assert.Equal(SessionFailureReason.Unreachable, unreachable.FailureReason);
     }
+
+    [Fact]
+    public void SessionLinkの設定はラッパーの検証済みの設定から作る()
+    {
+        var options = BridgeSetup.SsoOptions(new BridgeOptions
+        {
+            PleasanterUrl = "https://pleasanter.example/",
+            PleasanterSession = new PleasanterSessionOptions { CookieName = "Custom.Auth", TimeoutSeconds = 7 }
+        });
+        Assert.Equal(new Uri("https://pleasanter.example/"), options.BaseUrl);
+        Assert.Equal("Custom.Auth", options.CookieName);
+        Assert.Equal(TimeSpan.FromSeconds(7), options.Timeout);
+        Assert.False(options.AllowInternalHttp);
+        Assert.False(options.StrictVerification);
+        Assert.Empty(options.AdditionalCookieNames);
+        Assert.True(BridgeSetup.SsoOptions(new BridgeOptions { PleasanterUrl = "http://pleasanter:8080/" }).AllowInternalHttp);
+    }
+
+    private static PleasanterSsoClient Sso(HttpMessageHandler handler) =>
+        new(BridgeSetup.SsoOptions(new BridgeOptions { PleasanterUrl = "http://pleasanter:8080/" }), handler);
 
     [Theory]
     [InlineData(false)]
@@ -395,19 +466,46 @@ public sealed partial class BridgeFlowTests
         Assert.Contains("style-src 'self'", Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
     }
 
-    private sealed class FakeVerifier(SessionResult result) : IPleasanterSessionVerifier
+    // SessionLink の PleasanterSsoClient（本物）を、偽の Pleasanter（HttpMessageHandler）へ向けて登録する。
+    // Cookie の選別・本人確認の応答の解釈は SessionLink のまま通り、ラッパーとの結合を確かめる。
+    private static void UseFakePleasanter(IServiceCollection services, FakeVerifier verifier)
+    {
+        services.RemoveAll<PleasanterSsoClient>();
+        services.AddSingleton(provider => new PleasanterSsoClient(BridgeSetup.SsoOptions(provider.GetRequiredService<BridgeOptions>()), verifier));
+    }
+
+    // 偽の Pleasanter の POST /api/users/get。Result の状態を、本体と同じ形の応答（401・403・500・本人行の JSON）にして返す。
+    private sealed class FakeVerifier(SessionResult result) : HttpMessageHandler
     {
         public SessionResult Result { get; set; } = result;
         public string? LastCookie { get; private set; }
         public string? LastIp { get; private set; }
+        public string? LastUri { get; private set; }
         public int Calls { get; private set; }
 
-        public Task<SessionResult> VerifyAsync(string cookieHeader, string? clientIp, CancellationToken cancellationToken)
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Calls++;
-            LastCookie = cookieHeader;
-            LastIp = clientIp;
-            return Task.FromResult(Result);
+            LastUri = request.RequestUri!.AbsolutePath;
+            LastCookie = request.Headers.TryGetValues("Cookie", out var cookie) ? string.Join("; ", cookie) : null;
+            LastIp = request.Headers.TryGetValues("X-Forwarded-For", out var xff) ? xff.Single() : null;
+            var status = Result.Status switch
+            {
+                SessionCheck.Verified => HttpStatusCode.OK,
+                SessionCheck.NotLoggedIn => HttpStatusCode.Unauthorized,
+                SessionCheck.ApiUnavailable => HttpStatusCode.Forbidden,
+                _ => HttpStatusCode.InternalServerError
+            };
+            var row = new Dictionary<string, object> { ["UserId"] = Result.UserId, ["LoginId"] = Result.LoginId };
+            if (Result.TenantId is { } tenant)
+            {
+                row["TenantId"] = tenant;
+            }
+
+            var body = status == HttpStatusCode.OK
+                ? System.Text.Json.JsonSerializer.Serialize(new { StatusCode = 200, Response = new { TotalCount = 1, Data = new[] { row } } })
+                : "";
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
         }
     }
 

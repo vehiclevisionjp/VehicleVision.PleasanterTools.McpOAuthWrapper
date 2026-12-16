@@ -21,6 +21,7 @@ public sealed partial class PathBaseMiddleware(RequestDelegate next, string path
         var request = context.Request;
         if (request.PathBase.HasValue && string.Equals(request.PathBase.Value, _base.Value, StringComparison.OrdinalIgnoreCase))
         {
+            NormalizeRoot(request);
             return next(context);
         }
 
@@ -52,6 +53,15 @@ public sealed partial class PathBaseMiddleware(RequestDelegate next, string path
             request.PathBase = request.PathBase.Add(_base);
         }
 
+        NormalizeRoot(request);
         return next(context);
+    }
+
+    private void NormalizeRoot(HttpRequest request)
+    {
+        if (mcpPath == "/" && !request.Path.HasValue)
+        {
+            request.Path = "/";
+        }
     }
 }

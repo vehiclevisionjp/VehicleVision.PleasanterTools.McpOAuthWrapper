@@ -18,6 +18,10 @@ Scope
   wwwroot/account/assets/fonts/licenses/ZenMaruGothic-OFL.txt and ZenKakuGothicNew-OFL.txt,
   which are shipped next to the fonts; the origin (DesignReference 2.4, commit
   0730ea9) is in fonts/SOURCE.json.
+- Not covered as third-party: VehicleVision.PleasanterTools.SessionLink (the
+  login-reuse mode's cookie verification, Issue #283), which is a component of
+  the same copyright holder and is provided together with the wrapper under
+  the wrapper's license (see NOTICE and LICENSING.md).
 - Not covered: the bulk API key issuer (src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer,
   Issue #215), which is not part of the ZIP and uses the same database driver
   packages (Npgsql, MySqlConnector, Microsoft.Data.SqlClient) without any new

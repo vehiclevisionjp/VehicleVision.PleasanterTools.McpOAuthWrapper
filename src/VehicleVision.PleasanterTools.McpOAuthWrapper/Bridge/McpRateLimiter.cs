@@ -1,6 +1,7 @@
 using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
@@ -15,24 +16,31 @@ public sealed class McpRateLimitOptions
     public const int MaxWindowSeconds = 3600;
 
     /// <summary>窓の長さ（秒）。固定窓。既定 60（= 1 分あたり）。</summary>
+    [BindRequired]
     public int WindowSeconds { get; set; } = 60;
 
     /// <summary>利用者（ログインした本人の数値 UserId）ごとの、窓あたりのリクエスト数。0 は無制限。</summary>
+    [BindRequired]
     public int PerUserPerWindow { get; set; }
 
     /// <summary>利用者ごとの 1 日あたりのリクエスト数。0 は無制限。日の区切りは DayTimeZoneId。</summary>
+    [BindRequired]
     public int PerUserPerDay { get; set; }
 
     /// <summary>利用者ごとの同時実行数（SSE などの長い通信を含む）。インスタンスごとに数える。0 は無制限。</summary>
+    [BindRequired]
     public int MaxConcurrentPerUser { get; set; }
 
     /// <summary>全体（テナントの全利用者）の、窓あたりのリクエスト数。KVS 利用時は全インスタンスで共有する。0 は無制限。</summary>
+    [BindRequired]
     public int GlobalPerWindow { get; set; }
 
     /// <summary>全体の同時実行数。インスタンスごとに数える。0 は無制限。</summary>
+    [BindRequired]
     public int MaxConcurrentGlobal { get; set; }
 
     /// <summary>1 日の区切りのタイムゾーン（既定 UTC。日本時間なら Asia/Tokyo）。</summary>
+    [BindRequired]
     public string DayTimeZoneId { get; set; } = "UTC";
 
     [System.Text.Json.Serialization.JsonIgnore]
@@ -202,53 +210,87 @@ public sealed class McpRateLimiter
     private static readonly TimeSpan LogInterval = TimeSpan.FromMinutes(1);
     private const int MaxLogKeys = 10000;
 
-    private readonly McpRateLimitOptions limits;
+    private readonly McpRateLimitPolicy defaultPolicy;
+    private readonly McpRateLimitSettings? settings;
     private readonly IRateLimitStore store;
     private readonly ILogger<McpRateLimiter> logger;
     private readonly TimeProvider time;
-    private readonly TimeZoneInfo zone;
     private readonly object gate = new();
     private readonly Dictionary<int, int> perUser = [];
     private readonly Dictionary<string, DateTimeOffset> lastLogged = [];
     private int global;
     private long breakerUntilTicks;
+    private long rejectedCount;
+    private long storeFailureCount;
+    private long authenticatedRequests;
+    private long requestBytes;
+    private long responseBytes;
+    private long unmeasuredRequests;
+    private long unmeasuredResponses;
 
     public McpRateLimiter(BridgeOptions options, IRateLimitStore store, ILogger<McpRateLimiter> logger, TimeProvider? clock = null)
+        : this(options, store, logger, clock, null) { }
+
+    internal McpRateLimiter(BridgeOptions options, IRateLimitStore store, ILogger<McpRateLimiter> logger,
+        TimeProvider? clock, McpRateLimitSettings? settings)
     {
-        limits = options.McpRateLimit;
+        defaultPolicy = new McpRateLimitPolicy(options.McpRateLimit);
+        this.settings = settings;
         this.store = store;
         this.logger = logger;
         time = clock ?? TimeProvider.System;
-        zone = TimeZoneInfo.FindSystemTimeZoneById(limits.DayTimeZoneId);
         Meter.CreateObservableGauge("mcp.ratelimit.in_flight", () => Volatile.Read(ref global),
-            description: "このインスタンスで処理中の MCP 通信の数（同時実行の制限が有効なときだけ数える）");
+            description: "このインスタンスで処理中の MCP 通信の数");
     }
 
-    public bool IsActive => limits.IsActive;
+    public bool IsActive => Policy.Limits.IsActive;
+
+    private McpRateLimitPolicy Policy => settings?.Current ?? defaultPolicy;
+
+    internal McpTrafficSnapshot GetSnapshot() => new(Policy.Limits, Volatile.Read(ref global),
+        Interlocked.Read(ref rejectedCount), Interlocked.Read(ref storeFailureCount),
+        Volatile.Read(ref breakerUntilTicks) > time.GetUtcNow().UtcTicks, store is Kvs.KvsRateLimitStore,
+        Interlocked.Read(ref authenticatedRequests), Interlocked.Read(ref requestBytes) / 4,
+        Interlocked.Read(ref responseBytes) / 4, Interlocked.Read(ref unmeasuredRequests), Interlocked.Read(ref unmeasuredResponses));
+
+    internal void RecordAuthenticatedRequest() => Interlocked.Increment(ref authenticatedRequests);
+
+    internal void RecordPayload(long? requestSize, long? responseSize)
+    {
+        if (requestSize is { } input)
+        {
+            Interlocked.Add(ref requestBytes, input);
+        }
+        else
+        {
+            Interlocked.Increment(ref unmeasuredRequests);
+        }
+        if (responseSize is { } output)
+        {
+            Interlocked.Add(ref responseBytes, output);
+        }
+        else
+        {
+            Interlocked.Increment(ref unmeasuredResponses);
+        }
+    }
 
     public async Task<McpRateLimitLease> AcquireAsync(int tenantId, int userId, CancellationToken cancellationToken)
     {
-        if (!IsActive)
+        var policy = Policy;
+        var limits = policy.Limits;
+        if (TryEnter(userId, limits) is { } kind)
         {
-            return McpRateLimitLease.None;
+            return Reject(kind, 5, userId);
         }
 
+        var lease = new McpRateLimitLease(() => Leave(userId), "", 0);
         var now = time.GetUtcNow();
-        var trackConcurrency = limits.MaxConcurrentPerUser > 0 || limits.MaxConcurrentGlobal > 0;
-        if (trackConcurrency)
-        {
-            var kind = TryEnter(userId);
-            if (kind is not null)
-            {
-                return Reject(kind, 5, userId);
-            }
-        }
-
-        var lease = new McpRateLimitLease(trackConcurrency ? () => Leave(userId) : null, "", 0);
         try
         {
-            if (Volatile.Read(ref breakerUntilTicks) <= now.UtcTicks
-                && await CheckWindowsAsync(tenantId, userId, now, cancellationToken) is { } rejected)
+            if ((limits.PerUserPerWindow > 0 || limits.PerUserPerDay > 0 || limits.GlobalPerWindow > 0)
+                && Volatile.Read(ref breakerUntilTicks) <= now.UtcTicks
+                && await CheckWindowsAsync(policy, tenantId, userId, now, cancellationToken) is { } rejected)
             {
                 lease.Dispose();
                 return Reject(rejected.Kind, rejected.RetryAfter, userId);
@@ -263,8 +305,10 @@ public sealed class McpRateLimiter
         return lease;
     }
 
-    private async Task<(string Kind, int RetryAfter)?> CheckWindowsAsync(int tenantId, int userId, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<(string Kind, int RetryAfter)?> CheckWindowsAsync(McpRateLimitPolicy policy,
+        int tenantId, int userId, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        var limits = policy.Limits;
         try
         {
             var window = Math.DivRem(now.ToUnixTimeSeconds(), limits.WindowSeconds, out var elapsed);
@@ -278,7 +322,7 @@ public sealed class McpRateLimiter
 
             if (limits.PerUserPerDay > 0)
             {
-                var (day, retry) = DayBucket(now);
+                var (day, retry) = DayBucket(now, policy.Zone);
                 if (await store.IncrementAsync($"rl:{tenantId}:d:u:{userId}:{day}", TimeSpan.FromSeconds(retry + 3600), cancellationToken) > limits.PerUserPerDay)
                 {
                     return ("user-day", retry);
@@ -301,6 +345,7 @@ public sealed class McpRateLimiter
         {
             // 計数の保存先の障害で MCP を止めない。種類名だけを記録する（接続文字列などを含みうるメッセージは出さない）。
             Interlocked.Exchange(ref breakerUntilTicks, (now + BreakerSpan).UtcTicks);
+            Interlocked.Increment(ref storeFailureCount);
             StoreFailures.Add(1);
             if (ShouldLog("store", 0, now))
             {
@@ -313,7 +358,7 @@ public sealed class McpRateLimiter
     }
 
     // 日の区切りは設定のタイムゾーン。キーに使う日付と、次の区切りまでの秒数を返す。
-    private (string Day, int RetrySeconds) DayBucket(DateTimeOffset now)
+    private static (string Day, int RetrySeconds) DayBucket(DateTimeOffset now, TimeZoneInfo zone)
     {
         var local = TimeZoneInfo.ConvertTime(now, zone);
         var nextLocal = local.Date.AddDays(1);
@@ -331,7 +376,7 @@ public sealed class McpRateLimiter
         return (local.ToString("yyyyMMdd", CultureInfo.InvariantCulture), retry);
     }
 
-    private string? TryEnter(int userId)
+    private string? TryEnter(int userId, McpRateLimitOptions limits)
     {
         lock (gate)
         {
@@ -374,6 +419,7 @@ public sealed class McpRateLimiter
 
     private McpRateLimitLease Reject(string kind, int retryAfter, int userId)
     {
+        Interlocked.Increment(ref rejectedCount);
         Rejected.Add(1, new KeyValuePair<string, object?>("kind", kind));
         if (ShouldLog(kind, userId, time.GetUtcNow()))
         {
@@ -423,3 +469,7 @@ public sealed class McpRateLimiter
         await context.Response.WriteAsync(JsonSerializer.Serialize(body), context.RequestAborted);
     }
 }
+
+internal sealed record McpTrafficSnapshot(McpRateLimitOptions Limits, int InFlight, long Rejected, long StoreFailures,
+    bool BypassingWindowLimits, bool SharedCounters, long AuthenticatedRequests, long ApproximateRequestTokens,
+    long ApproximateResponseTokens, long UnmeasuredRequests, long UnmeasuredResponses);

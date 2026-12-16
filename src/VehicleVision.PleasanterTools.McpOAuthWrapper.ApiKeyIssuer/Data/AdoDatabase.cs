@@ -94,7 +94,7 @@ public sealed class AdoUserDirectory(Dbms dbms, string connectionString, int com
             }
         }
 
-        // ChildGroup = true は、子グループの所属者を展開して持った行（更新が遅れうる）。直接所属の行だけを使う。
+        // ChildGroup = true は、子グループの所属者を展開して持った行。本体はグループの CSV インポートではこの行を作らないため（#303）、直接所属の行だけを使う。
         var members = new List<(int, int, int)>();
         await using (var reader = await ExecuteReaderAsync(connection,
             $"SELECT m.{Q("GroupId")}, m.{Q("DeptId")}, m.{Q("UserId")} FROM {Q("GroupMembers")} m "

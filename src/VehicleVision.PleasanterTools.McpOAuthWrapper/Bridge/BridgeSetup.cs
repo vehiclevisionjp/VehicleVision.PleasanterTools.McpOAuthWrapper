@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
+using VehicleVision.PleasanterTools.SessionLink;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
@@ -78,6 +79,22 @@ public static class BridgeSetup
         {
             options.PleasanterSession.PublicUrl = ValidateUrl(options.PleasanterSession.PublicUrl, allowHttp);
         }
+        var adminRules = options.Admin.AccessRules;
+        adminRules.Allow.UserIds = [.. adminRules.Allow.UserIds, .. options.Admin.AllowedUserIds];
+        adminRules.Allow.TenantManagers |= options.Admin.IncludeTenantManagers;
+        adminRules.Deny.TenantManagers |= options.Admin.ExcludeTenantManagers;
+        var adminProblems = adminRules.Validate();
+        if (adminProblems.Count > 0)
+        {
+            throw new InvalidOperationException("Admin.AccessRules の設定が不正です。 " + string.Join(" ", adminProblems));
+        }
+        if (options.Admin.Enabled && (!options.UsesPleasanterSessionLogin
+            || adminRules.Allow.IsEmpty
+            || !string.Equals(new Uri(options.Issuer).Authority, new Uri(options.PleasanterDisplayUrl).Authority, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException("Admin.Enabled には同一ホストの PleasanterSession と、管理画面の許可条件が必要です。");
+        }
+        McpToolPolicy.Validate(options);
         foreach (var uri in options.AllowedRedirectUris.Concat(options.Clients.SelectMany(c => c.RedirectUris)))
         {
             ValidateRedirect(uri, allowHttp);
@@ -108,11 +125,14 @@ public static class BridgeSetup
         builder.Services.AddSingleton(rds);
         builder.Services.AddSingleton<IPleasanterConnectionFactory, PleasanterConnectionFactory>();
         // 利用者の Cookie を扱う専用の HTTP クライアント。中継用の共有クライアントとは分ける。
-        builder.Services.AddSingleton<IPleasanterSessionVerifier>(_ => new PleasanterSessionVerifier(options));
+        // ログイン再利用モードの Cookie の選別と本人確認は SessionLink に任せる（#283）。
+        builder.Services.AddSingleton(_ => new PleasanterSsoClient(SsoOptions(options)));
         builder.Services.AddSingleton<IPleasanterApiKeyCreator>(_ => new PleasanterApiKeyCreator(options));
         builder.Services.AddScoped<IPleasanterUserStore, PleasanterUserStore>();
         builder.Services.AddSingleton<IPleasanterGroupStore, PleasanterGroupStore>();
-        builder.Services.AddSingleton<IAccessGate>(provider => new AccessGate(options, provider.GetRequiredService<IPleasanterGroupStore>()));
+        builder.Services.AddSingleton<AccessGate>();
+        builder.Services.AddSingleton<IAccessGate>(provider => provider.GetRequiredService<AccessGate>());
+        builder.Services.AddSingleton<McpToolPolicy>();
         if (options.UsesPasswordLogin)
         {
             builder.Services.AddScoped<IPleasanterCredentialStore, PleasanterCredentialStore>();
@@ -181,8 +201,12 @@ public static class BridgeSetup
             builder.Services.AddSingleton<IRateLimitStore>(provider => new MemoryRateLimitStore(provider.GetService<TimeProvider>()));
         }
 
+        builder.Services.AddSingleton(provider => new McpRateLimitSettings(options, Path.GetFullPath(options.StateDirectory, root),
+            provider.GetService<KvsBackend>(), provider.GetRequiredService<ILogger<McpRateLimitSettings>>()));
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<McpRateLimitSettings>());
         builder.Services.AddSingleton(provider => new McpRateLimiter(options, provider.GetRequiredService<IRateLimitStore>(),
-            provider.GetRequiredService<ILogger<McpRateLimiter>>(), provider.GetService<TimeProvider>()));
+            provider.GetRequiredService<ILogger<McpRateLimiter>>(), provider.GetService<TimeProvider>(),
+            provider.GetRequiredService<McpRateLimitSettings>()));
         builder.Services.AddAntiforgery(anti =>
         {
             // __Host- の Cookie は Path=/ が必須。サブパスでは、サブパスに限定できる __Secure- を使う（Path は要求の PathBase）。
@@ -271,7 +295,9 @@ public static class BridgeSetup
                 validation.EnableTokenEntryValidation();
                 validation.UseAspNetCore();
             });
-        builder.Services.AddAuthentication();
+        builder.Services.AddAuthentication()
+            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AdminAuthenticationHandler>(
+                AdminAuthenticationHandler.SchemeName, _ => { });
         builder.Services.AddAuthorization();
         builder.Services.AddControllersWithViews(mvc => mvc.Filters.Add<AntiforgeryFailureFilter>());
         builder.Services.AddHttpForwarder();
@@ -467,9 +493,14 @@ public static class BridgeSetup
     // 公開 MCP エンドポイントのパス。/ で始まり、安全なセグメントだけ（末尾の / なし）。ラッパー自身のパスと重ならない。
     private static void ValidateMcpPath(BridgeOptions options)
     {
+        if (options.McpPath == "/")
+        {
+            return;
+        }
+
         if (!System.Text.RegularExpressions.Regex.IsMatch(options.McpPath, "^(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$"))
         {
-            throw new InvalidOperationException("McpPath は / で始まり、英数字と . _ ~ - だけのセグメントを / で区切って指定してください（末尾の / なし。例 /wrapper/mcp）。");
+            throw new InvalidOperationException("McpPath には / または、英数字と . _ ~ - のセグメントを / で区切ったパスを指定してください（例 /wrapper/mcp）。");
         }
 
         var first = options.McpPath.Split('/', StringSplitOptions.RemoveEmptyEntries)[0];
@@ -547,6 +578,31 @@ public static class BridgeSetup
         {
             throw new InvalidOperationException("PleasanterSession の TimeoutSeconds は 1～60 で設定してください。");
         }
+    }
+
+    // SessionLink の設定。接続先は ValidateUrl で検証済み（HTTPS、または開発用のループバック・明示したコンテナ間の HTTP）なので、
+    // HTTP のときだけ SessionLink の HTTP の許可を立てる。CookieName・TimeoutSeconds は検証済みの PleasanterSession の値。
+    internal static PleasanterSsoOptions SsoOptions(BridgeOptions options)
+    {
+        var url = new Uri(options.PleasanterUrl);
+        return new PleasanterSsoOptions
+        {
+            BaseUrl = url,
+            CookieName = options.PleasanterSession.CookieName,
+            Timeout = TimeSpan.FromSeconds(Math.Clamp(options.PleasanterSession.TimeoutSeconds, 1, 60)),
+            AllowInternalHttp = url.Scheme == Uri.UriSchemeHttp
+        };
+    }
+
+    // 信頼できるプロキシ経由で得た利用者の IP。信頼するプロキシがなければ渡さない（Pleasanter の IP 制限の評価に使われる）。
+    internal static System.Net.IPAddress? TrustedClientIp(BridgeOptions options, HttpContext context)
+    {
+        if (!options.UsesTrustedProxy || context.Connection.RemoteIpAddress is not { } address)
+        {
+            return null;
+        }
+
+        return address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
     }
 
     // コンテナ間の HTTP として許す接続先。ループバック、プライベート・リンクローカルの IP、ドットを含まない名前（Docker・Kubernetes のサービス名）、

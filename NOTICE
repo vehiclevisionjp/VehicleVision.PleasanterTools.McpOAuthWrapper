@@ -95,6 +95,11 @@ API キーの一括発行ツール（src/VehicleVision.PleasanterTools.McpOAuthW
 許可・拒否リストの評価部品（...AccessRules）は外部への依存を持たない。引数の解析・出力・補完は、DesignReference の CLI の共通定義に合わせた自前の実装で、Core.Cli などの外部パッケージは使っていない。
 Pleasanter 本体のコードは取り込んでいない（形式と挙動を参照ソースで確認しただけ）。
 
+ログイン再利用モード（PleasanterSession）の直接依存（#283、参照日: 2026-12-16）:
+VehicleVision.PleasanterTools.SessionLink 0.6.0 — 当社の共通部品（Copyright (C) PMC Co., Ltd. IT Solution Div.。LGPL-3.0-or-later OR AGPL-3.0-or-later OR LicenseRef-PMC-Commercial）
+https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink
+LICENSING.md の「当社の共通部品との組み合わせ」のとおり、ラッパーと一体として扱い、ラッパーの利用条件（AGPL または商用ライセンス）で提供する。外部への依存は持たない。
+
 テスト用の直接依存（配布する Web アプリには含めない）:
 Microsoft.AspNetCore.Mvc.Testing — MIT（上記 ASP.NET Core）
 Microsoft.NET.Test.Sdk — MIT

@@ -1,15 +1,18 @@
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules;
 
-/// <summary>許可または拒否の一覧（テナント・組織・グループ・利用者の ID）。</summary>
+/// <summary>許可または拒否の一覧。</summary>
 public sealed class AccessRuleSet
 {
     public List<int> TenantIds { get; set; } = [];
+    public bool TenantManagers { get; set; }
     public List<int> DeptIds { get; set; } = [];
     public List<int> GroupIds { get; set; } = [];
+    public List<int> GroupManagerIds { get; set; } = [];
     public List<int> UserIds { get; set; } = [];
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool IsEmpty => TenantIds.Count == 0 && DeptIds.Count == 0 && GroupIds.Count == 0 && UserIds.Count == 0;
+    public bool IsEmpty => TenantIds.Count == 0 && !TenantManagers && DeptIds.Count == 0
+        && GroupIds.Count == 0 && GroupManagerIds.Count == 0 && UserIds.Count == 0;
 }
 
 /// <summary>
@@ -39,7 +42,13 @@ public class AccessRulesOptions
 
     /// <summary>利用者の組織（Users.DeptId）の読み取りが要るか。組織の規則のほか、組織が所属するグループの判定にも使う。</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool NeedsDeptColumn => UsesDepts || UsesGroups;
+    public bool NeedsDeptColumn => UsesDepts || UsesGroups || UsesGroupManagers;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesGroupManagers => Allow.GroupManagerIds.Count > 0 || Deny.GroupManagerIds.Count > 0;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesTenantManagers => Allow.TenantManagers || Deny.TenantManagers;
 
     /// <summary>規則が 1 つでもあるか。ないときは全員を許可する（判定のための読み取りも行わない）。</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -52,10 +61,12 @@ public class AccessRulesOptions
         CheckIds("Allow.TenantIds", Allow.TenantIds, problems);
         CheckIds("Allow.DeptIds", Allow.DeptIds, problems);
         CheckIds("Allow.GroupIds", Allow.GroupIds, problems);
+        CheckIds("Allow.GroupManagerIds", Allow.GroupManagerIds, problems);
         CheckIds("Allow.UserIds", Allow.UserIds, problems);
         CheckIds("Deny.TenantIds", Deny.TenantIds, problems);
         CheckIds("Deny.DeptIds", Deny.DeptIds, problems);
         CheckIds("Deny.GroupIds", Deny.GroupIds, problems);
+        CheckIds("Deny.GroupManagerIds", Deny.GroupManagerIds, problems);
         CheckIds("Deny.UserIds", Deny.UserIds, problems);
         if (MaxGroupDepth is < 1 or > 1000)
         {
