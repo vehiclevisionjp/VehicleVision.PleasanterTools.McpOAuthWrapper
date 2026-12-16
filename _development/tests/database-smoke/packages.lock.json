@@ -1118,6 +1118,11 @@
         "resolved": "10.0.15",
         "contentHash": "3hkp+OP+GMUhMx77aPz1t40ClF3Prmh/NklskUy1KkZHfqriOdXBFRu8j9mDhp42GhB3yKnSfXaYunoUy/kADw=="
       },
+      "VehicleVision.PleasanterTools.SessionLink": {
+        "type": "Transitive",
+        "resolved": "0.4.0",
+        "contentHash": "Pv5FLYZOyg363UQom+JBv1qxQQ0Yc6VC/rGKAcTtYi64ayPrFGd47WjuceRX2vFbZ4Vu95ZaeksYK3MqKDfMRA=="
+      },
       "Yarp.ReverseProxy": {
         "type": "Transitive",
         "resolved": "2.3.0",
@@ -1147,7 +1152,8 @@
           "OpenIddict.EntityFrameworkCore": "[7.9.0, )",
           "StackExchange.Redis": "[3.4.35, )",
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )",
-          "VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules": "[0.5.1, )",
+          "VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules": "[0.5.2, )",
+          "VehicleVision.PleasanterTools.SessionLink": "[0.4.0, )",
           "Yarp.ReverseProxy": "[2.3.0, )"
         }
       },

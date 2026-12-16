@@ -179,6 +179,12 @@
           "Microsoft.IdentityModel.Tokens": "8.23.0"
         }
       },
+      "VehicleVision.PleasanterTools.SessionLink": {
+        "type": "Direct",
+        "requested": "[0.4.0, )",
+        "resolved": "0.4.0",
+        "contentHash": "Pv5FLYZOyg363UQom+JBv1qxQQ0Yc6VC/rGKAcTtYi64ayPrFGd47WjuceRX2vFbZ4Vu95ZaeksYK3MqKDfMRA=="
+      },
       "Yarp.ReverseProxy": {
         "type": "Direct",
         "requested": "[2.3.0, )",
