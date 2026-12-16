@@ -374,6 +374,24 @@ public sealed partial class BridgeFlowTests
         Assert.Null(handler.Requests[1].ForwardedFor);
     }
 
+    // SessionLink 0.6.0 で、未ログインの理由が None から NoCookie・Unauthorized に分かれた（#304）。
+    // ラッパーは Status（NotLoggedIn）だけでログインへの転送を決めるので、どちらでも従来どおりログインへ送る。
+    [Theory]
+    [InlineData("", HttpStatusCode.OK, SessionCheck.NotLoggedIn, SessionFailureReason.NoCookie, 0)]
+    [InlineData("Pleasanter_SessionGuid=only-guid", HttpStatusCode.OK, SessionCheck.NotLoggedIn, SessionFailureReason.NoCookie, 0)]
+    [InlineData(".AspNetCore.Cookies=abc", HttpStatusCode.Unauthorized, SessionCheck.NotLoggedIn, SessionFailureReason.Unauthorized, 1)]
+    [InlineData(".AspNetCore.Cookies=abc", HttpStatusCode.Forbidden, SessionCheck.ApiUnavailable, SessionFailureReason.None, 1)]
+    public async Task 未ログインの理由はCookieなしと401で区別しStatusは変わらない(
+        string cookie, HttpStatusCode status, SessionCheck expected, SessionFailureReason reason, int requests)
+    {
+        var handler = new RecordingHandler(status, "");
+        using var verifier = Sso(handler);
+        var result = await verifier.VerifyAsync([cookie], null, CancellationToken.None);
+        Assert.Equal(expected, result.Status);
+        Assert.Equal(reason, result.FailureReason);
+        Assert.Equal(requests, handler.Requests.Count);
+    }
+
     [Fact]
     public async Task 大きすぎる応答や通信の失敗は失敗として扱う()
     {
