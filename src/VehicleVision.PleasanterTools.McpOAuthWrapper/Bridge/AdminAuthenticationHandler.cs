@@ -4,11 +4,12 @@ using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
+using VehicleVision.PleasanterTools.SessionLink;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 internal sealed class AdminAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> schemeOptions,
-    ILoggerFactory logger, UrlEncoder encoder, BridgeOptions bridge, IPleasanterSessionVerifier verifier,
+    ILoggerFactory logger, UrlEncoder encoder, BridgeOptions bridge, PleasanterSsoClient sso,
     IPleasanterUserStore users, IAccessGate access, AccessGate evaluator) : AuthenticationHandler<AuthenticationSchemeOptions>(schemeOptions, logger, encoder)
 {
     internal const string SchemeName = "McpBridge.PleasanterAdmin";
@@ -24,19 +25,10 @@ internal sealed class AdminAuthenticationHandler(IOptionsMonitor<AuthenticationS
         {
             return AuthenticateResult.NoResult();
         }
-        var cookie = PleasanterSessionCookies.Select(Request.Headers.Cookie.Select(value => value ?? ""), bridge.PleasanterSession.CookieName);
-        if (cookie is null)
-        {
-            _notLoggedIn = true;
-            return AuthenticateResult.NoResult();
-        }
-        string? clientIp = null;
-        if (bridge.UsesTrustedProxy && Context.Connection.RemoteIpAddress is { } address)
-        {
-            clientIp = (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
-        }
+        // Cookie の選別（認証 Cookie だけ）と本人確認は SessionLink。認証 Cookie がなければ Pleasanter を呼ばずに未ログインを返す。
         var cancellationToken = Context.RequestAborted;
-        var session = await verifier.VerifyAsync(cookie, clientIp, cancellationToken);
+        var session = await sso.VerifyAsync(Request.Headers.Cookie.Select(value => value ?? ""),
+            BridgeSetup.TrustedClientIp(bridge, Context), cancellationToken);
         _notLoggedIn = session.Status == SessionCheck.NotLoggedIn;
         if (session.Status != SessionCheck.Verified
             || session.TenantId is { } tenantId && tenantId != bridge.TenantId)

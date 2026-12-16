@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
+using VehicleVision.PleasanterTools.SessionLink;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
@@ -124,7 +125,8 @@ public static class BridgeSetup
         builder.Services.AddSingleton(rds);
         builder.Services.AddSingleton<IPleasanterConnectionFactory, PleasanterConnectionFactory>();
         // 利用者の Cookie を扱う専用の HTTP クライアント。中継用の共有クライアントとは分ける。
-        builder.Services.AddSingleton<IPleasanterSessionVerifier>(_ => new PleasanterSessionVerifier(options));
+        // ログイン再利用モードの Cookie の選別と本人確認は SessionLink に任せる（#283）。
+        builder.Services.AddSingleton(_ => new PleasanterSsoClient(SsoOptions(options)));
         builder.Services.AddSingleton<IPleasanterApiKeyCreator>(_ => new PleasanterApiKeyCreator(options));
         builder.Services.AddScoped<IPleasanterUserStore, PleasanterUserStore>();
         builder.Services.AddSingleton<IPleasanterGroupStore, PleasanterGroupStore>();
@@ -576,6 +578,31 @@ public static class BridgeSetup
         {
             throw new InvalidOperationException("PleasanterSession の TimeoutSeconds は 1～60 で設定してください。");
         }
+    }
+
+    // SessionLink の設定。接続先は ValidateUrl で検証済み（HTTPS、または開発用のループバック・明示したコンテナ間の HTTP）なので、
+    // HTTP のときだけ SessionLink の HTTP の許可を立てる。CookieName・TimeoutSeconds は検証済みの PleasanterSession の値。
+    internal static PleasanterSsoOptions SsoOptions(BridgeOptions options)
+    {
+        var url = new Uri(options.PleasanterUrl);
+        return new PleasanterSsoOptions
+        {
+            BaseUrl = url,
+            CookieName = options.PleasanterSession.CookieName,
+            Timeout = TimeSpan.FromSeconds(Math.Clamp(options.PleasanterSession.TimeoutSeconds, 1, 60)),
+            AllowInternalHttp = url.Scheme == Uri.UriSchemeHttp
+        };
+    }
+
+    // 信頼できるプロキシ経由で得た利用者の IP。信頼するプロキシがなければ渡さない（Pleasanter の IP 制限の評価に使われる）。
+    internal static System.Net.IPAddress? TrustedClientIp(BridgeOptions options, HttpContext context)
+    {
+        if (!options.UsesTrustedProxy || context.Connection.RemoteIpAddress is not { } address)
+        {
+            return null;
+        }
+
+        return address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
     }
 
     // コンテナ間の HTTP として許す接続先。ループバック、プライベート・リンクローカルの IP、ドットを含まない名前（Docker・Kubernetes のサービス名）、

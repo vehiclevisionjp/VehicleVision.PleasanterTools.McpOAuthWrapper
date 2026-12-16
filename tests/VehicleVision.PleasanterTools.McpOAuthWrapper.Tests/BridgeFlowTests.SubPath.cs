@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
+using VehicleVision.PleasanterTools.SessionLink;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
 
@@ -39,8 +40,7 @@ public sealed partial class BridgeFlowTests
 
             if (verifier is not null)
             {
-                s.RemoveAll<IPleasanterSessionVerifier>();
-                s.AddSingleton<IPleasanterSessionVerifier>(verifier);
+                UseFakePleasanter(s, verifier);
             }
         });
 

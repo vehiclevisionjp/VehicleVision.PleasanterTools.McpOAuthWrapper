@@ -22,7 +22,7 @@ $forbidden = Get-ChildItem -LiteralPath $appDirectory -Recurse -File -Force | Wh
 }
 if ($forbidden) { throw '配布対象外の設定・秘密・参照ソース・Git メタデータ・pdb が検出されました。' }
 # 配布物に必須のファイルが揃い、管理者向けの一括発行ツールが入っていないことを確認する（ツールは別プロセスで、サービスの ZIP に含めない）
-$required = @('VehicleVision.PleasanterTools.McpOAuthWrapper.dll', 'VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules.dll', 'VehicleVision.PleasanterTools.McpOAuthWrapper.deps.json', 'VehicleVision.PleasanterTools.McpOAuthWrapper.runtimeconfig.json', 'LICENSE', 'LICENSING.md', 'LICENSE-COMMERCIAL.md', 'NOTICE', 'ThirdPartyNotices.txt', 'README.md', '_documents/導入手順.md', '_documents/APIキーの一括発行ツール.md')
+$required = @('VehicleVision.PleasanterTools.McpOAuthWrapper.dll', 'VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules.dll', 'VehicleVision.PleasanterTools.SessionLink.dll', 'VehicleVision.PleasanterTools.McpOAuthWrapper.deps.json', 'VehicleVision.PleasanterTools.McpOAuthWrapper.runtimeconfig.json', 'LICENSE', 'LICENSING.md', 'LICENSE-COMMERCIAL.md', 'NOTICE', 'ThirdPartyNotices.txt', 'README.md', '_documents/導入手順.md', '_documents/APIキーの一括発行ツール.md')
 foreach ($file in $required) {
     if (!(Test-Path -LiteralPath (Join-Path $appDirectory $file))) { throw "配布物に必須のファイルがありません: $file" }
 }

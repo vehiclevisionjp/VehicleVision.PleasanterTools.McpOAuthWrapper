@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
+using VehicleVision.PleasanterTools.SessionLink;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers;
 
@@ -11,7 +12,7 @@ public sealed partial class AuthorizationController
     // 同一プロセス内の二重発行を防ぐ。同じ利用者の「読み直し → 呼び出し」を直列にする（複数台の間の排他はできない）。
     private static readonly SemaphoreSlim[] CreateKeyLocks = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
-    // CheckSessionAsync が組み立てた Cookie と、信頼できるプロキシ経由の IP（このリクエストの間だけ保持する）。
+    // CheckSessionAsync が SessionLink で組み立てた Cookie と、信頼できるプロキシ経由の IP（このリクエストの間だけ保持する）。
     private string? _sessionCookie;
     private string? _sessionClientIp;
 
@@ -71,7 +72,8 @@ public sealed partial class AuthorizationController
         var (check, _) = await CheckSessionAsync(cancellationToken);
         if (check.Status != SessionCheck.Verified || check.UserId != approval.UserId || (check.TenantId is { } tenant && tenant != approval.TenantId))
         {
-            logger.LogWarning("API キーの発行の確定時に Pleasanter のログイン状態が変わっていたため拒否しました（{Status}）。", check.Status);
+            logger.LogWarning("API キーの発行の確定時に Pleasanter のログイン状態が変わっていたため拒否しました（{Status}、{Reason}）。",
+                check.Status, check.FailureReason);
             return View("Consent", ViewFor(info, text["SessionChanged"].Value));
         }
 
