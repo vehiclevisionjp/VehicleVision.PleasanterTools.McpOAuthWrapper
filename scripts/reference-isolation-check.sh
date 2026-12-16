@@ -20,12 +20,47 @@ check_references() {
     fi
     return "$result"
 }
-if [[ "${#source_dirs[@]}" -gt 0 ]] &&
-    check_references -REin 'Implem\.|_reference' "${source_dirs[@]}" --include='*.csproj' --include='*.cs'; then
-    echo 'Reference source must not be imported into the wrapper.' >&2
-    exit 1
+# コメントは、取り込みではないので検査しない（根拠として _reference や Implem.* のパスを書いてよい）。
+#   *.cs : 行頭が // /* * のもの（/// の文書コメントを含む）と、行の途中の「空白 + //」以降。
+#   *.csproj と、ビルドの設定ファイル : <!-- ... -->（複数行にまたがるものを含む）。
+# *.csproj とビルドの設定ファイルは、コメントを除いて、Implem. と _reference を一切許さない。
+# *.cs は、コメントを除いて、DB のスキーマ名としての Implem.Pleasanter（PostgreSQL の既定。SQL の文字列やテストの期待値）だけ許す。
+#   許す形: Implem.Pleasanter の直後が、ドット・英数字・アンダースコア・円記号・スラッシュのいずれでもないもの（引用符、角括弧、行末など）。エスケープした引用符（\"）は許す。
+#   許さない形: using / namespace の Implem.*、Implem.Pleasanter.Models のような名前空間の続き、Implem.Libraries など Implem.Pleasanter 以外、_reference。
+# grep の出力（パス:行番号:内容）から、内容のコメントを除く。
+strip_cs_comments() {
+    sed -E -e 's#^([^:]*:[0-9]+:)[[:space:]]*(//|/\*|\*).*$#\1#' -e 's#^([^:]*:[0-9]+:.*[[:space:]])//.*$#\1#'
+}
+# XML のコメント（<!-- ... -->。複数行にまたがるものを含む）を除いた内容に、Implem. か _reference があるか。
+xml_has_reference() {
+    local file
+    for file in "$@"; do
+        [[ -f "$file" ]] || continue
+        if sed -zE 's/<!--([^-]|-[^-]|--[^>])*-->//g' "$file" | grep -Ei 'Implem\.|_reference' > /dev/null; then
+            echo "$file" >&2
+            return 0
+        fi
+    done
+    return 1
+}
+if [[ "${#source_dirs[@]}" -gt 0 ]]; then
+    mapfile -t csproj_files < <(find "${source_dirs[@]}" -name '*.csproj' -not -path '*/node_modules/*' -not -path '*/obj/*')
+    if [[ "${#csproj_files[@]}" -gt 0 ]] && xml_has_reference "${csproj_files[@]}"; then
+        echo 'Reference source must not be imported into the wrapper.' >&2
+        exit 1
+    fi
+    cs_hits="$(grep -RHEn 'Implem\.|_reference' "${source_dirs[@]}" --include='*.cs' | strip_cs_comments || true)"
+    if [[ -n "$cs_hits" ]] &&
+        { printf '%s\n' "$cs_hits" |
+            grep -Ei '(using|namespace)[[:space:]]+(static[[:space:]]+)?(global::)?Implem\.' > /dev/null ||
+          printf '%s\n' "$cs_hits" |
+            sed -E 's/Implem\.Pleasanter(\\"|[^.A-Za-z0-9_\\/]|$)/\1/Ig' |
+            grep -Ei 'Implem\.|_reference' > /dev/null; }; then
+        echo 'Reference source must not be imported into the wrapper.' >&2
+        exit 1
+    fi
 fi
-if check_references -Ein 'Implem\.|_reference' "${build_files[@]}"; then
+if xml_has_reference "${build_files[@]}"; then
     echo 'Reference source must not be included in the solution.' >&2
     exit 1
 fi
