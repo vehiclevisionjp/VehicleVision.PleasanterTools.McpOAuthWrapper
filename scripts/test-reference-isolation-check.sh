@@ -14,7 +14,11 @@ run_check() {
     mkdir -p "$test_root/repo/scripts" "$test_root/repo/src"
     cp "$repo_root/scripts/reference-isolation-check.sh" "$test_root/repo/scripts/"
     printf '<Project />\n' > "$test_root/repo/Directory.Build.props"
-    printf '%s\n' "$content" > "$test_root/repo/src/$file"
+    if [[ "$file" == Directory.Build.props ]]; then
+        printf '%s\n' "$content" > "$test_root/repo/Directory.Build.props"
+    else
+        printf '%s\n' "$content" > "$test_root/repo/src/$file"
+    fi
     bash "$test_root/repo/scripts/reference-isolation-check.sh" > "$test_root/output" 2>&1
 }
 expect_pass() {
@@ -55,5 +59,58 @@ expect_fail Sample.cs 'var schema = "Implem.Pleasanter"; var m = new Implem.Plea
 expect_fail Sample.csproj '<Project><ItemGroup><ProjectReference Include="..\_reference\Implem.Pleasanter\Implem.Pleasanter.csproj" /></ItemGroup></Project>'
 expect_fail Sample.csproj '<Project><PropertyGroup><Schema>Implem.Pleasanter</Schema></PropertyGroup></Project>'
 expect_fail Sample.csproj '<Project><ItemGroup><Reference Include="Implem.Libraries" /></ItemGroup></Project>'
+
+# 通る: コメントの中の参照（根拠として書く）
+expect_pass Sample.cs '// 参照: _reference/Implem.Pleasanter/Models/Users/UserModel.cs'
+expect_pass Sample.cs '    /// 参照: <c>_reference/Implem.Pleasanter</c> の Sha512Cng。'
+expect_pass Sample.cs '/* Implem.Libraries.Utilities を参考にした */'
+expect_pass Sample.cs ' * Implem.ParameterAccessor の既定値と同じ。'
+expect_pass Sample.cs '// using Implem.Pleasanter.Models;'
+expect_pass Sample.cs 'var n = 1; // Implem.Libraries と同じ作法'
+expect_pass Sample.csproj '<Project><!-- _reference/Implem.Pleasanter の版に合わせる --></Project>'
+expect_pass Directory.Build.props '<Project><!-- 参照: _reference/Implem.Pleasanter --></Project>'
+expect_pass Sample.cs '/// <c>Implem.Pleasanter.Models</c> の ...' 
+
+# 失敗: コメントの除外が、コードの検出を弱めない
+expect_fail Sample.cs 'var u = Implem.Libraries.Utilities.Strings.Trim(x); // 参照'
+expect_fail Sample.cs 'using Implem.Pleasanter.Models; // 本体を使う'
+expect_fail Sample.cs 'var m = new Implem.Pleasanter.Models.UserModel(); /// 文書コメントのように見せる'
+expect_fail Sample.csproj '<Project><!-- 注 --><ProjectReference Include="..\_reference\Implem.Pleasanter\Implem.Pleasanter.csproj" /></Project>'
+expect_fail Directory.Build.props '<Project><Import Project="_reference/Implem.Pleasanter/x.props" /></Project>'
+expect_fail Directory.Build.props '<Project><!-- 注 --><Import Project="_reference/Implem.Pleasanter/x.props" /></Project>'
+expect_pass Directory.Build.props '<Project>
+  <!--
+    参照元は _reference/Implem.Pleasanter（版）の csproj。
+  -->
+</Project>'
+expect_fail Directory.Build.props '<Project>
+  <!--
+    注
+  -->
+  <Import Project="_reference/Implem.Pleasanter/x.props" />
+</Project>'
+expect_fail Directory.Build.props '<Project>
+  <!-- 1 つ目 -->
+  <Import Project="_reference/Implem.Pleasanter/x.props" />
+  <!-- 2 つ目 -->
+</Project>'
+
+# 複数行のコメント
+expect_pass Directory.Build.props '<Project>
+  <!--
+    参照元は _reference/Implem.Pleasanter（版）の csproj。
+  -->
+</Project>'
+expect_fail Directory.Build.props '<Project>
+  <!--
+    注
+  -->
+  <Import Project="_reference/Implem.Pleasanter/x.props" />
+</Project>'
+expect_fail Directory.Build.props '<Project>
+  <!-- 1 つ目 -->
+  <Import Project="_reference/Implem.Pleasanter/x.props" />
+  <!-- 2 つ目 -->
+</Project>'
 
 echo 'Reference isolation check test passed.'
