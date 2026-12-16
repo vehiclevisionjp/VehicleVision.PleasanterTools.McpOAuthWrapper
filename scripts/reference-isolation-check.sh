@@ -20,10 +20,27 @@ check_references() {
     fi
     return "$result"
 }
-if [[ "${#source_dirs[@]}" -gt 0 ]] &&
-    check_references -REin 'Implem\.|_reference' "${source_dirs[@]}" --include='*.csproj' --include='*.cs'; then
-    echo 'Reference source must not be imported into the wrapper.' >&2
-    exit 1
+# *.csproj は、Implem. と _reference を一切許さない。
+# *.cs は、DB のスキーマ名としての Implem.Pleasanter（PostgreSQL の既定。SQL の文字列やテストの期待値）だけ許す。
+#   許す形: Implem.Pleasanter の直後が、ドット・英数字・アンダースコア・円記号・スラッシュのいずれでもないもの（引用符、角括弧、行末など）。エスケープした引用符（\"）は許す。
+#   許さない形: using / namespace の Implem.*、Implem.Pleasanter.Models のような名前空間の続き、Implem.Libraries など Implem.Pleasanter 以外、_reference。
+if [[ "${#source_dirs[@]}" -gt 0 ]]; then
+    if check_references -REin 'Implem\.|_reference' "${source_dirs[@]}" --include='*.csproj'; then
+        echo 'Reference source must not be imported into the wrapper.' >&2
+        exit 1
+    fi
+    if check_references -REin '(using|namespace)[[:space:]]+(static[[:space:]]+)?(global::)?Implem\.' "${source_dirs[@]}" --include='*.cs'; then
+        echo 'Reference source must not be imported into the wrapper.' >&2
+        exit 1
+    fi
+    cs_hits="$(grep -RHEn 'Implem\.|_reference' "${source_dirs[@]}" --include='*.cs' || true)"
+    if [[ -n "$cs_hits" ]] &&
+        printf '%s\n' "$cs_hits" |
+            sed -E 's/Implem\.Pleasanter(\\"|[^.A-Za-z0-9_\\/]|$)/\1/Ig' |
+            grep -Ei 'Implem\.|_reference' > /dev/null; then
+        echo 'Reference source must not be imported into the wrapper.' >&2
+        exit 1
+    fi
 fi
 if check_references -Ein 'Implem\.|_reference' "${build_files[@]}"; then
     echo 'Reference source must not be included in the solution.' >&2

@@ -72,6 +72,7 @@ jobs:
       - run: bash scripts/sync-agents.sh --check
       - run: bash scripts/test-sync-reference.sh
       - run: bash scripts/reference-isolation-check.sh
+      - run: bash scripts/test-reference-isolation-check.sh
   kvs-tests:
     name: kvs-tests / ${{ matrix.name }}
     runs-on: ubuntu-latest
