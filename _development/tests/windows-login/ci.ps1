@@ -46,10 +46,12 @@ function Check([string]$name, [bool]$ok, [string]$detail = '') {
 # 利用者ごとの資格情報。パスワードはマスクし、環境変数と変数だけに置く。
 $suffix = [Guid]::NewGuid().ToString('N').Substring(0, 8)
 $accounts = @{}
+# Windows のローカル利用者名は 20 文字まで（vvwl- + 2 文字 + - + 8 文字 = 16）。役割は短い記号で表す
+$roleCode = @{ ok = 'ok'; deny = 'dn'; unregistered = 'un' }
 foreach ($role in 'ok', 'deny', 'unregistered') {
     $password = New-Secret
     Write-Host "::add-mask::$password"
-    $accounts[$role] = [pscustomobject]@{ Name = "$userPrefix-$role-$suffix"; Password = $password; ApiKey = [Guid]::NewGuid().ToString('N') }
+    $accounts[$role] = [pscustomobject]@{ Name = "$userPrefix-$($roleCode[$role])-$suffix"; Password = $password; ApiKey = [Guid]::NewGuid().ToString('N') }
 }
 $readerPassword = New-Secret
 Write-Host "::add-mask::$readerPassword"
