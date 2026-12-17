@@ -109,7 +109,7 @@ public sealed class TotpTests
             return Task.CompletedTask;
         }
 
-        public Task CreateConsentAsync(string id, CancellationToken ct) => Task.CompletedTask;
+        public Task CreateConsentAsync(string id, CancellationToken ct, TimeSpan? lifetime = null) => Task.CompletedTask;
         public Task<bool> ConsumeConsentAsync(string id, CancellationToken ct) => Task.FromResult(true);
         public Task<bool> TryAdvanceStepAsync(string id, long step, CancellationToken ct)
         {

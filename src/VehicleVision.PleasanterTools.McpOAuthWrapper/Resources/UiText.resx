@@ -93,4 +93,10 @@
   <data name="TotpLimited" xml:space="preserve"><value>Too many attempts. Wait a while and try again.</value></data>
   <data name="TotpUnavailable" xml:space="preserve"><value>The code cannot be verified right now. Ask your administrator to check the settings.</value></data>
   <data name="SecurityNoteTotp" xml:space="preserve"><value>The wrapper checks the code against the authenticator registered in Pleasanter. It does not store the secret or the code, and does not store API keys. You can disconnect from the app at any time.</value></data>
+  <data name="StepLoginSaml" xml:space="preserve"><value>Sign in with your organization account (SAML)</value></data>
+  <data name="LoginWithSaml" xml:space="preserve"><value>Sign in with your organization account (SAML)</value></data>
+  <data name="SamlFailed" xml:space="preserve"><value>Unable to confirm your sign-in. Try again, or ask your administrator to check the SAML settings and your Pleasanter user registration.</value></data>
+  <data name="MissingKeySaml" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then sign in again.</value></data>
+  <data name="SecurityNoteSaml" xml:space="preserve"><value>Your organization account is verified by your identity provider using SAML. The wrapper does not receive your password and does not store API keys. You can disconnect from the app at any time.</value></data>
+  <data name="SamlUnavailable" xml:space="preserve"><value>Cannot reach the sign-in service. Try again later, or contact your administrator.</value></data>
 </root>

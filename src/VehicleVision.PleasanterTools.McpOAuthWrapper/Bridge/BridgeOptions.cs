@@ -64,6 +64,8 @@ public sealed class BridgeOptions
     public WindowsLoginOptions Windows { get; set; } = new();
     // API キーモードの 2 段階目（Pleasanter 登録済みの TOTP。#298）。既定は無効。
     public TotpOptions Totp { get; set; } = new();
+    // SAML 連携ログインモード（#255）の設定。LoginModes に Saml を含めたときだけ使う。
+    public SamlLoginOptions Saml { get; set; } = new();
     // MCP 通信の流量制限（#250）。既定は無効。
     public McpRateLimitOptions McpRateLimit { get; set; } = new();
     public BridgeAdminOptions Admin { get; set; } = new();
@@ -74,12 +76,14 @@ public sealed class BridgeOptions
     public const string PasswordMode = "Password";
     public const string OidcMode = "Oidc";
     public const string WindowsMode = "Windows";
+    public const string SamlMode = "Saml";
 
     public bool UsesApiKeyLogin => LoginModes.Count == 0 || LoginModes.Contains(ApiKeyMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesPleasanterSessionLogin => LoginModes.Contains(PleasanterSessionMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesPasswordLogin => LoginModes.Contains(PasswordMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesOidcLogin => LoginModes.Contains(OidcMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesWindowsLogin => LoginModes.Contains(WindowsMode, StringComparer.OrdinalIgnoreCase);
+    public bool UsesSamlLogin => LoginModes.Contains(SamlMode, StringComparer.OrdinalIgnoreCase);
     // 利用者へ見せるリンクと表示用の接続先。内部の経路を PleasanterUrl に指定した構成では PublicUrl を使う。
     public string PleasanterDisplayUrl => string.IsNullOrWhiteSpace(PleasanterSession.PublicUrl) ? PleasanterUrl : PleasanterSession.PublicUrl;
 

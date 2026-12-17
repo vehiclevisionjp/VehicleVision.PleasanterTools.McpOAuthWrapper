@@ -22,6 +22,7 @@ if (bridge.Enabled)
     OidcConfigCheck.Validate(general);
     WindowsLoginConfigCheck.Validate(general);
     TotpConfigCheck.Validate(general);
+    SamlConfigCheck.Validate(general);
     McpRateLimitConfigCheck.Validate(general);
     TrustedProxySettings.ValidateRaw(general);
     builder.AddBridge(bridge);

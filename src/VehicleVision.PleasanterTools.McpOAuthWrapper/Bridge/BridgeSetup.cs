@@ -67,6 +67,12 @@ public static class BridgeSetup
             options.Windows.Validate();
         }
 
+        if (options.UsesSamlLogin)
+        {
+            options.Saml.Validate(allowHttp);
+            SamlIdpKeys.CheckStatic(options.Saml);
+        }
+
         options.Issuer = ValidateUrl(options.Issuer, allowHttp);
         var issuerPath = new Uri(options.Issuer).AbsolutePath;
         if (issuerPath != "/" && !options.AllowIssuerSubPath)
@@ -200,9 +206,9 @@ public static class BridgeSetup
                 provider.GetRequiredService<IBridgeState>(), provider.GetRequiredService<LoginGuard>(), options.Totp,
                 provider.GetRequiredService<ILogger<TotpVerifier>>(), provider.GetService<TimeProvider>()));
         }
-        if (options.UsesOidcLogin || options.UsesWindowsLogin)
+        if (options.UsesOidcLogin || options.UsesWindowsLogin || options.UsesSamlLogin)
         {
-            // IdP 連携と Windows ログインは、同じ対応付けの層（IdpUserResolver）で Users を 1 行に決める。
+            // IdP 連携（OIDC・SAML）と Windows ログインは、同じ対応付けの層（IdpUserResolver）で Users を 1 行に決める。
             builder.AddIdpUserResolution(options);
         }
 
@@ -214,6 +220,11 @@ public static class BridgeSetup
         if (options.UsesWindowsLogin)
         {
             builder.AddWindowsLogin(options);
+        }
+
+        if (options.UsesSamlLogin)
+        {
+            builder.AddSamlLogin();
         }
 
         if (redis)
@@ -580,9 +591,10 @@ public static class BridgeSetup
                 && !mode.Equals(BridgeOptions.PleasanterSessionMode, StringComparison.OrdinalIgnoreCase)
                 && !mode.Equals(BridgeOptions.PasswordMode, StringComparison.OrdinalIgnoreCase)
                 && !mode.Equals(BridgeOptions.OidcMode, StringComparison.OrdinalIgnoreCase)
-                && !mode.Equals(BridgeOptions.WindowsMode, StringComparison.OrdinalIgnoreCase))
+                && !mode.Equals(BridgeOptions.WindowsMode, StringComparison.OrdinalIgnoreCase)
+                && !mode.Equals(BridgeOptions.SamlMode, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("LoginModes は ApiKey、PleasanterSession、Password、Oidc、Windows のいずれかを指定してください。");
+                throw new InvalidOperationException("LoginModes は ApiKey、PleasanterSession、Password、Oidc、Windows、Saml のいずれかを指定してください。");
             }
         }
 

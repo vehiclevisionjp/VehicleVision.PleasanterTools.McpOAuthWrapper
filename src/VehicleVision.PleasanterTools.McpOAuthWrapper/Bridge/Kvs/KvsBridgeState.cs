@@ -14,9 +14,9 @@ public sealed class KvsBridgeState(KvsBackend backend) : IBridgeState
         const string script = "if redis.call('EXISTS',KEYS[1])==1 then if redis.call('DECR',KEYS[1])<=0 then redis.call('DEL',KEYS[1]) end end return 1";
         await backend.Database.ScriptEvaluateAsync(script, [backend.Key("attempt:" + id)]).WaitAsync(ct);
     }
-    public async Task CreateConsentAsync(string id, CancellationToken ct)
+    public async Task CreateConsentAsync(string id, CancellationToken ct, TimeSpan? lifetime = null)
     {
-        if (!await backend.Database.StringSetAsync(backend.Key("consent:" + id), "1", TimeSpan.FromMinutes(5), When.NotExists).WaitAsync(ct))
+        if (!await backend.Database.StringSetAsync(backend.Key("consent:" + id), "1", lifetime ?? IBridgeState.DefaultConsentLifetime, When.NotExists).WaitAsync(ct))
         {
             throw new InvalidOperationException("同意の識別子が重複しました。");
         }

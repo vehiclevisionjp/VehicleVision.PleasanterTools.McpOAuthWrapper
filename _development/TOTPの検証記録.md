@@ -1,6 +1,6 @@
 # API キーモードの TOTP の検証記録（Issue #298）
 
-作成日 2026-12-17。API キーモードの 2 段階目として、Pleasanter に登録済みの TOTP（`Users.SecretKey`・`Users.EnableSecretKey`）を照合する機能の、設計の根拠と確認した範囲を残します。設定と運用は [導入手順](../_documents/導入手順.md) の第 17 節です。秘密・実在の識別子は書いていません。
+作成日 2026-12-17。API キーモードの 2 段階目として、Pleasanter に登録済みの TOTP（`Users.SecretKey`・`Users.EnableSecretKey`）を照合する機能の、設計の根拠と確認した範囲を残します。設定と運用は [導入手順](../_documents/導入手順.md) の第 18 節です。秘密・実在の識別子は書いていません。
 
 **実機の Pleasanter・各 DBMS・Redis では確認していません。** 下の「本体の確認」は、参照ソースを読んだ結果で、動作の確認ではありません。
 

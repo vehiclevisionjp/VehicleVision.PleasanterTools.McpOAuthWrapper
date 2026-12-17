@@ -93,4 +93,10 @@
   <data name="TotpLimited" xml:space="preserve"><value>Quá nhiều lần thử. Hãy đợi một lúc rồi thử lại.</value></data>
   <data name="TotpUnavailable" xml:space="preserve"><value>Hiện chưa thể xác minh mã. Hãy nhờ quản trị viên kiểm tra cài đặt.</value></data>
   <data name="SecurityNoteTotp" xml:space="preserve"><value>Trình bao bọc chỉ đối chiếu mã với ứng dụng xác thực đã đăng ký trong Pleasanter. Nó không lưu khóa bí mật, mã hay khóa API. Bạn có thể ngắt kết nối với ứng dụng bất cứ lúc nào.</value></data>
+  <data name="StepLoginSaml" xml:space="preserve"><value>Đăng nhập bằng tài khoản tổ chức (SAML)</value></data>
+  <data name="LoginWithSaml" xml:space="preserve"><value>Đăng nhập bằng tài khoản tổ chức (SAML)</value></data>
+  <data name="SamlFailed" xml:space="preserve"><value>Không thể xác nhận đăng nhập. Hãy thử lại hoặc nhờ quản trị viên kiểm tra cấu hình SAML và việc đăng ký người dùng trong Pleasanter.</value></data>
+  <data name="MissingKeySaml" xml:space="preserve"><value>Bạn đã đăng nhập nhưng chưa có khóa API nào được cấp. Hãy cấp trong Pleasanter hoặc nhờ quản trị viên, rồi đăng nhập lại.</value></data>
+  <data name="SecurityNoteSaml" xml:space="preserve"><value>Tài khoản của tổ chức được nhà cung cấp danh tính xác minh bằng SAML. Wrapper không nhận mật khẩu và không lưu khóa API. Bạn có thể ngắt kết nối từ ứng dụng bất cứ lúc nào.</value></data>
+  <data name="SamlUnavailable" xml:space="preserve"><value>Không thể kết nối đến dịch vụ đăng nhập. Hãy thử lại sau hoặc liên hệ quản trị viên.</value></data>
 </root>
