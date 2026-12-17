@@ -141,6 +141,10 @@ public static class SamlRules
         return facts.Attributes.Where(a => a.Name == matchAttribute).SelectMany(a => a.Values).ToList();
     }
 
+    // 規則に使う属性の値（Attribute の Name が完全一致するものすべての値）。空の値は含めない。
+    public static IReadOnlyList<string> AttributeValues(SamlAssertionFacts facts, string name)
+        => facts.Attributes.Where(a => a.Name == name).SelectMany(a => a.Values).Where(v => !string.IsNullOrEmpty(v)).ToList();
+
     // SAML の応答（Base64 を復号した XML）の構造を、署名の検証の前に確かめる。
     // DTD・外部実体を禁止し、アサーションがちょうど 1 つ（応答の直下）で、暗号化されたアサーションがないことを要求する。
     // 署名ラッピング（署名された要素とは別の偽のアサーションを挿入する攻撃）の入口を、検証の前に塞ぐ。

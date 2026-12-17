@@ -26,6 +26,8 @@ public sealed partial class SamlLoginOptions
     // 空なら NameID。属性の名前（Attribute の Name）を指定すると、その属性を使う。1 つだけ、重複なく含まれることを要求する。
     public string MatchAttribute { get; set; } = "";
     public IdpMatchOptions Match { get; set; } = new();
+    // アサーションの属性による許可・拒否（#242）。この IdP の規則だけが、この IdP の応答に当たる。既定は規則なし（現状と同じ）。
+    public IdpAttributeAccessOptions AttributeAccess { get; set; } = new();
     // ログイン画面のボタンに出す名前。空なら既定の文言。
     public string DisplayName { get; set; } = "";
     // アサーションの時刻（NotBefore／NotOnOrAfter）の許容差（秒）。
@@ -111,6 +113,7 @@ public sealed partial class SamlLoginOptions
         }
 
         Match.Validate("Saml:Match");
+        AttributeAccess.Validate("Saml:AttributeAccess", AttributeName(), null);
     }
 
     private static void RequireHttpUrl(string value, bool allowHttp, string name)

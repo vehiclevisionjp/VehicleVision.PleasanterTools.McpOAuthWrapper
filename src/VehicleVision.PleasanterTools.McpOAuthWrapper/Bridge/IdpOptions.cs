@@ -60,6 +60,8 @@ public sealed partial class OidcLoginOptions
     public IdpMatchOptions Match { get; set; } = new();
     // MatchClaim が email のとき、email_verified が true であることを要求する（既定 true）。
     public bool RequireEmailVerified { get; set; } = true;
+    // ID トークンのクレームによる許可・拒否（#242）。この IdP の規則だけが、この IdP の応答に当たる。既定は規則なし（現状と同じ）。
+    public IdpAttributeAccessOptions AttributeAccess { get; set; } = new();
     // ログイン画面のボタンに出す名前。空なら既定の文言。
     public string DisplayName { get; set; } = "";
     // IdP との通信（メタデータ・鍵・トークン）のタイムアウト（秒）。
@@ -137,5 +139,6 @@ public sealed partial class OidcLoginOptions
         }
 
         Match.Validate("Oidc:Match");
+        AttributeAccess.Validate("Oidc:AttributeAccess", ClaimName(), "email");
     }
 }

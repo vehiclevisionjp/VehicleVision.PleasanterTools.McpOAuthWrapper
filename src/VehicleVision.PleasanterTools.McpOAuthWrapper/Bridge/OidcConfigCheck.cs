@@ -9,7 +9,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 public static class OidcConfigCheck
 {
     private static readonly string[] TopKeys = ["Authority", "ClientId", "ClientSecret", "Scopes", "MatchClaim", "Match", "RequireEmailVerified",
-        "DisplayName", "TimeoutSeconds", "ClockSkewSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes", "ForceReauthentication", "CaCertificatePath"];
+        "AttributeAccess", "DisplayName", "TimeoutSeconds", "ClockSkewSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes", "ForceReauthentication", "CaCertificatePath"];
     private static readonly string[] MatchKeys = ["Column", "CaseInsensitive", "StripEmailDomain", "ValuePrefix", "AllowSharedColumn"];
     private static readonly string[] BoolKeys = ["RequireEmailVerified", "ForceReauthentication"];
     private static readonly string[] IntKeys = ["TimeoutSeconds", "ClockSkewSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes"];
@@ -27,7 +27,7 @@ public static class OidcConfigCheck
     // 追加の IdP では、表示名を要素の DisplayName に書くため、ここの DisplayName は受け付けない（allowDisplayName=false）。
     internal static List<string> Problems(IConfigurationSection section, string label, bool allowDisplayName)
     {
-        var problems = new List<string>();
+        var problems = new List<string>(IdpAttributeAccessConfigCheck.Problems(section, label));
         foreach (var child in section.GetChildren())
         {
             if (!TopKeys.Contains(child.Key, StringComparer.OrdinalIgnoreCase)

@@ -245,6 +245,17 @@ public static partial class OidcSetup
         return failure.GetType().Name + (idx.Success ? " " + idx.Value : "") + (error.Success ? " error=" + error.Groups[1].Value : "");
     }
 
+    // 配列のクレームは値ごとの複数のクレームとして、文字列のクレームは 1 つのクレームとして届く。どちらも同じ一覧で扱う。
+    private static IReadOnlyList<string> ClaimValues(System.Security.Claims.ClaimsPrincipal principal, string claim, bool verifiedOnly)
+    {
+        if (verifiedOnly && claim == "email" && !string.Equals(principal.FindFirst("email_verified")?.Value, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        return principal.FindAll(claim).Select(c => c.Value).Where(v => v.Length > 0).ToList();
+    }
+
     private static async Task TicketReceivedAsync(TicketReceivedContext context, IdpProvider provider)
     {
         context.HandleResponse();
@@ -256,6 +267,18 @@ public static partial class OidcSetup
         var started = context.Properties?.Items.TryGetValue(ProviderItem, out var item) == true ? item : null;
         if (principal is null || (started ?? IdpProvider.LegacyOidcId) != provider.Id || (started is null && !provider.IsLegacy))
         {
+            await CompleteAsync(context.HttpContext, context.Properties, null);
+            return;
+        }
+
+        // IdP の属性による許可・拒否（#242）。署名検証済みの ID トークンのクレームだけを使い、Users への対応付けより前に評価する
+        // （拒否された人の Users を読まず、対応付けの成否で拒否の理由が変わらないため）。理由の分類は固定で、クレームの名前・値は残さない。
+        // メールは、許可の規則には email_verified が true のときだけ値として使う（未確認のメールで許可を得させない）。
+        // 拒否の規則には未確認の値も使う（メールが未確認であることで、拒否の規則をすり抜けさせない）。
+        var verdict = oidc.AttributeAccess.Evaluate(claim => ClaimValues(principal, claim, verifiedOnly: false), claim => ClaimValues(principal, claim, verifiedOnly: true), "email");
+        if (IdpAttributeAccessOptions.Reason(verdict) is { } attributeReason)
+        {
+            logger.LogInformation("OIDC のログインを拒否しました（IdP {Idp}、ID {ProviderId}、分類 {Reason}）。", oidc.NormalizedAuthority, provider.Id, attributeReason);
             await CompleteAsync(context.HttpContext, context.Properties, null);
             return;
         }

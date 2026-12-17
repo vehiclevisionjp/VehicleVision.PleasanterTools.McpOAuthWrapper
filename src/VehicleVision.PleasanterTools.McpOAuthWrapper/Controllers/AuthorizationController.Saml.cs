@@ -206,6 +206,12 @@ public sealed partial class AuthorizationController
             return ("同じ要求の応答が使用済み（再生）", null);
         }
 
+        var attributeVerdict = saml.AttributeAccess.Evaluate(name => SamlRules.AttributeValues(read.Facts, name), null);
+        if (IdpAttributeAccessOptions.Reason(attributeVerdict) is { } attributeReason)
+        {
+            return (attributeReason, null);
+        }
+
         var result = await HttpContext.RequestServices.GetRequiredService<IdpUserResolver>()
             .ResolveAsync(SamlRules.MatchValues(read.Facts, saml.MatchAttribute), saml.Match, cancellationToken);
         if (result.Status != IdpResolveStatus.Success)
