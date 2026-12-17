@@ -246,9 +246,9 @@ public static partial class OidcSetup
     }
 
     // 配列のクレームは値ごとの複数のクレームとして、文字列のクレームは 1 つのクレームとして届く。どちらも同じ一覧で扱う。
-    private static IReadOnlyList<string> ClaimValues(System.Security.Claims.ClaimsPrincipal principal, string claim)
+    private static IReadOnlyList<string> ClaimValues(System.Security.Claims.ClaimsPrincipal principal, string claim, bool verifiedOnly)
     {
-        if (claim == "email" && !string.Equals(principal.FindFirst("email_verified")?.Value, "true", StringComparison.OrdinalIgnoreCase))
+        if (verifiedOnly && claim == "email" && !string.Equals(principal.FindFirst("email_verified")?.Value, "true", StringComparison.OrdinalIgnoreCase))
         {
             return [];
         }
@@ -273,8 +273,9 @@ public static partial class OidcSetup
 
         // IdP の属性による許可・拒否（#242）。署名検証済みの ID トークンのクレームだけを使い、Users への対応付けより前に評価する
         // （拒否された人の Users を読まず、対応付けの成否で拒否の理由が変わらないため）。理由の分類は固定で、クレームの名前・値は残さない。
-        // メールは email_verified が true のときだけ値として使う（未確認のメールで許可・拒否を決めさせない）。
-        var verdict = oidc.AttributeAccess.Evaluate(claim => ClaimValues(principal, claim), "email");
+        // メールは、許可の規則には email_verified が true のときだけ値として使う（未確認のメールで許可を得させない）。
+        // 拒否の規則には未確認の値も使う（メールが未確認であることで、拒否の規則をすり抜けさせない）。
+        var verdict = oidc.AttributeAccess.Evaluate(claim => ClaimValues(principal, claim, verifiedOnly: false), claim => ClaimValues(principal, claim, verifiedOnly: true), "email");
         if (IdpAttributeAccessOptions.Reason(verdict) is { } attributeReason)
         {
             logger.LogInformation("OIDC のログインを拒否しました（IdP {Idp}、ID {ProviderId}、分類 {Reason}）。", oidc.NormalizedAuthority, provider.Id, attributeReason);

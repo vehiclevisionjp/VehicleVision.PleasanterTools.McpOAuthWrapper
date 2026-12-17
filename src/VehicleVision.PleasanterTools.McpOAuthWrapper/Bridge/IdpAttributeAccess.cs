@@ -64,13 +64,18 @@ public sealed partial class IdpAttributeAccessOptions
 
     // 属性が応答に無い（lookup が空の一覧を返す）とき、拒否の規則には当てはまらない。許可の規則があるなら当てはまらないので通さない。
     internal IdpAttributeVerdict Evaluate(Func<string, IReadOnlyList<string>> lookup, string? defaultEmailAttribute)
+        => Evaluate(lookup, lookup, defaultEmailAttribute);
+
+    // 拒否と許可で、値の読み方を分けられる。OIDC のメールは、許可には確認済みの値だけを使い、拒否には未確認の値も使う
+    // （未確認のメールで許可を得させない。拒否の規則を、メールが未確認であることですり抜けさせない）。
+    internal IdpAttributeVerdict Evaluate(Func<string, IReadOnlyList<string>> denyLookup, Func<string, IReadOnlyList<string>> allowLookup, string? defaultEmailAttribute)
     {
-        if (Deny.Any(rule => rule.Matches(lookup, defaultEmailAttribute)))
+        if (Deny.Any(rule => rule.Matches(denyLookup, defaultEmailAttribute)))
         {
             return IdpAttributeVerdict.Denied;
         }
 
-        return Allow.Count > 0 && !Allow.Any(rule => rule.Matches(lookup, defaultEmailAttribute)) ? IdpAttributeVerdict.NotAllowed : IdpAttributeVerdict.Allowed;
+        return Allow.Count > 0 && !Allow.Any(rule => rule.Matches(allowLookup, defaultEmailAttribute)) ? IdpAttributeVerdict.NotAllowed : IdpAttributeVerdict.Allowed;
     }
 
     internal static string? Reason(IdpAttributeVerdict verdict) => verdict switch

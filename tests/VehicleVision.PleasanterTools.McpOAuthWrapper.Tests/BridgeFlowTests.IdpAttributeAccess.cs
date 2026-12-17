@@ -128,7 +128,7 @@ public sealed partial class BridgeFlowTests
     }
 
     [Fact]
-    public async Task OIDCのメールを使う規則はemail_verifiedが真のときだけ値を使う()
+    public async Task OIDCのメールは許可には確認済みの値だけを使い拒否には未確認の値も使う()
     {
         await using var idp = await FakeIdp.StartAsync();
         idp.ExtraClaims["email"] = "alice@example.com";
@@ -137,8 +137,9 @@ public sealed partial class BridgeFlowTests
         idp.ExtraClaims["email_verified"] = false;
         Assert.False((await OidcAttributeAsync(idp, a => a.Allow = [DomainRule(null, "example.com")])).Reached);
         Assert.False((await OidcAttributeAsync(idp, a => a.Allow = [ValueRule("email", "alice@example.com")])).Reached);
-        // 未確認のメールは値として使わないため、拒否の規則にも当てはまらない（未確認のメールで拒否を決めさせない）。
-        Assert.True((await OidcAttributeAsync(idp, a => a.Deny = [DomainRule(null, "example.com")])).Reached);
+        // 拒否の規則は、未確認のメールにも当てはまる（メールが未確認であることで、拒否をすり抜けさせない）。
+        Assert.False((await OidcAttributeAsync(idp, a => a.Deny = [DomainRule(null, "example.com")])).Reached);
+        Assert.True((await OidcAttributeAsync(idp, a => a.Deny = [DomainRule(null, "other.example")])).Reached);
         idp.ExtraClaims["email_verified"] = true;
         Assert.True((await OidcAttributeAsync(idp, a => a.Allow = [DomainRule(null, "example.com")])).Reached);
         Assert.False((await OidcAttributeAsync(idp, a => a.Deny = [DomainRule(null, "example.com")])).Reached);
