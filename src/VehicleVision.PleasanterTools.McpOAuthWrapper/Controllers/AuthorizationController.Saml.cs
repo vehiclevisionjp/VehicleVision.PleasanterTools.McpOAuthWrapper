@@ -13,7 +13,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers;
 public sealed partial class AuthorizationController
 {
     // 開始から戻りまでの対応づけ。Cookie の中身（保護済み）で、IdP の応答に含まれる値と照らす。応答の内容は入れない。
-    private sealed record SamlPending(AuthorizationInfo Info, string RequestId, string RelayState, string Culture, string Provider = "");
+    private sealed record SamlPending(AuthorizationInfo Info, string RequestId, string RelayState, string Culture, string Provider = "", DateTime IssuedUtc = default);
 
     private const int SamlPendingMinutes = 15;
 
@@ -61,7 +61,7 @@ public sealed partial class AuthorizationController
         var relay = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var (requestId, redirectUrl) = SamlProtocol.CreateRequest(provider.SamlSpEntityId(options), saml.IdpEntityId, snapshot.SsoUrl,
             provider.SamlAcsUrl(options), relay, saml.ForceReauthentication);
-        var pending = Protect(new SamlPending(info, requestId, relay, System.Globalization.CultureInfo.CurrentUICulture.Name, provider.Id),
+        var pending = Protect(new SamlPending(info, requestId, relay, System.Globalization.CultureInfo.CurrentUICulture.Name, provider.Id, DateTime.UtcNow),
             TimeSpan.FromMinutes(SamlPendingMinutes));
         if (pending.Length > 3800)
         {
@@ -175,7 +175,7 @@ public sealed partial class AuthorizationController
 
         var saml = provider.Saml!;
         var expected = new SamlExpectation(saml.IdpEntityId, provider.SamlSpEntityId(options), provider.SamlAcsUrl(options), pending.RequestId,
-            TimeSpan.FromSeconds(saml.ClockSkewSeconds));
+            TimeSpan.FromSeconds(saml.ClockSkewSeconds), saml.RequireRecentAuthentication, pending.IssuedUtc);
         var read = SamlProtocol.Read(response, expected, snapshot.SsoUrl, snapshot.Certificates);
         // 署名の検証に失敗したとき、IdP が署名鍵を入れ替えた直後かもしれない。メタデータを取り直して 1 回だけやり直す（間隔の制限あり）。
         if (read.Facts is null && read.SignatureFailure && await keys.RefreshForSignatureFailureAsync(cancellationToken)
