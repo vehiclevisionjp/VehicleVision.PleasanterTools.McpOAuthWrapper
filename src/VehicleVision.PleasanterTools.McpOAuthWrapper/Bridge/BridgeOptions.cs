@@ -9,6 +9,7 @@ public sealed class BridgeOptions
     public string PleasanterUrl { get; set; } = "https://localhost/";
     public int TenantId { get; set; } = 1;
     public string DatabaseTimeZoneId { get; set; } = "UTC";
+    [System.Text.Json.Serialization.JsonIgnore]
     public DateTime DatabaseNow => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(DatabaseTimeZoneId));
     public string StateStore { get; set; } = "Sqlite";
     public string KvsConnectionString { get; set; } = "";
@@ -41,6 +42,7 @@ public sealed class BridgeOptions
     public List<string> TrustedProxyNetworks { get; set; } = [];
     // 転送ヘッダーを右（直近のプロキシ）から辿る最大の段数。既定の 1 は従来と同じ。信頼外のアドレスに当たった時点で止まる。
     public int ForwardLimit { get; set; } = 1;
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesTrustedProxy => TrustedProxyAddresses.Count > 0 || TrustedProxyNetworks.Count > 0;
     public List<string> AllowedOrigins { get; set; } = [];
     public List<OAuthClient> Clients { get; set; } = [];
@@ -82,13 +84,20 @@ public sealed class BridgeOptions
     public const string WindowsMode = "Windows";
     public const string SamlMode = "Saml";
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesApiKeyLogin => LoginModes.Count == 0 || LoginModes.Contains(ApiKeyMode, StringComparer.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesPleasanterSessionLogin => LoginModes.Contains(PleasanterSessionMode, StringComparer.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesPasswordLogin => LoginModes.Contains(IdPassMode, StringComparer.OrdinalIgnoreCase);
     // ID／パスワードモードの 2 段階目（#239）が有効か。Password を LoginModes に含めたときだけ意味を持つ。
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool PasswordTotpEnabled => UsesPasswordLogin && PasswordLogin.Totp.Enabled;
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesOidcLogin => LoginModes.Contains(OidcMode, StringComparer.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesWindowsLogin => LoginModes.Contains(WindowsMode, StringComparer.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesSamlLogin => LoginModes.Contains(SamlMode, StringComparer.OrdinalIgnoreCase);
 
     // 有効な IdP（OIDC・SAML）を、画面に並べる順（旧来の Oidc、旧来の Saml、IdentityProviders の順）で返す。
@@ -124,6 +133,7 @@ public sealed class BridgeOptions
         return providers;
     }
     // 利用者へ見せるリンクと表示用の接続先。内部の経路を PleasanterUrl に指定した構成では PublicUrl を使う。
+    [System.Text.Json.Serialization.JsonIgnore]
     public string PleasanterDisplayUrl => string.IsNullOrWhiteSpace(PleasanterSession.PublicUrl) ? PleasanterUrl : PleasanterSession.PublicUrl;
 
     // Issuer のパス（例 https://example.com/wrapper/）を許可する。IIS のサブアプリ・App Service の仮想アプリケーション・
@@ -131,6 +141,7 @@ public sealed class BridgeOptions
     public bool AllowIssuerSubPath { get; set; }
 
     // Issuer のパス部分（末尾の / なし。ルートなら空）。起動時の検証後に使う。
+    [System.Text.Json.Serialization.JsonIgnore]
     public string PathBase => new Uri(Issuer).AbsolutePath.TrimEnd('/');
 
     // ラッパーの公開 MCP エンドポイントのパス（Issuer のサブパスからの相対）。既定は /mcp。
@@ -140,6 +151,7 @@ public sealed class BridgeOptions
 
     public bool EnableSse { get; set; } = true;
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public string Resource => new Uri(new Uri(Issuer), McpPath.TrimStart('/')).AbsoluteUri;
 }
 

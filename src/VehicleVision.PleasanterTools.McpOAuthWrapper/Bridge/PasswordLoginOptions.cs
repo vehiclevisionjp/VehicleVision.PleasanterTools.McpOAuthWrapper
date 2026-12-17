@@ -29,11 +29,14 @@ public sealed class PasswordLoginOptions
     // 2 段階目（Pleasanter に登録済みの TOTP。#239）。既定は無効。
     public PasswordTotpOptions Totp { get; set; } = new();
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesLdap => Provider.Equals(LdapProvider, StringComparison.OrdinalIgnoreCase)
         || Provider.Equals(LdapLocalProvider, StringComparison.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesLocal => string.IsNullOrWhiteSpace(Provider)
         || Provider.Equals(LocalProvider, StringComparison.OrdinalIgnoreCase)
         || Provider.Equals(LdapLocalProvider, StringComparison.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool FallsBackToLocal => Provider.Equals(LdapLocalProvider, StringComparison.OrdinalIgnoreCase);
 
     internal Regex LoginIdRegex => new(LoginIdPattern, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
