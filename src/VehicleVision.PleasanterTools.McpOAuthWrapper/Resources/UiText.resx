@@ -79,4 +79,9 @@
   <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter did not allow the API key to be issued. API use may be disabled for your account or tenant. Contact your administrator.</value></data>
   <data name="CreateKeyFailed" xml:space="preserve"><value>The API key could not be issued, or the result could not be confirmed. Nothing is issued twice: check again and retry. If it keeps failing, contact your administrator.</value></data>
   <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter accepted the request, but no API key was found for your account. Contact your administrator.</value></data>
+  <data name="StepLoginWindows" xml:space="preserve"><value>Continue with your Windows account</value></data>
+  <data name="LoginWithWindows" xml:space="preserve"><value>Continue with your Windows account</value></data>
+  <data name="WindowsFailed" xml:space="preserve"><value>Unable to confirm your Windows sign-in. Try again, or ask your administrator to check the Windows authentication settings and your Pleasanter user registration.</value></data>
+  <data name="MissingKeyWindows" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then try again.</value></data>
+  <data name="SecurityNoteWindows" xml:space="preserve"><value>Your Windows account is verified by Windows. The wrapper does not receive your password and does not store API keys. You can disconnect from the app at any time.</value></data>
 </root>

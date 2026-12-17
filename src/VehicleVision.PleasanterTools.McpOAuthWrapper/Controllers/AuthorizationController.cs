@@ -20,7 +20,7 @@ public sealed record ConsentView(string ClientName, string RedirectUri, string A
     string? Ticket = null, string? LoginId = null, string? KeyDescription = null,
     bool ShowApiKey = true, string? PleasanterLoginUrl = null, bool ShowPassword = false, string? PasswordActionUrl = null,
     string? CreateKeyTicket = null, string? CreateKeyActionUrl = null,
-    string? OidcLoginUrl = null, string? OidcLabel = null);
+    string? OidcLoginUrl = null, string? OidcLabel = null, string? WindowsActionUrl = null, string? WindowsLabel = null);
 
 [EnableRateLimiting("oauth")]
 [RequestSizeLimit(16384)]
@@ -89,13 +89,13 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         // 戻り先（LocalRedirect）は PathBase を含む URL にする。
         var info = new AuthorizationInfo(Request.PathBase + Request.Path + Request.QueryString, request.RedirectUri!, name);
         // Pleasanter ログインだけが有効なら、API キーの画面を出さずに本人確認へ進む。
-        if (!options.UsesApiKeyLogin && !options.UsesPasswordLogin && !options.UsesOidcLogin)
+        if (!options.UsesApiKeyLogin && !options.UsesPasswordLogin && !options.UsesOidcLogin && !options.UsesWindowsLogin)
         {
             return Redirect(SessionUrl(info));
         }
 
         // IdP 連携だけが有効なら、入力欄のない画面を挟まず、そのまま IdP へ進む。
-        if (!options.UsesApiKeyLogin && !options.UsesPasswordLogin && !options.UsesPleasanterSessionLogin)
+        if (!options.UsesApiKeyLogin && !options.UsesPasswordLogin && !options.UsesPleasanterSessionLogin && !options.UsesWindowsLogin)
         {
             return Redirect(OidcStartUrl(info));
         }
@@ -375,6 +375,14 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
                 return BadRequest();
             }
         }
+        else if (identity.LoginMode == BridgeOptions.WindowsMode)
+        {
+            if (!options.UsesWindowsLogin)
+            {
+                await state.ConsumeConsentAsync(identity.Nonce, cancellationToken);
+                return BadRequest();
+            }
+        }
         else if (identity.LoginMode != BridgeOptions.ApiKeyMode)
         {
             return BadRequest();
@@ -463,7 +471,8 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
             ShowApiKey: options.UsesApiKeyLogin,
             PleasanterLoginUrl: options.UsesPleasanterSessionLogin ? Request.PathBase + "/account/pleasanter" : null,
             ShowPassword: options.UsesPasswordLogin, PasswordActionUrl: CultureUrl("/account/password"),
-            OidcLoginUrl: options.UsesOidcLogin ? Request.PathBase + "/account/oidc" : null, OidcLabel: options.Oidc.DisplayName);
+            OidcLoginUrl: options.UsesOidcLogin ? Request.PathBase + "/account/oidc" : null, OidcLabel: options.Oidc.DisplayName,
+            WindowsActionUrl: options.UsesWindowsLogin ? CultureUrl(WindowsLoginOptions.StartPath) : null, WindowsLabel: options.Windows.DisplayName);
     }
 
     // 転送を許した Cookie だけで本人を確認する（Cookie の選別と本人確認は SessionLink。#283）。

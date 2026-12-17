@@ -79,4 +79,9 @@
   <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter hat die Erstellung des API-Schlüssels nicht erlaubt. Die API-Nutzung ist für Ihr Konto oder Ihren Mandanten möglicherweise deaktiviert. Wenden Sie sich an Ihren Administrator.</value></data>
   <data name="CreateKeyFailed" xml:space="preserve"><value>Der API-Schlüssel konnte nicht erstellt werden, oder das Ergebnis konnte nicht bestätigt werden. Es wird nichts doppelt erstellt: Prüfen Sie den Stand und versuchen Sie es erneut. Bei wiederholten Fehlern wenden Sie sich an Ihren Administrator.</value></data>
   <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter hat die Anfrage angenommen, aber für Ihr Konto wurde kein API-Schlüssel gefunden. Wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="StepLoginWindows" xml:space="preserve"><value>Mit Windows-Konto fortfahren</value></data>
+  <data name="LoginWithWindows" xml:space="preserve"><value>Mit Windows-Konto fortfahren</value></data>
+  <data name="WindowsFailed" xml:space="preserve"><value>Die Windows-Anmeldung konnte nicht bestätigt werden. Versuchen Sie es erneut oder bitten Sie Ihren Administrator, die Windows-Authentifizierung und Ihre Benutzerregistrierung in Pleasanter zu prüfen.</value></data>
+  <data name="MissingKeyWindows" xml:space="preserve"><value>Sie sind angemeldet, aber es wurde noch kein API-Schlüssel ausgestellt. Stellen Sie ihn in Pleasanter aus oder fragen Sie Ihren Administrator und versuchen Sie es dann erneut.</value></data>
+  <data name="SecurityNoteWindows" xml:space="preserve"><value>Ihr Windows-Konto wird von Windows geprüft. Der Wrapper erhält Ihr Kennwort nicht und speichert keine API-Schlüssel. Sie können die Verbindung jederzeit in der App trennen.</value></data>
 </root>

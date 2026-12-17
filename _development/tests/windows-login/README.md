@@ -1,0 +1,20 @@
+# Windows ログインモードの実機試験（#314）
+
+Kestrel + Negotiate で、ラッパーの Windows ログインモードを、実際の Windows の資格情報で通す手順です。IIS とドメイン参加環境の試験は含みません（未確認）。
+
+## 構成
+
+- ラッパー: Release の `dotnet publish` の出力（`temp/` 配下。git 管理外）。Development 環境、HTTP（`AllowDevelopmentHttp`）、`http://localhost:18314`。`LoginModes` は `["Windows"]`、`Windows:Provider` は `Negotiate`
+- Users: `vv314-pg` という名前の使い捨ての PostgreSQL（`postgres:16-alpine`、127.0.0.1:15314）。ラッパーが読む列だけの `Users` テーブルに、`<COMPUTERNAME>\<ユーザー名>` の `LoginId` の行を 1 件入れる（API キーはダミー）。パスワードは使い捨てで、`temp/` の `secrets.env` に置く
+- 運転役: [drive.ps1](drive.ps1)。ブラウザーの代わりに、認可画面 → 開始（POST）→ `return` を順に叩く
+
+## 見る項目
+
+| 運転の `-Mode` | 資格情報 | 期待 |
+| --- | --- | --- |
+| `none` | なし | `return` が 401 で `WWW-Authenticate: Negotiate`。同意に進まない |
+| `default` | 現在の Windows ユーザー | `return` が 200 で同意画面に着き、ログイン ID が `<COMPUTERNAME>\<ユーザー名>` と表示される |
+| `wrong` | 存在しない ID と誤ったパスワード | 401。同意に進まない。ログに「資格情報の検証に失敗」の拒否が残る |
+| `default`（Users の `LoginId` を別の値へ変更） | 現在の Windows ユーザー | 同意に進まず、案内の画面。ログに「Users に一意に対応する行がない」 |
+
+実在の資格情報・パスワードはチャットやファイルに残さない（`wrong` は架空の値）。ローカルユーザーの作成には管理者権限が要るため、現在のユーザーで確認できる範囲に絞った。

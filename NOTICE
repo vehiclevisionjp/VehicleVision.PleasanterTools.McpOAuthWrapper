@@ -62,6 +62,11 @@ Microsoft.AspNetCore.Authentication.OpenIdConnect 10.0.15 — MIT（ASP.NET Core
 https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt
 Microsoft.IdentityModel.Protocols.OpenIdConnect 8.23.0 — MIT（既存の Microsoft.IdentityModel.* と同じ系列。推移的な下限 8.0.1 を直接参照で 8.23.0 に揃えた）
 https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/dev/LICENSE.txt
+Windows ログインモード（#314、参照日: 2026-12-17）の直接依存:
+Microsoft.AspNetCore.Authentication.Negotiate 10.0.15 — MIT（ASP.NET Core。NuGet の .nuspec の license 式は MIT。推移的に System.DirectoryServices.Protocols 10.0.15 も MIT）
+https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt
+Kestrel で統合 Windows 認証（Negotiate／Kerberos／NTLM）を受けるために使う。IIS 配下では登録せず、IIS の Windows 認証を使う（このときは追加の依存はない）。
+
 SAML は未実装（#255）。部品の候補（Sustainsys.Saml2: MIT、ITfoxtec.Identity.Saml2: BSD-3-Clause。2026-12-01 に NuGet のメタデータで確認）は、採用を決めるまで依存に含めない。
 
 推移的な依存の固定（#286、参照日 2026-12-12）:

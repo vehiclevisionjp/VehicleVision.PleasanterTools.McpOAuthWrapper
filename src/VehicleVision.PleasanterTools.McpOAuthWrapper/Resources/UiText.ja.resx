@@ -79,4 +79,9 @@
   <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter が API キーの発行を許可しませんでした。アカウントまたはテナントで API の利用が無効かもしれません。管理者へ連絡してください。</value></data>
   <data name="CreateKeyFailed" xml:space="preserve"><value>API キーを発行できなかったか、結果を確認できませんでした。二重に発行されることはありません。状態を確かめて、もう一度お試しください。繰り返し失敗する場合は管理者へ連絡してください。</value></data>
   <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter は要求を受け付けましたが、アカウントの API キーを確認できません。管理者へ連絡してください。</value></data>
+  <data name="StepLoginWindows" xml:space="preserve"><value>Windows アカウントで続行</value></data>
+  <data name="LoginWithWindows" xml:space="preserve"><value>Windows アカウントで続行</value></data>
+  <data name="WindowsFailed" xml:space="preserve"><value>Windows アカウントでの本人確認を完了できませんでした。もう一度お試しいただくか、管理者に Windows 認証の設定と Pleasanter への利用者登録を確認してもらってください。</value></data>
+  <data name="MissingKeyWindows" xml:space="preserve"><value>ログインは確認できましたが、API キーが未発行です。Pleasanter で発行するか管理者へ依頼し、もう一度お試しください。</value></data>
+  <data name="SecurityNoteWindows" xml:space="preserve"><value>Windows アカウントの確認は Windows が行います。ラッパーはパスワードを受け取らず、API キーも保存しません。アプリからいつでも接続を解除できます。</value></data>
 </root>
