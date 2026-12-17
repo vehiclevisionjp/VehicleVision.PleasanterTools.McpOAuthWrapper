@@ -387,6 +387,7 @@ public sealed partial class BridgeFlowTests
         public int HierarchyCalls { get; set; }
         public bool Fail { get; set; }
         public IReadOnlyCollection<int> Direct { get; set; } = [];
+        public GroupHierarchy Hierarchy { get; set; } = GroupHierarchy.Empty;
 
         public Task<IReadOnlyCollection<int>> ReadDirectGroupIdsAsync(int tenantId, int userId, int deptId, CancellationToken cancellationToken)
         {
@@ -397,7 +398,7 @@ public sealed partial class BridgeFlowTests
         public Task<GroupHierarchy> ReadHierarchyAsync(int tenantId, CancellationToken cancellationToken)
         {
             HierarchyCalls++;
-            return Task.FromResult(GroupHierarchy.Empty);
+            return Task.FromResult(Hierarchy);
         }
     }
 }

@@ -43,12 +43,18 @@ public sealed class McpRateLimitOptions
     [BindRequired]
     public string DayTimeZoneId { get; set; } = "UTC";
 
+    /// <summary>利用者・グループ・組織別の個別の上限（#258）。設定ファイルだけで指定する（管理画面では編集せず、保存しても消えない）。既定は空で、全員が上の既定値になる。</summary>
+    [BindNever]
+    public McpRateLimitOverrides Overrides { get; set; } = new();
+
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool IsActive => PerUserPerWindow > 0 || PerUserPerDay > 0 || MaxConcurrentPerUser > 0 || GlobalPerWindow > 0 || MaxConcurrentGlobal > 0;
+    public bool IsActive => PerUserPerWindow > 0 || PerUserPerDay > 0 || MaxConcurrentPerUser > 0 || GlobalPerWindow > 0 || MaxConcurrentGlobal > 0
+        || !Overrides.IsEmpty;
 
     public IReadOnlyList<string> Validate()
     {
         var problems = new List<string>();
+        Overrides.Validate(problems);
         Check(problems, nameof(PerUserPerWindow), PerUserPerWindow, MaxCount);
         Check(problems, nameof(PerUserPerDay), PerUserPerDay, MaxCount);
         Check(problems, nameof(GlobalPerWindow), GlobalPerWindow, MaxCount);
@@ -88,7 +94,7 @@ public static class McpRateLimitConfigCheck
 {
     private static readonly string[] Keys =
     [
-        "WindowSeconds", "PerUserPerWindow", "PerUserPerDay", "MaxConcurrentPerUser", "GlobalPerWindow", "MaxConcurrentGlobal", "DayTimeZoneId"
+        "WindowSeconds", "PerUserPerWindow", "PerUserPerDay", "MaxConcurrentPerUser", "GlobalPerWindow", "MaxConcurrentGlobal", "DayTimeZoneId", "Overrides"
     ];
 
     public static void Validate(Microsoft.Extensions.Configuration.IConfiguration general)
@@ -105,6 +111,10 @@ public static class McpRateLimitConfigCheck
             if (!Keys.Contains(child.Key, StringComparer.OrdinalIgnoreCase))
             {
                 problems.Add($"McpRateLimit:{child.Key} は未知の項目です。");
+            }
+            else if (child.Key.Equals("Overrides", StringComparison.OrdinalIgnoreCase))
+            {
+                McpRateLimitOverridesConfigCheck.Validate(child, problems);
             }
             else if (child.GetChildren().Any())
             {
@@ -212,6 +222,7 @@ public sealed class McpRateLimiter
 
     private readonly McpRateLimitPolicy defaultPolicy;
     private readonly McpRateLimitSettings? settings;
+    private readonly AccessGate? memberships;
     private readonly IRateLimitStore store;
     private readonly ILogger<McpRateLimiter> logger;
     private readonly TimeProvider time;
@@ -232,10 +243,11 @@ public sealed class McpRateLimiter
         : this(options, store, logger, clock, null) { }
 
     internal McpRateLimiter(BridgeOptions options, IRateLimitStore store, ILogger<McpRateLimiter> logger,
-        TimeProvider? clock, McpRateLimitSettings? settings)
+        TimeProvider? clock, McpRateLimitSettings? settings, AccessGate? memberships = null)
     {
         defaultPolicy = new McpRateLimitPolicy(options.McpRateLimit);
         this.settings = settings;
+        this.memberships = memberships;
         this.store = store;
         this.logger = logger;
         time = clock ?? TimeProvider.System;
@@ -244,6 +256,9 @@ public sealed class McpRateLimiter
     }
 
     public bool IsActive => Policy.Limits.IsActive;
+
+    /// <summary>個別の上限が利用者の組織（Users.DeptId）の読み取りを要するか（既存の利用者の読み取りへ列を足すだけで、問い合わせは増えない）。</summary>
+    internal bool NeedsDeptColumn => defaultPolicy.Limits.Overrides.UsesDepts;
 
     private McpRateLimitPolicy Policy => settings?.Current ?? defaultPolicy;
 
@@ -275,25 +290,78 @@ public sealed class McpRateLimiter
         }
     }
 
-    public async Task<McpRateLimitLease> AcquireAsync(int tenantId, int userId, CancellationToken cancellationToken)
+    public Task<McpRateLimitLease> AcquireAsync(int tenantId, int userId, CancellationToken cancellationToken)
     {
         var policy = Policy;
-        var limits = policy.Limits;
-        if (TryEnter(userId, limits) is { } kind)
+        return AcquireAsync(policy, tenantId, userId, policy.Defaults, cancellationToken);
+    }
+
+    /// <summary>個別の上限（利用者・グループ・組織）を適用して判定する。計数のキーは利用者ごとのままで、変わるのは適用する上限だけ。</summary>
+    public async Task<McpRateLimitLease> AcquireAsync(PleasanterUser user, CancellationToken cancellationToken)
+    {
+        var policy = Policy;
+        var effective = policy.Index == McpRateLimitOverrideIndex.Empty
+            ? policy.Defaults
+            : await ResolveAsync(policy, user, cancellationToken);
+        return await AcquireAsync(policy, user.TenantId, user.UserId, effective, cancellationToken);
+    }
+
+    private async Task<EffectiveUserLimits> ResolveAsync(McpRateLimitPolicy policy, PleasanterUser user, CancellationToken cancellationToken)
+    {
+        IReadOnlySet<int>? groupIds = null;
+        if (policy.Index.NeedsGroups(user.UserId))
         {
-            return Reject(kind, 5, userId);
+            var failed = false;
+            try
+            {
+                // 所属は許可・拒否の判定と同じ読み取り・保持（CacheSeconds）を使う。新しい問い合わせの経路は作らない。
+                groupIds = memberships is null ? null : await memberships.ReadExpandedGroupsAsync(user, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                failed = true;
+                if (ShouldLog("membership", 0, time.GetUtcNow()))
+                {
+                    logger.LogWarning("グループの所属を読めないため、個別の上限のうちグループ・組織の指定を使わず既定の上限を適用します（例外 {Type}）。", ex.GetType().Name);
+                }
+            }
+
+            if (groupIds is null && !failed && ShouldLog("membership-unknown", 0, time.GetUtcNow()))
+            {
+                logger.LogWarning("グループの所属を確定できないため、個別の上限のうちグループ・組織の指定を使わず既定の上限を適用します。");
+            }
+        }
+        else
+        {
+            groupIds = new HashSet<int>();
+        }
+
+        return policy.Index.Resolve(policy.Limits, user.UserId, user.DeptId, groupIds);
+    }
+
+    private async Task<McpRateLimitLease> AcquireAsync(McpRateLimitPolicy policy, int tenantId, int userId,
+        EffectiveUserLimits effective, CancellationToken cancellationToken)
+    {
+        var limits = policy.Limits;
+        if (TryEnter(userId, limits, effective.Concurrency.Value) is { } kind)
+        {
+            return Reject(kind, 5, userId, effective.Concurrency.Source);
         }
 
         var lease = new McpRateLimitLease(() => Leave(userId), "", 0);
         var now = time.GetUtcNow();
         try
         {
-            if ((limits.PerUserPerWindow > 0 || limits.PerUserPerDay > 0 || limits.GlobalPerWindow > 0)
+            if ((effective.Window.Value > 0 || effective.Day.Value > 0 || limits.GlobalPerWindow > 0)
                 && Volatile.Read(ref breakerUntilTicks) <= now.UtcTicks
-                && await CheckWindowsAsync(policy, tenantId, userId, now, cancellationToken) is { } rejected)
+                && await CheckWindowsAsync(policy, effective, tenantId, userId, now, cancellationToken) is { } rejected)
             {
                 lease.Dispose();
-                return Reject(rejected.Kind, rejected.RetryAfter, userId);
+                return Reject(rejected.Kind, rejected.RetryAfter, userId, rejected.Source);
             }
         }
         catch
@@ -305,8 +373,8 @@ public sealed class McpRateLimiter
         return lease;
     }
 
-    private async Task<(string Kind, int RetryAfter)?> CheckWindowsAsync(McpRateLimitPolicy policy,
-        int tenantId, int userId, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<(string Kind, int RetryAfter, string Source)?> CheckWindowsAsync(McpRateLimitPolicy policy,
+        EffectiveUserLimits effective, int tenantId, int userId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var limits = policy.Limits;
         try
@@ -314,25 +382,25 @@ public sealed class McpRateLimiter
             var window = Math.DivRem(now.ToUnixTimeSeconds(), limits.WindowSeconds, out var elapsed);
             var windowRetry = (int)Math.Max(1, limits.WindowSeconds - elapsed);
             var windowTtl = TimeSpan.FromSeconds(limits.WindowSeconds + 5);
-            if (limits.PerUserPerWindow > 0
-                && await store.IncrementAsync($"rl:{tenantId}:w:u:{userId}:{window}", windowTtl, cancellationToken) > limits.PerUserPerWindow)
+            if (effective.Window.Value > 0
+                && await store.IncrementAsync($"rl:{tenantId}:w:u:{userId}:{window}", windowTtl, cancellationToken) > effective.Window.Value)
             {
-                return ("user-window", windowRetry);
+                return ("user-window", windowRetry, effective.Window.Source);
             }
 
-            if (limits.PerUserPerDay > 0)
+            if (effective.Day.Value > 0)
             {
                 var (day, retry) = DayBucket(now, policy.Zone);
-                if (await store.IncrementAsync($"rl:{tenantId}:d:u:{userId}:{day}", TimeSpan.FromSeconds(retry + 3600), cancellationToken) > limits.PerUserPerDay)
+                if (await store.IncrementAsync($"rl:{tenantId}:d:u:{userId}:{day}", TimeSpan.FromSeconds(retry + 3600), cancellationToken) > effective.Day.Value)
                 {
-                    return ("user-day", retry);
+                    return ("user-day", retry, effective.Day.Source);
                 }
             }
 
             if (limits.GlobalPerWindow > 0
                 && await store.IncrementAsync($"rl:{tenantId}:w:g:{window}", windowTtl, cancellationToken) > limits.GlobalPerWindow)
             {
-                return ("global-window", windowRetry);
+                return ("global-window", windowRetry, EffectiveUserLimits.DefaultSource);
             }
 
             return null;
@@ -376,12 +444,12 @@ public sealed class McpRateLimiter
         return (local.ToString("yyyyMMdd", CultureInfo.InvariantCulture), retry);
     }
 
-    private string? TryEnter(int userId, McpRateLimitOptions limits)
+    private string? TryEnter(int userId, McpRateLimitOptions limits, int perUserConcurrency)
     {
         lock (gate)
         {
             perUser.TryGetValue(userId, out var mine);
-            if (limits.MaxConcurrentPerUser > 0 && mine >= limits.MaxConcurrentPerUser)
+            if (perUserConcurrency > 0 && mine >= perUserConcurrency)
             {
                 return "user-concurrency";
             }
@@ -417,13 +485,13 @@ public sealed class McpRateLimiter
         }
     }
 
-    private McpRateLimitLease Reject(string kind, int retryAfter, int userId)
+    private McpRateLimitLease Reject(string kind, int retryAfter, int userId, string source)
     {
         Interlocked.Increment(ref rejectedCount);
         Rejected.Add(1, new KeyValuePair<string, object?>("kind", kind));
         if (ShouldLog(kind, userId, time.GetUtcNow()))
         {
-            logger.LogWarning("MCP 通信が流量制限を超えたため拒否しました（種類 {Kind}、UserId {UserId}）。同じ種類・利用者の拒否は 1 分に 1 回だけ記録します。", kind, userId);
+            logger.LogWarning("MCP 通信が流量制限を超えたため拒否しました（種類 {Kind}、UserId {UserId}、適用した指定 {Source}）。同じ種類・利用者の拒否は 1 分に 1 回だけ記録します。", kind, userId, source);
         }
 
         return new McpRateLimitLease(null, kind, retryAfter);

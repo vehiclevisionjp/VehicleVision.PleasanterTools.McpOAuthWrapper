@@ -23,7 +23,7 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
         }
         if (!TryIdentity(context.User, out var tenantId, out var userId, out var ownerId) || tenantId != options.TenantId)
         { context.Response.StatusCode = 401; return; }
-        var user = await users.FindForAccessRulesAsync(tenantId, userId, toolPolicy.NeedsDeptColumn,
+        var user = await users.FindForAccessRulesAsync(tenantId, userId, toolPolicy.NeedsDeptColumn || rateLimiter.NeedsDeptColumn,
             toolPolicy.UsesTenantManagers, cancellationToken);
         if (user is null || !user.CanUseApi(options.DatabaseNow)
             || Stamp(user.ApiKey) != context.User.FindFirstValue("api_key_stamp"))
@@ -52,7 +52,7 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
             return;
         }
         // 流量制限（許可・拒否の後）。数えるのはログインした本人の数値 UserId。同時実行の枠は通信が終わる（SSE の切断・例外を含む）まで保持する。
-        using var rateLease = await rateLimiter.AcquireAsync(tenantId, userId, cancellationToken);
+        using var rateLease = await rateLimiter.AcquireAsync(user, cancellationToken);
         if (!rateLease.IsAcquired)
         {
             await McpRateLimiter.WriteRejectedAsync(context, rateLease);

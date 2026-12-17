@@ -235,7 +235,7 @@ public static class BridgeSetup
         builder.Services.AddHostedService(provider => provider.GetRequiredService<McpRateLimitSettings>());
         builder.Services.AddSingleton(provider => new McpRateLimiter(options, provider.GetRequiredService<IRateLimitStore>(),
             provider.GetRequiredService<ILogger<McpRateLimiter>>(), provider.GetService<TimeProvider>(),
-            provider.GetRequiredService<McpRateLimitSettings>()));
+            provider.GetRequiredService<McpRateLimitSettings>(), provider.GetRequiredService<AccessGate>()));
         builder.Services.AddAntiforgery(anti =>
         {
             // __Host- の Cookie は Path=/ が必須。サブパスでは、サブパスに限定できる __Secure- を使う（Path は要求の PathBase）。
@@ -536,7 +536,12 @@ public static class BridgeSetup
 
     private static void ValidateMcpRateLimit(BridgeOptions options)
     {
-        var problems = options.McpRateLimit.Validate();
+        var problems = options.McpRateLimit.Validate().ToList();
+        // グループの所属は要求ごとに DB から読まない（許可・拒否リストと同じ保持を使う）。保持なしだと流量制限のために問い合わせが増える。
+        if (options.McpRateLimit.Overrides.UsesGroups && options.AccessRules.CacheSeconds <= 0)
+        {
+            problems.Add("McpRateLimit:Overrides:Groups を使うには、グループの所属の保持（許可・拒否リストの CacheSeconds を 1 以上）が必要です。");
+        }
         if (problems.Count > 0)
         {
             throw new InvalidOperationException("McpRateLimit の設定が不正です: " + string.Join(" ", problems));
