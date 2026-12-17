@@ -15,6 +15,14 @@ public enum TotpStatus
     Unavailable
 }
 
+public enum TotpRegistration
+{
+    Registered,
+    NotRegistered,
+    // 登録の有無を読めない（列が無い・接続の権限不足など）。呼び出し側は通さない側へ倒す。
+    Unavailable
+}
+
 /// <summary>
 /// Pleasanter 登録済みの TOTP の検証部。API キーモード（#298）が使い、ID／パスワードモード（#239）からも同じ入口で使える。
 /// 利用者ごとの試行制限・未登録の拒否・使用済みの時間窓の再利用の拒否までを担う（クライアント IP の制限は呼び出し側）。
@@ -23,6 +31,21 @@ public enum TotpStatus
 public sealed class TotpVerifier(ITotpSecretStore store, IBridgeState state, LoginGuard guard, TotpOptions options,
     ILogger<TotpVerifier> logger, TimeProvider? time = null)
 {
+    // 利用者が TOTP を登録済み（EnableSecretKey が true で秘密がある）かを調べる。試行は数えず、秘密は返さない。
+    public async Task<TotpRegistration> CheckRegistrationAsync(int tenantId, int userId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var secret = await store.FindAsync(tenantId, userId, cancellationToken);
+            return secret is { Enabled: true } && !string.IsNullOrEmpty(secret.SecretKey) ? TotpRegistration.Registered : TotpRegistration.NotRegistered;
+        }
+        catch (DbException ex)
+        {
+            logger.LogError("TOTP の登録状況を読めません（{Type}）。Users の SecretKey・EnableSecretKey 列が無い版でないか、TotpConnectionString の権限を確認してください。", ex.GetType().Name);
+            return TotpRegistration.Unavailable;
+        }
+    }
+
     public async Task<TotpStatus> VerifyAsync(int tenantId, int userId, string? code, CancellationToken cancellationToken)
     {
         var userKey = $"totp-user:{tenantId}:{userId}";

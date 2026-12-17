@@ -93,6 +93,7 @@
   <data name="TotpLimited" xml:space="preserve"><value>Demasiados intentos. Espere un momento e inténtelo de nuevo.</value></data>
   <data name="TotpUnavailable" xml:space="preserve"><value>Ahora mismo no se puede verificar el código. Pida a su administrador que revise la configuración.</value></data>
   <data name="SecurityNoteTotp" xml:space="preserve"><value>El wrapper solo compara el código con la aplicación de autenticación registrada en Pleasanter. No guarda la clave secreta ni el código, ni guarda claves de API. Puede desconectarse de la aplicación en cualquier momento.</value></data>
+  <data name="SecurityNoteTotpPassword" xml:space="preserve"><value>El wrapper solo compara el código con la aplicación de autenticación registrada en Pleasanter. No guarda la clave secreta, el código, la contraseña ni las claves de API. Puede desconectarse de la aplicación en cualquier momento.</value></data>
   <data name="StepLoginSaml" xml:space="preserve"><value>Iniciar sesión con la cuenta de la organización (SAML)</value></data>
   <data name="LoginWithSaml" xml:space="preserve"><value>Iniciar sesión con la cuenta de la organización (SAML)</value></data>
   <data name="SamlFailed" xml:space="preserve"><value>No se pudo confirmar el inicio de sesión. Inténtelo de nuevo o pida a su administrador que revise la configuración de SAML y su registro de usuario en Pleasanter.</value></data>

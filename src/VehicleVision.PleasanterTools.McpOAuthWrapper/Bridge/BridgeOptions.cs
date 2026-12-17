@@ -85,6 +85,8 @@ public sealed class BridgeOptions
     public bool UsesApiKeyLogin => LoginModes.Count == 0 || LoginModes.Contains(ApiKeyMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesPleasanterSessionLogin => LoginModes.Contains(PleasanterSessionMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesPasswordLogin => LoginModes.Contains(IdPassMode, StringComparer.OrdinalIgnoreCase);
+    // ID／パスワードモードの 2 段階目（#239）が有効か。Password を LoginModes に含めたときだけ意味を持つ。
+    public bool PasswordTotpEnabled => UsesPasswordLogin && PasswordLogin.Totp.Enabled;
     public bool UsesOidcLogin => LoginModes.Contains(OidcMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesWindowsLogin => LoginModes.Contains(WindowsMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesSamlLogin => LoginModes.Contains(SamlMode, StringComparer.OrdinalIgnoreCase);
