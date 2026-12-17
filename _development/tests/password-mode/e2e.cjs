@@ -388,7 +388,7 @@ async function apikey() {
     const res = await b.req(authorizeUrl());
     const html = await res.text();
     const action = decode((html.match(/<form[^>]*action="([^"]*account\/login[^"]*)"/) || [])[1] || '');
-    const post = await b.post(action, { __RequestVerificationToken: hidden(html, '__RequestVerificationToken'), requestTicket: hidden(html, 'requestTicket'), decision: 'login', keyMode: 'personal', apiKey });
+    const post = await b.post(action, { __RequestVerificationToken: hidden(html, '__RequestVerificationToken'), requestTicket: hidden(html, 'requestTicket'), decision: 'login', apiKey });
     const body = await post.text();
     return { status: post.status, html: body, consent: /name="ticket"/.test(body), alert: alertText(body) };
   };

@@ -17,7 +17,7 @@ const hidden = (html, name) => { const m = html.match(new RegExp('<input[^>]*nam
   const authUrl = W + '/connect/authorize?' + q;
   let r = await f(authUrl); let html = await r.text(); console.log('認可画面', r.status);
   const key = L.sqlUserApiKey('vvuser1');
-  r = await f(W + '/account/login', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ apiKey: key, keyMode: 'personal', requestTicket: hidden(html, 'requestTicket'), decision: 'login', __RequestVerificationToken: hidden(html, '__RequestVerificationToken') }) });
+  r = await f(W + '/account/login', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ apiKey: key, requestTicket: hidden(html, 'requestTicket'), decision: 'login', __RequestVerificationToken: hidden(html, '__RequestVerificationToken') }) });
   html = await r.text();
   if (process.env.DEBUG_HTML) { console.log(html.replace(/value="[^"]{40,}"/g, 'value="<長い値>"').split('\n').filter(l => /form|input|alert|error|role=/.test(l)).join(' ').slice(0, 2500)); }
   console.log('API キーでの確認', r.status, '同意画面の ticket あり', !!hidden(html, 'ticket'));

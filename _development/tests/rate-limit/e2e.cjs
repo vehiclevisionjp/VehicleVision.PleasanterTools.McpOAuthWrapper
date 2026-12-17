@@ -75,7 +75,6 @@ function startWrapper(n, rateLimit, { redis = false } = {}) {
     Enabled: true, Issuer: issuer(0), PleasanterUrl: `http://vv250-${L.kind}-app:8080/`, TenantId: 1, AllowDevelopmentHttp: true, PleasanterSession: { AllowInternalHttp: true },
     SigningCertificateBase64: certificate(), EncryptionCertificateBase64: certificate(),
     Clients: [{ ClientId: 'vv250', DisplayName: 'vv250 test', RedirectUris: [CALLBACK] }],
-    SharedApiKeyUserId: Number(one(`SELECT ${L.C('UserId')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = 'vvr_shared'`)),
     ...(redis ? { StateStore: 'Redis', KvsConnectionString: 'vv250-redis:6379', KvsKeyPrefix: 'vv250' } : {}),
     McpRateLimit: rateLimit
   };
@@ -123,13 +122,13 @@ const verifier = 'v'.repeat(43);
 const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
 const authorizeUrl = () => `${issuer(0)}connect/authorize?` + new URLSearchParams({ client_id: 'vv250', response_type: 'code', redirect_uri: CALLBACK, scope: 'mcp offline_access', state: 'st', code_challenge: challenge, code_challenge_method: 'S256', resource: issuer(0) + 'mcp' });
 
-// 個人のキーで入る（keyMode: personal）か、共通アカウント（shared）で入る。ログインした本人は loginId の利用者。
-async function token(loginId, keyMode = 'personal') {
+// 利用者の API キーで入る。ログインした本人は loginId の利用者。
+async function token(loginId) {
   const b = new Browser();
   const html = await (await b.req(authorizeUrl())).text();
   const action = decode((html.match(/<form[^>]*action="([^"]*account\/login[^"]*)"/) || [])[1] || '');
   const apiKey = one(`SELECT ${L.C('ApiKey')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = '${q(loginId)}'`);
-  const login = await b.post(action, { __RequestVerificationToken: hidden(html, '__RequestVerificationToken'), requestTicket: hidden(html, 'requestTicket'), decision: 'login', apiKey, keyMode });
+  const login = await b.post(action, { __RequestVerificationToken: hidden(html, '__RequestVerificationToken'), requestTicket: hidden(html, 'requestTicket'), decision: 'login', apiKey });
   const consent = await login.text();
   if (!/name="ticket"/.test(consent)) { throw new Error('同意画面に進めません'); }
   const caction = decode((consent.match(/<form[^>]*action="([^"]*account\/consent[^"]*)"/) || [])[1] || '');
@@ -215,14 +214,16 @@ async function run() {
   t = await token('vvr_alice');
   check('日: メモリ保存は再起動で数え直す（仕様）', (await mcp(t)).status === 200);
 
-  // 5. 共通アカウントで入った本人ごと。
+  // 5. 共通用に作ったアカウント（vvr_shared）のキーで入る接続は、そのアカウント 1 つの枠になる。
   await wrapper({ PerUserPerWindow: 2 });
-  const sa = await token('vvr_alice', 'shared');
-  const sb = await token('vvr_bob', 'shared');
+  const sa = await token('vvr_shared');
+  const sb = await token('vvr_shared');
+  const sc = await token('vvr_bob');
   const wait2 = 60 - (Date.now() / 1000 % 60); if (wait2 < 8) { await sleep((wait2 + 1) * 1000); }
-  const ra = []; for (let i = 0; i < 3; i++) { ra.push(await mcp(sa)); }
-  const rb = []; for (let i = 0; i < 3; i++) { rb.push(await mcp(sb)); }
-  check('共通アカウント: alice と bob は別枠（それぞれ 2 回通り 3 回目が 429）', statuses(ra) === '200,200,429' && statuses(rb) === '200,200,429', statuses(ra) + ' / ' + statuses(rb));
+  const ra = []; for (let i = 0; i < 2; i++) { ra.push(await mcp(sa)); }
+  const rb = []; for (let i = 0; i < 2; i++) { rb.push(await mcp(sb)); }
+  const rc = []; for (let i = 0; i < 2; i++) { rc.push(await mcp(sc)); }
+  check('共通用のアカウント: 同じキーの 2 接続は 1 つの枠（合わせて 2 回通り、続きは 429）。bob は別枠', statuses(ra) === '200,200' && statuses(rb) === '429,429' && statuses(rc) === '200,200', statuses(ra) + ' / ' + statuses(rb) + ' / ' + statuses(rc));
 
   // 6. 同時実行。
   await wrapper({ MaxConcurrentPerUser: 2 });

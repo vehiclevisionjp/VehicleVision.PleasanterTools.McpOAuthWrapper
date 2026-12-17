@@ -27,7 +27,7 @@ dotnet publish src/VehicleVision.PleasanterTools.McpOAuthWrapper -c Release -o $
 # 4. 利用者・組織・グループ・最小権限ロールの作成（新しい環境で 1 回）
 node _development/tests/access-rules/e2e.cjs $W pg setup
 
-# 5. 判定の確認。API キーモード（A）と ID／パスワードモード（B）、共通アカウント、最小権限、秘密、反映時間
+# 5. 判定の確認。API キーモード（A）と ID／パスワードモード（B）、共通用に作ったアカウント、最小権限、秘密、反映時間
 node _development/tests/access-rules/e2e.cjs $W pg run
 #    QUICK=1 を付けると、B は入れ子・循環・「拒否が許可に勝つ」だけにする（OAuth の入口の制限で時間がかかるため）
 
