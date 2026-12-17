@@ -30,7 +30,7 @@ const mcpStatus = async key => (await fetch(L.BASE + '/mcp', { method: 'POST', h
   const userId = r.json.Id;
   const config = path.join(L.workdir, L.kind, 'run', 'cli-key-works.json');
   fs.mkdirSync(path.dirname(config), { recursive: true });
-  fs.writeFileSync(config, JSON.stringify({ TenantId: 1, AccessRules: { Allow: { UserIds: [userId] } } }));
+  fs.writeFileSync(config, JSON.stringify({ TenantId: 1, ConnectionAccess: { Allow: { UserIds: [userId] } } }));
   const audit = path.join(L.workdir, L.kind, 'run', 'cli-key-works-audit.log');
   const run = spawnSync('dotnet', [dll, 'issue', '--dbms', dbms, '--config', config, '--execute', '--expect-count', '1', '--audit-log', audit],
     { encoding: 'utf8', env: { ...process.env, APIKEY_ISSUER_READ_CONNECTION_STRING: conn, APIKEY_ISSUER_WRITE_CONNECTION_STRING: conn } });

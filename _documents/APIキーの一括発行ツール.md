@@ -30,7 +30,7 @@ dotnet build src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer -c R
 {
   "TenantId": 1,
   "DatabaseTimeZoneId": "UTC",
-  "AccessRules": {
+  "ConnectionAccess": {
     "Allow": { "TenantIds": [], "DeptIds": [], "GroupIds": [], "UserIds": [] },
     "Deny":  { "TenantIds": [], "DeptIds": [], "GroupIds": [], "UserIds": [] },
     "MaxGroupDepth": 30,
@@ -43,8 +43,8 @@ dotnet build src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer -c R
 | --- | --- |
 | `TenantId` | 処理するテナント。`--tenant-id` が優先 |
 | `DatabaseTimeZoneId` | DB の日時（利用期限の比較）のタイムゾーン。ラッパーの `General.json` と同じ値にする。既定は `UTC` |
-| `AccessRules.Allow` | 許可の一覧。4 つの一覧がすべて空なら全員が対象（未設定は全員を許可）。空でなければ、どれか 1 つに一致した人が対象 |
-| `AccessRules.Deny` | 拒否の一覧。1 つでも一致したら対象から外す。**拒否が許可に勝つ** |
+| `ConnectionAccess.Allow` | 許可の一覧。4 つの一覧がすべて空なら全員が対象（未設定は全員を許可）。空でなければ、どれか 1 つに一致した人が対象 |
+| `ConnectionAccess.Deny` | 拒否の一覧。1 つでも一致したら対象から外す。**拒否が許可に勝つ**。旧名 `AccessRules` は読まず、残っていると終了コード 2 で止まる（#317） |
 | `TenantIds`・`DeptIds`・`GroupIds`・`UserIds` | テナント・組織（`Users.DeptId`）・グループ・利用者の ID。すべて 1 以上の整数（0 は「所属なし」のため一致させない） |
 | `MaxGroupDepth`・`MaxGroupCount` | 入れ子のグループをたどる深さ（既定 30。本体の `GroupsDepthMax` の既定に合わせた）と、1 人あたりに展開するグループ数（既定 10000）の上限 |
 
@@ -231,7 +231,7 @@ DROP USER 'apikey_writer'@'%';
 ## 削除したキーの再発行と、拒否リストでの除外
 
 - 本体の「API キーの削除」は、`ApiKey` を空にする更新です。**ツールは空のキーを見ると、次の実行で新しいキーを発行します**。利用者がキーを意図して削除した場合も、再実行すれば復活します（自動ではなく、管理者が実行したときだけ）
-- 発行したくない人（キーを持たせない方針の人、削除した人）は、設定ファイルの `AccessRules.Deny.UserIds`（または組織・グループ）に入れて、予行で対象から外れることを確認します
+- 発行したくない人（キーを持たせない方針の人、削除した人）は、設定ファイルの `ConnectionAccess.Deny.UserIds`（または組織・グループ）に入れて、予行で対象から外れることを確認します
 - 定期実行（タスクスケジューラ・cron）にすると、書き込み用の資格情報を置き続けることになり、一括発行の利点が減ります。実行する日だけ資格情報を作る運用を勧めます
 
 ## なりすましのリスク
