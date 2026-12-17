@@ -28,7 +28,7 @@ public sealed record ConsentView(string ClientName, string RedirectUri, string A
 public sealed partial class AuthorizationController(BridgeOptions options, IPleasanterUserStore users,
     IOpenIddictApplicationManager applications, LoginGuard guard, IBridgeState state, IDataProtectionProvider protection,
     Microsoft.Extensions.Localization.IStringLocalizer<UiText> text, PleasanterSsoClient sso, IPleasanterApiKeyCreator creator,
-    ILogger<AuthorizationController> logger, IAccessGate access, PasswordLoginService? passwordLogin = null)
+    ILogger<AuthorizationController> logger, IAccessGate access, PasswordLoginService? passwordLogin = null, TotpVerifier? totp = null)
     : Controller
 {
     private ITimeLimitedDataProtector Protector<T>() => protection.CreateProtector("OAuth.Consent.v2", typeof(T).Name).ToTimeLimitedDataProtector();
@@ -56,6 +56,11 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
 
             var consumed = await state.ConsumeConsentAsync(identity.Nonce, cancellationToken);
             if (!consumed)
+            {
+                return Reject(Errors.AccessDenied);
+            }
+
+            if (identity.LoginMode == BridgeOptions.ApiKeyMode && options.Totp.Enabled && !identity.TotpVerified)
             {
                 return Reject(Errors.AccessDenied);
             }
@@ -218,6 +223,12 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
 
         await guard.ReleaseAsync(options.TenantId, attemptId, cancellationToken);
+        // TOTP の 2 段階目が有効なら、同意の前にコードの入力を挟む（AuthorizationController.Totp.cs）。
+        if (options.Totp.Enabled)
+        {
+            return TotpPrompt(info, authenticated);
+        }
+
         return await ConsentViewAsync(info, authenticated, BridgeOptions.ApiKeyMode, cancellationToken);
     }
 
@@ -311,8 +322,14 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
     }
 
     private async Task<IActionResult> ConsentViewAsync(AuthorizationInfo info, PleasanterUser user,
-        string mode, CancellationToken cancellationToken)
+        string mode, CancellationToken cancellationToken, bool totpVerified = false)
     {
+        // 2 段階目を通っていない API キーのログインは、同意へ進ませない。
+        if (mode == BridgeOptions.ApiKeyMode && options.Totp.Enabled && !totpVerified)
+        {
+            return View("Consent", ViewFor(info, text["LoginFailed"].Value));
+        }
+
         // 許可画面の前の判定（全ログインモード共通）。拒否の理由は画面で区別せず、ログに分類と数値の UserId だけ残す。
         var verdict = await access.CheckAsync(user, cancellationToken);
         if (!verdict.IsAllowed)
@@ -326,7 +343,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         await state.CreateConsentAsync(nonce, cancellationToken);
         // 本人のキーだけを使うため、KeyOwnerId は常に本人。トークンの claim（key_owner_*）は、発行済みのトークンとの互換のために残す。
         var approved = new ApprovedIdentity(user.TenantId, user.UserId, user.UserId,
-            McpProxy.Stamp(user.ApiKey), McpProxy.Stamp(user.ApiKey), Hash(new Uri("http://localhost" + info.AuthorizationUrl).Query), nonce, mode);
+            McpProxy.Stamp(user.ApiKey), McpProxy.Stamp(user.ApiKey), Hash(new Uri("http://localhost" + info.AuthorizationUrl).Query), nonce, mode, totpVerified);
         return View("Consent", ViewFor(info) with
         {
             ActionUrl = CultureUrl("/account/consent"), Ticket = Protect(approved), LoginId = user.LoginId,
@@ -403,6 +420,11 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
         else if (identity.LoginMode != BridgeOptions.ApiKeyMode)
         {
+            return BadRequest();
+        }
+        else if (options.Totp.Enabled && !identity.TotpVerified)
+        {
+            await state.ConsumeConsentAsync(identity.Nonce, cancellationToken);
             return BadRequest();
         }
         Response.Cookies.Append(ApprovalCookie, ticket!, CookieOptions());
@@ -555,7 +577,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
     private ForbidResult Reject(string error) => Forbid(new AuthenticationProperties(new Dictionary<string, string?>
     { [OpenIddictServerAspNetCoreConstants.Properties.Error] = error }), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     private sealed record ApprovedIdentity(int TenantId, int UserId, int KeyOwnerId, string ApiKeyStamp, string KeyOwnerStamp, string RequestHash, string Nonce,
-        string LoginMode = BridgeOptions.ApiKeyMode);
+        string LoginMode = BridgeOptions.ApiKeyMode, bool TotpVerified = false);
     // Attempt は Pleasanter のログインへ転送した回数。Cookie が届かない構成での転送の繰り返しを止める。
     private sealed record AuthorizationInfo(string AuthorizationUrl, string RedirectUri, string ClientName, int Attempt = 0);
 }

@@ -21,6 +21,7 @@ if (bridge.Enabled)
     SharedApiKeyConfigCheck.Validate(general);
     OidcConfigCheck.Validate(general);
     WindowsLoginConfigCheck.Validate(general);
+    TotpConfigCheck.Validate(general);
     SamlConfigCheck.Validate(general);
     McpRateLimitConfigCheck.Validate(general);
     TrustedProxySettings.ValidateRaw(general);

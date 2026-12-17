@@ -62,6 +62,8 @@ public sealed class BridgeOptions
     public OidcLoginOptions Oidc { get; set; } = new();
     // Windows ログインモード（統合 Windows 認証。#314）の設定。LoginModes に Windows を含めたときだけ使う。
     public WindowsLoginOptions Windows { get; set; } = new();
+    // API キーモードの 2 段階目（Pleasanter 登録済みの TOTP。#298）。既定は無効。
+    public TotpOptions Totp { get; set; } = new();
     // SAML 連携ログインモード（#255）の設定。LoginModes に Saml を含めたときだけ使う。
     public SamlLoginOptions Saml { get; set; } = new();
     // MCP 通信の流量制限（#250）。既定は無効。
@@ -185,5 +187,7 @@ public sealed class RdsOptions
     // 任意。ID／パスワードモードが Users の Password などを読むための、別の読み取り専用の接続文字列。
     // 未設定なら UserConnectionString を使う。設定すると、ほかのモードの接続（UserConnectionString）に Password 列の権限を与えずに済む。
     public string PasswordConnectionString { get; set; } = "";
+    // 任意。TOTP の 2 段階目が Users の SecretKey などを読むための、別の読み取り専用の接続文字列。未設定なら UserConnectionString を使う。
+    public string TotpConnectionString { get; set; } = "";
     public int SqlCommandTimeOut { get; set; } = 30;
 }
