@@ -30,7 +30,7 @@ public static class SamlConfigCheck
         foreach (var child in section.GetChildren())
         {
             if (!TopKeys.Contains(child.Key, StringComparer.OrdinalIgnoreCase)
-                || (!allowDisplayName && child.Key.Equals("DisplayName", StringComparison.OrdinalIgnoreCase)))
+                || (!allowDisplayName && child.Key.Equals("DisplayName", StringComparison.OrdinalIgnoreCase) && child.Value is { Length: > 0 }))
             {
                 problems.Add($"{label}:{child.Key} は未知の項目です。");
             }
