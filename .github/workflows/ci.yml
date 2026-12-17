@@ -109,6 +109,38 @@ jobs:
       - run: dotnet restore --locked-mode
       - run: dotnet build --no-restore -c Release
       - run: dotnet test --no-build --no-restore -c Release
+  ldap-tests:
+    name: ldap-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: OpenLDAP を起動する（試験用の CA・証明書と資格情報はこの場で生成する）
+        run: |
+          mkdir -p "$RUNNER_TEMP/ldap"
+          bash _development/tests/password-mode/ldap-up.sh "$RUNNER_TEMP/ldap"
+      - run: dotnet restore --locked-mode
+      - run: dotnet build --no-restore -c Release
+      - name: LDAP の統合試験を実行する
+        env:
+          MCP_TEST_LDAP_DIR: ${{ runner.temp }}/ldap
+        run: dotnet test --no-build --no-restore -c Release --filter "FullyQualifiedName~LdapIntegrationTests" --logger trx --results-directory TestResults
+      - name: スキップされず 7 件が成功したことを確かめる
+        run: |
+          counters=$(grep -ho '<Counters [^>]*>' TestResults/*.trx)
+          echo "$counters"
+          for want in 'total="7"' 'executed="7"' 'passed="7"' 'failed="0"'; do
+            echo "$counters" | grep -q "$want" || { echo "::error::LDAP の統合試験の件数が期待と異なります（$want）。"; exit 1; }
+          done
+      - name: コンテナの状態を残す
+        if: failure()
+        run: docker logs --tail 50 vv216-ldap 2>&1 | grep -v -i 'password' || true
   database-tests:
     name: database-tests / ${{ matrix.name }}
     runs-on: ubuntu-latest
