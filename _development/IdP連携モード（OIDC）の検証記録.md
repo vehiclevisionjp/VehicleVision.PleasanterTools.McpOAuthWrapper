@@ -66,6 +66,7 @@ Release ビルドで 310 件中 298 件が成功（KVS・LDAP 専用の 12 件�
 
 ## 未検証
 
+- `RequireRecentAuthentication`（#345。`auth_time` の新しさの検証）は自動試験（`FakeIdp`）だけで確認した。Keycloak を含め、実在の IdP が `max_age=0` に応えて `auth_time` を更新して返すかは未確認（実機は触っていない）
 - 実際の IdP 固有の挙動（Microsoft Entra ID・Okta・AD FS・Google・Auth0 など）。Keycloak だけ確認した
 - IIS のサブアプリ・IIS の URL Rewrite + ARR・Azure App Service の仮想アプリケーション（この環境に IIS がなく、Azure の実機確認もない）。導入手順は第 11 節の一次情報に基づく条件と整合させ、未検証と明記した
 - HTTPS 公開での Cookie（`__Secure-` の名前。Docker の確認はすべて HTTP）

@@ -77,6 +77,10 @@ public sealed partial class OidcLoginOptions
     public string CaCertificatePath { get; set; } = "";
     // true なら IdP へ prompt=login を付け、IdP のセッションがあっても再認証させる。
     public bool ForceReauthentication { get; set; }
+    // true なら、認可要求に max_age=0 を付け、ID トークンの auth_time が、このラッパーが認可要求を出した時刻（から ClockSkewSeconds を引いた時刻）より
+    // 後であることを求める（古い認証をそのまま返す IdP を拒否する。#345）。ForceReauthentication が true であることが前提。既定は無効（検証せず、認可要求も変えない）。
+    // 実在の IdP が再認証を守って auth_time を返すかは未確認のため、返さない IdP では、有効にするとログインできなくなる。
+    public bool RequireRecentAuthentication { get; set; }
 
     internal const string Scheme = "WrapperOidc";
     internal const string CallbackPath = "/account/oidc/callback";
@@ -136,6 +140,11 @@ public sealed partial class OidcLoginOptions
         if (CaCertificatePath.Length > 0 && !File.Exists(CaCertificatePath))
         {
             throw new InvalidOperationException("Oidc の CaCertificatePath のファイルが見つかりません。");
+        }
+
+        if (RequireRecentAuthentication && !ForceReauthentication)
+        {
+            throw new InvalidOperationException("Oidc:RequireRecentAuthentication を使うには Oidc:ForceReauthentication を true にしてください（prompt=login を送らないと、IdP は正当に既存のセッションを再利用するため、常に拒否されます）。");
         }
 
         Match.Validate("Oidc:Match");

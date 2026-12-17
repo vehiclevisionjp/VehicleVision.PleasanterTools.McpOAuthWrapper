@@ -589,4 +589,132 @@ public sealed partial class BridgeFlowTests
         Assert.NotEqual(HttpStatusCode.Redirect, start.StatusCode);
         Assert.Equal(0, idp.DiscoveryRequests);
     }
+
+    // ---- 認証の新しさ（RequireRecentAuthentication。#345） ----
+
+    private static void Recent(BridgeOptions o)
+    {
+        o.Oidc.ForceReauthentication = true;
+        o.Oidc.RequireRecentAuthentication = true;
+    }
+
+    private static long UnixNow(int offsetSeconds = 0) => DateTimeOffset.UtcNow.AddSeconds(offsetSeconds).ToUnixTimeSeconds();
+
+    [Fact]
+    public async Task 既定ではmax_ageを付けず古いauth_timeでも通る()
+    {
+        await using var idp = await FakeIdp.StartAsync();
+        idp.ExtraClaims["auth_time"] = UnixNow(-3 * 3600);
+        using var factory = OidcFactory(idp, o => o.Oidc.ForceReauthentication = true);
+        using var browser = factory.Browser();
+        Assert.True((await OidcRunAsync(browser, AuthorizationUrl())).ReachedConsent);
+        var authorize = Assert.Single(idp.AuthorizeRequests);
+        Assert.Equal("login", authorize["prompt"]);
+        Assert.DoesNotContain("max_age", authorize.Keys);
+    }
+
+    [Fact]
+    public async Task 有効にするとmax_ageを付け新しいauth_timeは数値でも文字列でも通る()
+    {
+        await using var idp = await FakeIdp.StartAsync();
+        using var factory = OidcFactory(idp, Recent);
+        using var browser = factory.Browser();
+        idp.ExtraClaims["auth_time"] = UnixNow();
+        Assert.True((await OidcRunAsync(browser, AuthorizationUrl())).ReachedConsent);
+        idp.ExtraClaims["auth_time"] = UnixNow().ToString();
+        Assert.True((await OidcRunAsync(browser, AuthorizationUrl())).ReachedConsent);
+        // 時計のずれの範囲内（許容は 60 秒）は通る。
+        idp.ExtraClaims["auth_time"] = UnixNow(-30);
+        Assert.True((await OidcRunAsync(browser, AuthorizationUrl())).ReachedConsent);
+        Assert.All(idp.AuthorizeRequests, r =>
+        {
+            Assert.Equal("0", r["max_age"]);
+            Assert.Equal("login", r["prompt"]);
+        });
+    }
+
+    [Fact]
+    public async Task 有効にすると古い値と欠落と解釈できない値と未来は拒否しログに分類だけを残す()
+    {
+        await using var idp = await FakeIdp.StartAsync();
+        var logs = new CapturingLogs();
+        using var factory = OidcFactory(idp, Recent, logs: logs);
+        using var browser = factory.Browser();
+        var cases = new (string Name, object? Value, string Category)[]
+        {
+            ("古い", UnixNow(-3 * 3600), "oidc_auth_time_stale"),
+            ("許容の外", UnixNow(-90), "oidc_auth_time_stale"),
+            ("欠落", null, "oidc_auth_time_missing"),
+            ("解釈できない", "yesterday", "oidc_auth_time_invalid"),
+            ("未来", UnixNow(3600), "oidc_auth_time_future")
+        };
+        foreach (var (name, value, category) in cases)
+        {
+            idp.ExtraClaims.Remove("auth_time");
+            if (value is not null)
+            {
+                idp.ExtraClaims["auth_time"] = value;
+            }
+
+            var result = await OidcRunAsync(browser, AuthorizationUrl());
+            Assert.False(result.ReachedConsent, name);
+            Assert.Contains(OidcFailedMessage, result.Body);
+            Assert.Contains(category, string.Join("\n", logs.Messages));
+        }
+
+        Assert.DoesNotContain("yesterday", string.Join("\n", logs.Messages));
+    }
+
+    [Fact]
+    public async Task OIDCの追加のIdPでも認証の新しさを検証する()
+    {
+        await using var idp = await FakeIdp.StartAsync();
+        var entry = OidcEntry(idp, "alpha", "Alpha", "a-");
+        entry.Oidc!.ForceReauthentication = entry.Oidc.RequireRecentAuthentication = true;
+        var logs = new CapturingLogs();
+        using var factory = MultiFactory([entry], logs: logs);
+        factory.ChangeUser("LoginId", "a-alice", 1);
+        using var browser = factory.Browser();
+        async Task<string> RunAsync() => (await OidcRunAsync(browser, AuthorizationUrl())).Body;
+
+        idp.ExtraClaims["auth_time"] = UnixNow();
+        Assert.Contains("name=\"ticket\"", await RunAsync());
+        idp.ExtraClaims["auth_time"] = UnixNow(-3 * 3600);
+        Assert.DoesNotContain("name=\"ticket\"", await RunAsync());
+        Assert.Contains("oidc_auth_time_stale", string.Join("\n", logs.Messages));
+        Assert.All(idp.AuthorizeRequests, r => Assert.Equal("0", r["max_age"]));
+    }
+
+    [Fact]
+    public void 認証の新しさの規則は基準時刻がなければ拒否し重複も拒否する()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var skew = TimeSpan.FromSeconds(60);
+        var issued = now.ToUnixTimeMilliseconds().ToString();
+        string Seconds(DateTimeOffset t) => t.ToUnixTimeSeconds().ToString();
+        Assert.Null(OidcAuthTimeRules.Check([Seconds(now)], issued, skew, now));
+        Assert.Null(OidcAuthTimeRules.Check([Seconds(now) + ".5"], issued, skew, now));
+        Assert.Equal("oidc_auth_time_no_baseline", OidcAuthTimeRules.Check([Seconds(now)], null, skew, now));
+        Assert.Equal("oidc_auth_time_no_baseline", OidcAuthTimeRules.Check([Seconds(now)], "abc", skew, now));
+        Assert.Equal("oidc_auth_time_ambiguous", OidcAuthTimeRules.Check([Seconds(now), Seconds(now)], issued, skew, now));
+        Assert.Equal("oidc_auth_time_invalid", OidcAuthTimeRules.Check(["NaN"], issued, skew, now));
+        Assert.Equal("oidc_auth_time_invalid", OidcAuthTimeRules.Check(["1e30"], issued, skew, now));
+        // 境界。要求の発行から許容幅を引いた時刻ちょうどは拒否し、1 秒後は通る。
+        var wholeSecond = (now.ToUnixTimeSeconds() * 1000).ToString();
+        Assert.Equal("oidc_auth_time_stale", OidcAuthTimeRules.Check([Seconds(now - skew)], wholeSecond, skew, now));
+        Assert.Null(OidcAuthTimeRules.Check([Seconds(now - skew + TimeSpan.FromSeconds(1))], wholeSecond, skew, now));
+    }
+
+    [Fact]
+    public async Task OIDCの認証の新しさはForceReauthenticationなしでは起動できず設定の型も検査する()
+    {
+        await using var idp = await FakeIdp.StartAsync();
+        using var factory = OidcFactory(idp, o => o.Oidc.RequireRecentAuthentication = true);
+        Assert.Contains("ForceReauthentication", Assert.Throws<InvalidOperationException>(() => factory.CreateClient()).Message);
+        var entry = OidcEntry(idp, "alpha", "Alpha");
+        entry.Oidc!.RequireRecentAuthentication = true;
+        Assert.Contains("ForceReauthentication", StartupError(() => MultiFactory([entry])));
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Oidc:RequireRecentAuthentication"] = "yes" }).Build();
+        Assert.Throws<InvalidOperationException>(() => OidcConfigCheck.Validate(config));
+    }
 }

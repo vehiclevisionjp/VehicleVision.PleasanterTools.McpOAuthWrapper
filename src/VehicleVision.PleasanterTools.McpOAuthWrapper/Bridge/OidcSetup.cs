@@ -149,6 +149,14 @@ public static partial class OidcSetup
                         context.ProtocolMessage.Prompt = "login";
                     }
 
+                    if (oidc.RequireRecentAuthentication)
+                    {
+                        // max_age=0 は prompt=login と同じ意味（OpenID Connect Core 1.0 の 3.1.2.1）で、max_age を付けると ID トークンに auth_time が必須になる。
+                        // 0 以外にすると、IdP が要求の発行より前の認証を再利用でき、下の検証（要求の発行時刻より後）と矛盾して正当な応答まで拒否するため、0 にする。
+                        context.ProtocolMessage.MaxAge = "0";
+                        context.Properties.Items[OidcAuthTimeRules.IssuedItem] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    }
+
                     return Task.CompletedTask;
                 },
                 OnTokenValidated = context =>
@@ -269,6 +277,19 @@ public static partial class OidcSetup
         {
             await CompleteAsync(context.HttpContext, context.Properties, null);
             return;
+        }
+
+        // 認証の新しさ（#345）。署名検証済みの ID トークンの auth_time だけを使い（UserInfo は取得しない）、属性の許可拒否・Users への対応付け・票の発行より前に評価する。
+        if (oidc.RequireRecentAuthentication)
+        {
+            var authTimes = principal.FindAll("auth_time").Select(c => c.Value).ToList();
+            var issued = context.Properties?.Items.TryGetValue(OidcAuthTimeRules.IssuedItem, out var issuedValue) == true ? issuedValue : null;
+            if (OidcAuthTimeRules.Check(authTimes, issued, TimeSpan.FromSeconds(oidc.ClockSkewSeconds), DateTimeOffset.UtcNow) is { } authTimeReason)
+            {
+                logger.LogInformation("OIDC のログインを拒否しました（IdP {Idp}、ID {ProviderId}、分類 {Reason}）。", oidc.NormalizedAuthority, provider.Id, authTimeReason);
+                await CompleteAsync(context.HttpContext, context.Properties, null);
+                return;
+            }
         }
 
         // IdP の属性による許可・拒否（#242）。署名検証済みの ID トークンのクレームだけを使い、Users への対応付けより前に評価する
