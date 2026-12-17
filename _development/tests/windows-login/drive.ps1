@@ -3,16 +3,28 @@
 #   default: 現在の Windows ユーザー（既定の資格情報。Negotiate/NTLM）
 #   none   : 資格情報なし（401 の挑戦だけを見る）
 #   wrong  : 存在しない ID と誤ったパスワード（NTLM）。実在の資格情報は使わない
-param([ValidateSet('default', 'none', 'wrong')][string]$Mode = 'default', [string]$Base = 'http://localhost:18314', [string]$WrongUser = "$env:COMPUTERNAME\nosuchuser")
+#   user   : 環境変数 WINLOGIN_USER（COMPUTER\user）と WINLOGIN_PASSWORD の資格情報（CI の使い捨てのローカル利用者。-Scheme で NTLM か Negotiate を選ぶ）
+# -PassThru を付けると、表示の代わりに結果（StartStatus・ReturnStatus・WwwAuthenticate・ConsentReached・UserShown・Alert）を返す（CI の ci.ps1 が使う）。
+# -Language は Accept-Language に付ける（画面の文言を固定する）。
+param([ValidateSet('default', 'none', 'wrong', 'user')][string]$Mode = 'default', [string]$Base = 'http://localhost:18314', [string]$WrongUser = "$env:COMPUTERNAME\nosuchuser",
+    [ValidateSet('Negotiate', 'NTLM')][string]$Scheme = 'Negotiate', [switch]$PassThru, [string]$Language = '')
 $ErrorActionPreference = 'Stop'
 $handler = [System.Net.Http.HttpClientHandler]::new()
 $handler.AllowAutoRedirect = $false
 $handler.UseCookies = $true
+function Use-Credential([string]$user, [string]$password) {
+    $cache = [System.Net.CredentialCache]::new()
+    $cache.Add([uri]$Base, $Scheme, [System.Net.NetworkCredential]::new($user, $password))
+    $handler.Credentials = $cache
+}
 switch ($Mode) {
     'default' { $handler.UseDefaultCredentials = $true }
-    'wrong' { $handler.Credentials = [System.Net.NetworkCredential]::new($WrongUser, 'not-a-real-password') }
+    'wrong' { Use-Credential $WrongUser 'not-a-real-password' }
+    'user' { Use-Credential $env:WINLOGIN_USER $env:WINLOGIN_PASSWORD }
 }
 $http = [System.Net.Http.HttpClient]::new($handler)
+if ($Language) { $http.DefaultRequestHeaders.AcceptLanguage.ParseAdd($Language) }
+function Say($text) { if (-not $PassThru) { $text } }
 $verifier = 'a' * 64
 $challenge = [Convert]::ToBase64String([System.Security.Cryptography.SHA256]::HashData([Text.Encoding]::ASCII.GetBytes($verifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_')
 $redirect = [uri]::EscapeDataString('http://127.0.0.1:9/cb')
@@ -20,18 +32,24 @@ $url = "$Base/connect/authorize?client_id=test-client&response_type=code&scope=m
 $page = $http.GetAsync($url).GetAwaiter().GetResult().Content.ReadAsStringAsync().GetAwaiter().GetResult()
 function Hidden($html, $name) { [System.Net.WebUtility]::HtmlDecode(([regex]::Match($html, "name=`"$name`"[^>]*value=`"([^`"]*)`"")).Groups[1].Value) }
 $action = [System.Net.WebUtility]::HtmlDecode(([regex]::Match($page, '<form[^>]*action="([^"]*windows/start[^"]*)"')).Groups[1].Value)
-"authorize page: windows button form = $action"
+Say "authorize page: windows button form = $action"
 $fields = [System.Collections.Generic.List[System.Collections.Generic.KeyValuePair[string, string]]]::new()
 $fields.Add([System.Collections.Generic.KeyValuePair[string, string]]::new('__RequestVerificationToken', (Hidden $page '__RequestVerificationToken')))
 $fields.Add([System.Collections.Generic.KeyValuePair[string, string]]::new('requestTicket', (Hidden $page 'requestTicket')))
 $form = [System.Net.Http.FormUrlEncodedContent]::new($fields)
 $start = $http.PostAsync("$Base$action", $form).GetAwaiter().GetResult()
-"start: $([int]$start.StatusCode) -> $($start.Headers.Location.OriginalString.Split('&t=')[0])&t=..."
+Say "start: $([int]$start.StatusCode) -> $($start.Headers.Location.OriginalString.Split('&t=')[0])&t=..."
 $ret = $http.GetAsync([uri]::new([uri]$Base, $start.Headers.Location)).GetAwaiter().GetResult()
 $body = [System.Net.WebUtility]::HtmlDecode($ret.Content.ReadAsStringAsync().GetAwaiter().GetResult())
-"return: $([int]$ret.StatusCode) WWW-Authenticate=$($ret.Headers.WwwAuthenticate -join ',')"
-"consent reached (ticket present): $($body.Contains('name="ticket"'))"
+$wwwAuthenticate = $ret.Headers.WwwAuthenticate -join ','
+Say "return: $([int]$ret.StatusCode) WWW-Authenticate=$wwwAuthenticate"
+$consent = $body.Contains('name="ticket"')
+Say "consent reached (ticket present): $consent"
 $user = [regex]::Match($body, '<small>[^<]*</small><strong>([^<]*)</strong>').Groups[1].Value
-if ($user) { "authenticated LoginId shown: $user" }
+if ($user) { Say "authenticated LoginId shown: $user" }
 $alert = [regex]::Match($body, 'role="alert">([^<]*)<').Groups[1].Value
-if ($alert) { "alert: $alert" }
+if ($alert) { Say "alert: $alert" }
+if ($PassThru) {
+    [pscustomobject]@{ StartStatus = [int]$start.StatusCode; ReturnStatus = [int]$ret.StatusCode; WwwAuthenticate = $wwwAuthenticate
+        ConsentReached = $consent; UserShown = $user; Alert = $alert }
+}
