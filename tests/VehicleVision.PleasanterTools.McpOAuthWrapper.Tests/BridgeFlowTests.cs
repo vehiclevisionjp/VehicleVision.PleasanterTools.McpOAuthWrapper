@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -227,7 +228,7 @@ public sealed partial class BridgeFlowTests
     [InlineData("vi", "Kết nối với Pleasanter", "Không thể đăng nhập")]
     public async Task 七言語のログインとエラーと同意で選択言語を維持する(string culture, string title, string error)
     {
-        using var factory = new BridgeFactory(shared: true);
+        using var factory = new BridgeFactory();
         using var browser = factory.Browser();
         var url = AuthorizationUrl() + "&culture=" + culture;
         var page = await PageAsync(browser, url);
@@ -257,16 +258,13 @@ public sealed partial class BridgeFlowTests
         Assert.DoesNotContain("evil.example", await response.Content.ReadAsStringAsync());
     }
 
-    [Theory]
-    [InlineData(false, 1)]
-    [InlineData(true, 1)]
-    [InlineData(true, 2)]
-    public async Task 認証キーと共通キーの再発行はアクセスと更新トークンを拒否する(bool shared, int ownerId)
+    [Fact]
+    public async Task 認証キーの再発行はアクセスと更新トークンを拒否する()
     {
-        using var factory = new BridgeFactory(shared: shared);
+        using var factory = new BridgeFactory();
         using var browser = factory.Browser();
-        var tokens = await AuthorizeAsync(browser, shared: shared);
-        factory.ChangeUser("ApiKey", "replacement-key", ownerId);
+        var tokens = await AuthorizeAsync(browser);
+        factory.ChangeUser("ApiKey", "replacement-key");
         using var request = McpRequest(tokens.AccessToken);
         Assert.True((await browser.SendAsync(request)).StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);
         var refresh = await browser.PostAsync("/connect/token", new FormUrlEncodedContent(new Dictionary<string, string>
@@ -320,7 +318,7 @@ public sealed partial class BridgeFlowTests
     }
 
     [Fact]
-    public async Task 共通のAPIキーでのログインは共通アカウントとして中継する()
+    public async Task 共通用に作ったアカウントのAPIキーで入るとそのアカウント自身として中継する()
     {
         using var factory = new BridgeFactory();
         using var browser = factory.Browser();
@@ -653,20 +651,6 @@ public sealed partial class BridgeFlowTests
     }
 
     [Fact]
-    public async Task 共通キーを選んでもトークンはログインした本人に結び付く()
-    {
-        using var factory = new BridgeFactory(shared: true);
-        using var browser = factory.Browser();
-        var tokens = await AuthorizeAsync(browser, shared: true);
-        using var request = McpRequest(tokens.AccessToken);
-        Assert.Equal(HttpStatusCode.OK, (await browser.SendAsync(request)).StatusCode);
-        Assert.Equal("shared-key", factory.Upstream.Keys.Last());
-        factory.ChangeUser("Disabled", "1");
-        using var disabled = McpRequest(tokens.AccessToken);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await browser.SendAsync(disabled)).StatusCode);
-    }
-
-    [Fact]
     public async Task セッションIDは他の利用者のトークンで再利用できない()
     {
         using var factory = new BridgeFactory();
@@ -830,15 +814,14 @@ public sealed partial class BridgeFlowTests
         var action = WebUtility.HtmlDecode(Regex.Match(html, "<form[^>]*action=\"([^\"]+)\"").Groups[1].Value);
         return browser.PostAsync(action.Length > 0 ? action : url, new FormUrlEncodedContent(form));
     }
-    private static async Task<string> GetCodeAsync(HttpClient browser, bool shared = false, string loginId = "alice")
+    private static async Task<string> GetCodeAsync(HttpClient browser, string loginId = "alice")
     {
         var url = AuthorizationUrl();
         var page = await PageAsync(browser, url);
         var loggedIn = await PostAsync(browser, url, page, new()
         {
             ["decision"] = "login",
-            ["apiKey"] = loginId == "bob" ? "bob-key" : loginId == "shared" ? "shared-key" : "original-key",
-            ["keyMode"] = shared ? "shared" : "personal"
+            ["apiKey"] = loginId == "bob" ? "bob-key" : loginId == "shared" ? "shared-key" : "original-key"
         });
         var consent = await loggedIn.Content.ReadAsStringAsync();
         var approval = await PostAsync(browser, url, consent, new() { ["decision"] = "approve", ["ticket"] = Hidden(consent, "ticket") });
@@ -859,9 +842,9 @@ public sealed partial class BridgeFlowTests
             ["code_verifier"] = verifier,
             ["resource"] = "http://localhost/mcp"
         }));
-    private static async Task<Tokens> AuthorizeAsync(HttpClient browser, bool shared = false, string loginId = "alice")
+    private static async Task<Tokens> AuthorizeAsync(HttpClient browser, string loginId = "alice")
     {
-        var code = await GetCodeAsync(browser, shared, loginId);
+        var code = await GetCodeAsync(browser, loginId);
         var response = await ExchangeAsync(browser, code, Verifier);
         var payload = await response.Content.ReadAsStringAsync();
         Assert.True(response.IsSuccessStatusCode, payload);
@@ -892,19 +875,18 @@ public sealed partial class BridgeFlowTests
         public UpstreamHandler Upstream { get; } = new();
         public bool IsKvs => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MCP_TEST_KVS_CONNECTION"));
         public string KvsPrefix { get; }
-        private readonly bool _shared;
         private readonly bool _dynamicRegistration;
         private readonly string _issuer;
         private readonly string _upstream;
         private readonly Action<IServiceCollection>? _configureServices;
-        public BridgeFactory(bool shared = false, bool dynamicRegistration = false,
+        public BridgeFactory(bool dynamicRegistration = false,
             string issuer = "http://localhost/", string upstream = "http://localhost/pleasanter/", string? kvsPrefix = null, int maxDynamicClients = 100,
-            string? root = null, Action<BridgeOptions>? configure = null, Action<IServiceCollection>? configureServices = null)
+            string? root = null, Action<BridgeOptions>? configure = null, Action<IServiceCollection>? configureServices = null,
+            string? legacySharedSetting = null)
         {
             _configureServices = configureServices;
             Root = root ?? Path.Combine(Path.GetTempPath(), "mcp-bridge-test-" + Guid.NewGuid().ToString("N"));
             KvsPrefix = kvsPrefix ?? "test-" + Guid.NewGuid().ToString("N");
-            _shared = shared;
             _dynamicRegistration = dynamicRegistration;
             _issuer = issuer;
             _upstream = upstream;
@@ -922,14 +904,19 @@ public sealed partial class BridgeFlowTests
                 StateDirectory = Path.Combine(Root, "state"),
                 SigningCertificateBase64 = CertificateBase64.Value,
                 EncryptionCertificateBase64 = CertificateBase64.Value,
-                SharedApiKeyUserId = _shared ? 2 : null,
                 Clients = [new OAuthClient { ClientId = "test-client", DisplayName = "Test Client", RedirectUris = [Callback] }],
                 AllowDynamicClientRegistration = _dynamicRegistration,
                 MaxDynamicClients = maxDynamicClients,
                 AllowedRedirectUris = [Callback]
             };
             configure?.Invoke(bridgeOptions);
-            File.WriteAllText(Path.Combine(parameters, "General.json"), JsonSerializer.Serialize(bridgeOptions));
+            var settings = JsonSerializer.SerializeToNode(bridgeOptions)!.AsObject();
+            if (legacySharedSetting is not null)
+            {
+                settings["SharedApiKeyUserId"] = JsonNode.Parse(legacySharedSetting);
+            }
+
+            File.WriteAllText(Path.Combine(parameters, "General.json"), settings.ToJsonString());
             File.WriteAllText(Path.Combine(parameters, "Rds.json"), "{\"Dbms\":\"PostgreSQL\",\"Provider\":\"Local\",\"UserConnectionString\":\"test-only\",\"SqlCommandTimeOut\":30}");
             using var connection = UsersConnection();
             connection.Open();

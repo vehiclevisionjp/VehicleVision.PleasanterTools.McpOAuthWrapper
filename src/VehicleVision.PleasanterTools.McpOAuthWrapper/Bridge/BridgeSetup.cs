@@ -34,9 +34,9 @@ public static class BridgeSetup
             throw new InvalidOperationException("Dbms は PostgreSQL、SQLServer、MySQL のいずれかです。");
         }
 
-        if (options.TenantId <= 0 || options.SharedApiKeyUserId is <= 0)
+        if (options.TenantId <= 0)
         {
-            throw new InvalidOperationException("TenantId と共通キーの所有者 ID を確認してください。");
+            throw new InvalidOperationException("TenantId を確認してください。");
         }
 
         if (options.MaxDynamicClients is < 1 or > 10000)
@@ -410,11 +410,6 @@ public static class BridgeSetup
             && rules.Allow.DeptIds.Count + rules.Allow.GroupIds.Count + rules.Allow.UserIds.Count == 0)
         {
             app.Logger.LogWarning("AccessRules の許可にラッパーのテナント（TenantId）が入っていません。全員が拒否されます。");
-        }
-
-        if (options.SharedApiKeyUserId.HasValue && !rules.Allow.IsEmpty)
-        {
-            app.Logger.LogInformation("共通アカウント（SharedApiKeyUserId）も許可・拒否リストの判定を受けます。許可の一覧を使う場合は、共通アカウントが許可に当てはまるようにしてください。");
         }
     }
 

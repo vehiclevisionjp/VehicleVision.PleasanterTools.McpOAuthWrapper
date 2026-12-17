@@ -8,10 +8,7 @@
   <data name="Scope" xml:space="preserve"><value>Quyền: sử dụng Pleasanter MCP theo quyền của tài khoản Pleasanter đã chọn.</value></data>
   <data name="Return" xml:space="preserve"><value>Địa chỉ trở về sau khi cấp quyền</value></data>
   <data name="ApiKey" xml:space="preserve"><value>Khóa API</value></data>
-  <data name="KeyHelp" xml:space="preserve"><value>Nhập khóa API do Pleasanter cấp. Khóa dùng chung xác định tài khoản dùng chung, không xác định từng người.</value></data>
-  <data name="Account" xml:space="preserve"><value>Tài khoản sử dụng</value></data>
-  <data name="Personal" xml:space="preserve"><value>Tài khoản của tôi</value></data>
-  <data name="Shared" xml:space="preserve"><value>Tài khoản dùng chung</value></data>
+  <data name="KeyHelp" xml:space="preserve"><value>Nhập khóa API do Pleasanter cấp. Bạn sẽ kết nối với tư cách là tài khoản sở hữu khóa đó.</value></data>
   <data name="Login" xml:space="preserve"><value>Đăng nhập và xem lại</value></data>
   <data name="User" xml:space="preserve"><value>Người dùng đã đăng nhập</value></data>
   <data name="Permissions" xml:space="preserve"><value>Quyền sử dụng</value></data>
@@ -22,7 +19,6 @@
   <data name="LoginFailed" xml:space="preserve"><value>Không thể đăng nhập. Kiểm tra khóa API và thử lại sau.</value></data>
   <data name="MissingKey" xml:space="preserve"><value>Tài khoản đã chọn không có khóa API khả dụng. Tạo khóa trong Pleasanter rồi đăng nhập lại.</value></data>
   <data name="PersonalPermission" xml:space="preserve"><value>Tài khoản Pleasanter của tôi</value></data>
-  <data name="SharedPermission" xml:space="preserve"><value>Tài khoản Pleasanter dùng chung do quản trị viên cấu hình</value></data>
   <data name="Unavailable" xml:space="preserve"><value>Không thể sử dụng khóa API Pleasanter.</value></data>
   <data name="UnavailableHelp" xml:space="preserve"><value>Tạo khóa API trong Pleasanter và kiểm tra trạng thái tài khoản.</value></data>
   <data name="NotConfigured" xml:space="preserve"><value>Bộ chuyển tiếp xác thực MCP chưa được cấu hình.</value></data>

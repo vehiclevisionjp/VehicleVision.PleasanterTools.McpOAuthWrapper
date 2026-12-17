@@ -16,7 +16,7 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers;
 
 public sealed record ConsentView(string ClientName, string RedirectUri, string ActionUrl,
-    string PleasanterUrl, bool AllowSharedKey, string RequestTicket, string? Error = null,
+    string PleasanterUrl, string RequestTicket, string? Error = null,
     string? Ticket = null, string? LoginId = null, string? KeyDescription = null,
     bool ShowApiKey = true, string? PleasanterLoginUrl = null, bool ShowPassword = false, string? PasswordActionUrl = null,
     string? CreateKeyTicket = null, string? CreateKeyActionUrl = null,
@@ -62,13 +62,13 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
 
             var user = await users.FindByIdAsync(identity.TenantId, identity.UserId, cancellationToken);
             if (user is null || !user.CanUseApi(options.DatabaseNow) || McpProxy.Stamp(user.ApiKey) != identity.ApiKeyStamp
-                || !await HasKeyAsync(user, identity.KeyOwnerId, cancellationToken, identity.KeyOwnerStamp))
+                || !HasKey(user, identity.KeyOwnerId, identity.KeyOwnerStamp))
             {
                 return Reject(Errors.AccessDenied);
             }
 
             // 同意のあとに許可・拒否リストが変わった場合に、コードを発行しない。
-            if (!await AccessAllowedAsync(user, identity.KeyOwnerId, "authorize", cancellationToken))
+            if (!await AccessAllowedAsync(user, "authorize", cancellationToken))
             {
                 return Reject(Errors.AccessDenied);
             }
@@ -174,14 +174,14 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
 
         logger.LogInformation("Pleasanter のログインを確認しました（UserId {UserId}）。", user.UserId);
-        // 共通アカウントの選択は API キーモードだけ。ここでは本人のキーを使う。
-        return await ConsentViewAsync(info, user, user, BridgeOptions.PleasanterSessionMode, cancellationToken);
+        // API キーモード以外では本人のキーを使う（共通アカウントは廃止。#301）。
+        return await ConsentViewAsync(info, user, BridgeOptions.PleasanterSessionMode, cancellationToken);
     }
 
     // API キーは OAuth エンドポイントへ送らず、プロトコルのログに混入させない。
     [HttpPost("/account/login")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login([FromForm] string? keyMode, [FromForm] string? requestTicket, [FromForm] string? decision,
+    public async Task<IActionResult> Login([FromForm] string? requestTicket, [FromForm] string? decision,
         CancellationToken cancellationToken)
     {
         if (!options.UsesApiKeyLogin)
@@ -218,16 +218,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
 
         await guard.ReleaseAsync(options.TenantId, attemptId, cancellationToken);
-        var ownerId = keyMode == "shared" ? options.SharedApiKeyUserId ?? 0 : authenticated.UserId;
-        var owner = ownerId == authenticated.UserId ? authenticated : ownerId == options.SharedApiKeyUserId
-            ? await users.FindByIdAsync(authenticated.TenantId, ownerId, cancellationToken) : null;
-        if (owner is null || !owner.CanUseApi(options.DatabaseNow) || string.IsNullOrWhiteSpace(owner.ApiKey))
-        {
-            return View("Consent", ViewFor(info,
-                text["MissingKey"].Value));
-        }
-
-        return await ConsentViewAsync(info, authenticated, owner, BridgeOptions.ApiKeyMode, cancellationToken);
+        return await ConsentViewAsync(info, authenticated, BridgeOptions.ApiKeyMode, cancellationToken);
     }
 
     // ID／パスワードモード（規約 7 の特例 1）。パスワードはこの POST だけで受け、OAuth のエンドポイントへは送らない。
@@ -316,29 +307,30 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
 
         logger.LogInformation("パスワードログインを確認しました（UserId {UserId}、経路 {Route}）。", user.UserId, result.Route);
-        return await ConsentViewAsync(info, user, user, BridgeOptions.PasswordMode, cancellationToken);
+        return await ConsentViewAsync(info, user, BridgeOptions.PasswordMode, cancellationToken);
     }
 
-    private async Task<IActionResult> ConsentViewAsync(AuthorizationInfo info, PleasanterUser authenticated, PleasanterUser owner,
+    private async Task<IActionResult> ConsentViewAsync(AuthorizationInfo info, PleasanterUser user,
         string mode, CancellationToken cancellationToken)
     {
         // 許可画面の前の判定（全ログインモード共通）。拒否の理由は画面で区別せず、ログに分類と数値の UserId だけ残す。
-        var verdict = await access.CheckAsync(authenticated, owner, cancellationToken);
+        var verdict = await access.CheckAsync(user, cancellationToken);
         if (!verdict.IsAllowed)
         {
-            logger.LogInformation("許可・拒否リストにより接続を拒否しました（地点 consent、モード {Mode}、対象 {Party}、分類 {Reason}、UserId {UserId}、KeyOwnerId {OwnerId}）。",
-                mode, verdict.Party, verdict.Reason, authenticated.UserId, owner.UserId);
+            logger.LogInformation("許可・拒否リストにより接続を拒否しました（地点 consent、モード {Mode}、分類 {Reason}、UserId {UserId}）。",
+                mode, verdict.Reason, user.UserId);
             return View("Consent", ViewFor(info, text["AccessDenied"].Value));
         }
 
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         await state.CreateConsentAsync(nonce, cancellationToken);
-        var approved = new ApprovedIdentity(authenticated.TenantId, authenticated.UserId, owner.UserId,
-            McpProxy.Stamp(authenticated.ApiKey), McpProxy.Stamp(owner.ApiKey), Hash(new Uri("http://localhost" + info.AuthorizationUrl).Query), nonce, mode);
+        // 本人のキーだけを使うため、KeyOwnerId は常に本人。トークンの claim（key_owner_*）は、発行済みのトークンとの互換のために残す。
+        var approved = new ApprovedIdentity(user.TenantId, user.UserId, user.UserId,
+            McpProxy.Stamp(user.ApiKey), McpProxy.Stamp(user.ApiKey), Hash(new Uri("http://localhost" + info.AuthorizationUrl).Query), nonce, mode);
         return View("Consent", ViewFor(info) with
         {
-            ActionUrl = CultureUrl("/account/consent"), Ticket = Protect(approved), LoginId = authenticated.LoginId,
-            KeyDescription = owner.UserId == authenticated.UserId ? text["PersonalPermission"].Value : text["SharedPermission"].Value
+            ActionUrl = CultureUrl("/account/consent"), Ticket = Protect(approved), LoginId = user.LoginId,
+            KeyDescription = text["PersonalPermission"].Value
         });
     }
 
@@ -440,14 +432,21 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
 
         var user = await users.FindByIdAsync(tenant, userId, cancellationToken);
+        // 共通アカウントで発行されたトークン（本人と中継先が違うもの）は更新せず、接続し直してもらう。監査には理由だけ残す。
+        if (ownerId != userId)
+        {
+            logger.LogWarning("共通アカウントの廃止により、トークンの更新を拒否しました（接続し直しが必要。UserId {UserId}、KeyOwnerId {OwnerId}）。", userId, ownerId);
+            return Reject(Errors.InvalidGrant);
+        }
+
         if (user is null || !user.CanUseApi(options.DatabaseNow) || McpProxy.Stamp(user.ApiKey) != principal.FindFirstValue("api_key_stamp")
-            || !await HasKeyAsync(user, ownerId, cancellationToken, principal.FindFirstValue("key_owner_stamp") ?? ""))
+            || !HasKey(user, ownerId, principal.FindFirstValue("key_owner_stamp") ?? ""))
         {
             return Reject(Errors.InvalidGrant);
         }
 
         // 更新トークンでの再発行も、許可・拒否リストの拒否で止める。
-        if (!await AccessAllowedAsync(user, ownerId, "token", cancellationToken))
+        if (!await AccessAllowedAsync(user, "token", cancellationToken))
         {
             return Reject(Errors.InvalidGrant);
         }
@@ -459,40 +458,26 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         && request.GetScopes().Contains("mcp") && request.GetScopes().All(s => s is "mcp" or Scopes.OfflineAccess)
         && request.GetResources().All(resource => resource == options.Resource);
     // コードの発行・トークンの更新の時点の許可・拒否の判定。規則がなければ何も読まない。
-    private async Task<bool> AccessAllowedAsync(PleasanterUser user, int ownerId, string point, CancellationToken cancellationToken)
+    private async Task<bool> AccessAllowedAsync(PleasanterUser user, string point, CancellationToken cancellationToken)
     {
         if (!access.IsActive)
         {
             return true;
         }
 
-        var owner = ownerId == user.UserId ? user : await users.FindByIdAsync(user.TenantId, ownerId, cancellationToken);
-        if (owner is null)
-        {
-            return false;
-        }
-
-        var verdict = await access.CheckAsync(user, owner, cancellationToken);
+        var verdict = await access.CheckAsync(user, cancellationToken);
         if (!verdict.IsAllowed)
         {
-            logger.LogInformation("許可・拒否リストにより拒否しました（地点 {Point}、対象 {Party}、分類 {Reason}、UserId {UserId}、KeyOwnerId {OwnerId}）。",
-                point, verdict.Party, verdict.Reason, user.UserId, ownerId);
+            logger.LogInformation("許可・拒否リストにより拒否しました（地点 {Point}、分類 {Reason}、UserId {UserId}）。",
+                point, verdict.Reason, user.UserId);
         }
 
         return verdict.IsAllowed;
     }
 
-    private async Task<bool> HasKeyAsync(PleasanterUser user, int ownerId, CancellationToken cancellationToken, string? expectedStamp = null)
-    {
-        if (ownerId != user.UserId && ownerId != options.SharedApiKeyUserId)
-        {
-            return false;
-        }
-
-        var owner = ownerId == user.UserId ? user : await users.FindByIdAsync(user.TenantId, ownerId, cancellationToken);
-        return owner is not null && owner.CanUseApi(options.DatabaseNow) && !string.IsNullOrWhiteSpace(owner.ApiKey)
-            && (expectedStamp is null || McpProxy.Stamp(owner.ApiKey) == expectedStamp);
-    }
+    private bool HasKey(PleasanterUser user, int ownerId, string expectedStamp)
+        => ownerId == user.UserId && user.CanUseApi(options.DatabaseNow) && !string.IsNullOrWhiteSpace(user.ApiKey)
+            && McpProxy.Stamp(user.ApiKey) == expectedStamp;
     private ConsentView ViewFor(AuthorizationInfo info, string? error = null)
     {
         // ブラウザーはフォームのリダイレクト先にも form-action を適用する。
@@ -500,7 +485,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         var callback = new Uri(info.RedirectUri).GetLeftPart(UriPartial.Authority);
         Response.Headers["Content-Security-Policy"] = $"default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; form-action 'self' {callback}; frame-ancestors 'none'; base-uri 'none'";
         return new(info.ClientName, info.RedirectUri, CultureUrl("/account/login"), options.PleasanterDisplayUrl,
-            options.UsesApiKeyLogin && options.SharedApiKeyUserId.HasValue, Protect(info with { Attempt = 0 }), error,
+            Protect(info with { Attempt = 0 }), error,
             ShowApiKey: options.UsesApiKeyLogin,
             PleasanterLoginUrl: options.UsesPleasanterSessionLogin ? Request.PathBase + "/account/pleasanter" : null,
             ShowPassword: options.UsesPasswordLogin, PasswordActionUrl: CultureUrl("/account/password"),

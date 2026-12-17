@@ -22,11 +22,11 @@ public sealed partial class AuthorizationController
     private async Task<IActionResult> CreateKeyOfferAsync(AuthorizationInfo info, PleasanterUser user, CancellationToken cancellationToken)
     {
         // 拒否された利用者には、発行の機会も出さない。
-        var verdict = await access.CheckAsync(user, user, cancellationToken);
+        var verdict = await access.CheckAsync(user, cancellationToken);
         if (!verdict.IsAllowed)
         {
-            logger.LogInformation("許可・拒否リストにより接続を拒否しました（地点 createkey、モード {Mode}、対象 {Party}、分類 {Reason}、UserId {UserId}）。",
-                BridgeOptions.PleasanterSessionMode, verdict.Party, verdict.Reason, user.UserId);
+            logger.LogInformation("許可・拒否リストにより接続を拒否しました（地点 createkey、モード {Mode}、分類 {Reason}、UserId {UserId}）。",
+                BridgeOptions.PleasanterSessionMode, verdict.Reason, user.UserId);
             return View("Consent", ViewFor(info, text["AccessDenied"].Value));
         }
 
@@ -98,18 +98,18 @@ public sealed partial class AuthorizationController
             return View("Consent", ViewFor(info, text["SessionUnavailable"].Value));
         }
 
-        var verdict = await access.CheckAsync(user, user, cancellationToken);
+        var verdict = await access.CheckAsync(user, cancellationToken);
         if (!verdict.IsAllowed)
         {
-            logger.LogInformation("許可・拒否リストにより接続を拒否しました（地点 createkey、モード {Mode}、対象 {Party}、分類 {Reason}、UserId {UserId}）。",
-                BridgeOptions.PleasanterSessionMode, verdict.Party, verdict.Reason, user.UserId);
+            logger.LogInformation("許可・拒否リストにより接続を拒否しました（地点 createkey、モード {Mode}、分類 {Reason}、UserId {UserId}）。",
+                BridgeOptions.PleasanterSessionMode, verdict.Reason, user.UserId);
             return View("Consent", ViewFor(info, text["AccessDenied"].Value));
         }
 
         if (!string.IsNullOrWhiteSpace(user.ApiKey))
         {
             logger.LogInformation("API キーが既に発行されているため、createapikey を呼びません（UserId {UserId}）。", user.UserId);
-            return await ConsentViewAsync(info, user, user, BridgeOptions.PleasanterSessionMode, cancellationToken);
+            return await ConsentViewAsync(info, user, BridgeOptions.PleasanterSessionMode, cancellationToken);
         }
 
         // 監査: 誰の（数値の UserId）・いつ（ログの時刻）・どの方式で（createapikey）。キー・ログイン ID・Cookie は残さない。
@@ -121,7 +121,7 @@ public sealed partial class AuthorizationController
         if (after is not null && after.CanUseApi(options.DatabaseNow) && !string.IsNullOrWhiteSpace(after.ApiKey))
         {
             logger.LogInformation("createapikey の結果を確認しました（応答 {Result}、キーあり、UserId {UserId}）。", result, user.UserId);
-            return await ConsentViewAsync(info, after, after, BridgeOptions.PleasanterSessionMode, cancellationToken);
+            return await ConsentViewAsync(info, after, BridgeOptions.PleasanterSessionMode, cancellationToken);
         }
 
         logger.LogWarning("createapikey でキーを確認できません（応答 {Result}、UserId {UserId}）。API の有効化・テナントと利用者の API 禁止・IP 制限・接続先を確認してください。",

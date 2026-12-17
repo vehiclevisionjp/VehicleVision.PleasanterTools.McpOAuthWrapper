@@ -18,6 +18,7 @@ var bridge = general.Get<BridgeOptions>() ?? new();
 if (bridge.Enabled)
 {
     AccessRulesConfigCheck.Validate(general);
+    SharedApiKeyConfigCheck.Validate(general);
     OidcConfigCheck.Validate(general);
     WindowsLoginConfigCheck.Validate(general);
     SamlConfigCheck.Validate(general);

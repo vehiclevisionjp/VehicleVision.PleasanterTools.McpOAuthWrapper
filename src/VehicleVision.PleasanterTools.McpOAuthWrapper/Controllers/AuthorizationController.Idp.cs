@@ -88,7 +88,7 @@ public sealed partial class AuthorizationController
             return View("Consent", ViewFor(info, text[missingKeyKey].Value));
         }
 
-        // 共通アカウントの選択は API キーモードだけ。ここでは本人のキーを使う。
-        return await ConsentViewAsync(info, user, user, mode, cancellationToken);
+        // API キーモード以外では本人のキーを使う（共通アカウントは廃止。#301）。
+        return await ConsentViewAsync(info, user, mode, cancellationToken);
     }
 }

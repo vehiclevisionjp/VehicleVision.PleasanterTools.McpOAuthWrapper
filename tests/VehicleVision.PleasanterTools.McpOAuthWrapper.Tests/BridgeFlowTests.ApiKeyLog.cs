@@ -8,7 +8,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
 // MVC はアクションの引数の値を Trace で記録するため、引数にせずフォームから直接読む。
 public sealed partial class BridgeFlowTests
 {
-    private static BridgeFactory TraceFactory(CapturingLogs logs, bool shared = false) => new(shared: shared, configureServices: s =>
+    private static BridgeFactory TraceFactory(CapturingLogs logs) => new(configureServices: s =>
         s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); }));
 
     [Fact]
@@ -23,7 +23,7 @@ public sealed partial class BridgeFlowTests
         var rejected = await PostAsync(browser, url, page, new() { ["decision"] = "login", ["apiKey"] = "wrong-secret-key-238" });
         Assert.Contains("ログインできません", WebUtility.HtmlDecode(await rejected.Content.ReadAsStringAsync()));
         // 成功。同意、トークン交換、MCP 通信まで通す。
-        var loggedIn = await PostAsync(browser, url, page, new() { ["decision"] = "login", ["apiKey"] = "original-key", ["keyMode"] = "personal" });
+        var loggedIn = await PostAsync(browser, url, page, new() { ["decision"] = "login", ["apiKey"] = "original-key" });
         var consent = await loggedIn.Content.ReadAsStringAsync();
         Assert.Contains("name=\"ticket\"", consent);
         var approval = await PostAsync(browser, url, consent, new() { ["decision"] = "approve", ["ticket"] = Hidden(consent, "ticket") });
@@ -42,18 +42,5 @@ public sealed partial class BridgeFlowTests
         Assert.Contains("Executing", logText);
         Assert.DoesNotContain("original-key", logText);
         Assert.DoesNotContain("wrong-secret-key-238", logText);
-    }
-
-    [Fact]
-    public async Task Traceログでも共通アカウントのAPIキーログインでAPIキーを記録しない()
-    {
-        var logs = new CapturingLogs();
-        using var factory = TraceFactory(logs, shared: true);
-        using var browser = factory.Browser();
-        await GetCodeAsync(browser, shared: true);
-        var logText = string.Join("\n", logs.Messages);
-        Assert.NotEmpty(logs.Messages);
-        Assert.DoesNotContain("original-key", logText);
-        Assert.DoesNotContain("shared-key", logText);
     }
 }

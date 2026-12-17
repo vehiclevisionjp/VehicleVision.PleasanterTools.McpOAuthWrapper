@@ -88,6 +88,6 @@ public sealed partial class AuthorizationController
         }
 
         logger.LogInformation("Windows ログインを確認しました（UserId {UserId}）。", user.UserId);
-        return await ConsentViewAsync(info, user, user, BridgeOptions.WindowsMode, cancellationToken);
+        return await ConsentViewAsync(info, user, BridgeOptions.WindowsMode, cancellationToken);
     }
 }

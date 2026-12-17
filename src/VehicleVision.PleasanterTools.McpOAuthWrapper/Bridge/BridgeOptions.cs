@@ -10,8 +10,6 @@ public sealed class BridgeOptions
     public int TenantId { get; set; } = 1;
     public string DatabaseTimeZoneId { get; set; } = "UTC";
     public DateTime DatabaseNow => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(DatabaseTimeZoneId));
-    // 共通キーも値は保存せず、Users の所有者 ID だけを設定する。
-    public int? SharedApiKeyUserId { get; set; }
     public string StateStore { get; set; } = "Sqlite";
     public string KvsConnectionString { get; set; } = "";
     public string KvsKeyPrefix { get; set; } = "pleasanter-mcp-oauth";
