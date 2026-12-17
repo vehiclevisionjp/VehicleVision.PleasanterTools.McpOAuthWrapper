@@ -112,6 +112,7 @@ IF YOU COMPLY WITH THESE LICENSE TERMS, YOU HAVE THE RIGHTS BELOW.
 ==============================================================================
 
 Components:
+  Microsoft.AspNetCore.Authentication.Negotiate 10.0.15  [© Microsoft Corporation. All rights reserved.]
   Microsoft.AspNetCore.Authentication.OpenIdConnect 10.0.15  [© Microsoft Corporation. All rights reserved.]
   Microsoft.AspNetCore.Cryptography.Internal 11.0.0  [© Microsoft Corporation. All rights reserved.]
   Microsoft.AspNetCore.DataProtection 11.0.0  [© Microsoft Corporation. All rights reserved.]
@@ -132,6 +133,7 @@ Components:
   System.CodeDom 7.0.0  [© Microsoft Corporation. All rights reserved.]
   System.Configuration.ConfigurationManager 10.0.15  [© Microsoft Corporation. All rights reserved.]
   System.Diagnostics.DiagnosticSource 11.0.0  [© Microsoft Corporation. All rights reserved.]
+  System.DirectoryServices.Protocols 10.0.15  [© Microsoft Corporation. All rights reserved.]
   System.Formats.Asn1 11.0.0  [© Microsoft Corporation. All rights reserved.]
   System.IO.Hashing 11.0.0  [© Microsoft Corporation. All rights reserved.]
   System.Management 7.0.2  [© Microsoft Corporation. All rights reserved.]
