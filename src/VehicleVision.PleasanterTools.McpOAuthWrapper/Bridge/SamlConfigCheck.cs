@@ -9,7 +9,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 public static class SamlConfigCheck
 {
     private static readonly string[] TopKeys = ["EntityId", "IdpEntityId", "SingleSignOnUrl", "SigningCertificatePaths", "IdpMetadataUrl", "MatchAttribute",
-        "Match", "DisplayName", "ClockSkewSeconds", "TimeoutSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes", "CaCertificatePath", "ForceReauthentication"];
+        "Match", "AttributeAccess", "DisplayName", "ClockSkewSeconds", "TimeoutSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes", "CaCertificatePath", "ForceReauthentication"];
     private static readonly string[] MatchKeys = ["Column", "CaseInsensitive", "StripEmailDomain", "ValuePrefix", "AllowSharedColumn"];
     private static readonly string[] IntKeys = ["ClockSkewSeconds", "TimeoutSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes"];
 
@@ -26,7 +26,7 @@ public static class SamlConfigCheck
     // 追加の IdP では、表示名を要素の DisplayName に書くため、ここの DisplayName は受け付けない（allowDisplayName=false）。
     internal static List<string> Problems(IConfigurationSection section, string label, bool allowDisplayName)
     {
-        var problems = new List<string>();
+        var problems = new List<string>(IdpAttributeAccessConfigCheck.Problems(section, label));
         foreach (var child in section.GetChildren())
         {
             if (!TopKeys.Contains(child.Key, StringComparer.OrdinalIgnoreCase)
