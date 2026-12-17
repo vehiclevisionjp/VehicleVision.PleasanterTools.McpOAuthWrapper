@@ -14,7 +14,7 @@ public static class AccessRulesConfigCheck
     public static void Validate(IConfiguration general)
     {
         var problems = new List<string>();
-        ValidateSection(general.GetSection("AccessRules"), extended: false, problems);
+        ValidateSection(general.GetSection("ConnectionAccess"), extended: false, problems);
         ValidateSection(general.GetSection("Admin:AccessRules"), extended: true, problems);
         var toolSets = general.GetSection("ToolSets");
         if (toolSets.Value is { Length: > 0 })

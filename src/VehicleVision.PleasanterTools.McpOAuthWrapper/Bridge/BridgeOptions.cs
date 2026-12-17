@@ -57,7 +57,7 @@ public sealed class BridgeOptions
     public PasswordLoginOptions PasswordLogin { get; set; } = new();
     // 許可・拒否リスト（#213）。テナント・組織・グループ・利用者の ID で、ラッパーへ入れる人を許可または拒否する。
     // 許可が未設定なら全員を許可し、拒否が許可に勝つ。全ログインモード共通。
-    public BridgeAccessRulesOptions AccessRules { get; set; } = new();
+    public BridgeAccessRulesOptions ConnectionAccess { get; set; } = new();
     // IdP 連携モード（OIDC。#214）の設定。LoginModes に Oidc を含めたときだけ使う。
     public OidcLoginOptions Oidc { get; set; } = new();
     // Windows ログインモード（統合 Windows 認証。#314）の設定。LoginModes に Windows を含めたときだけ使う。
