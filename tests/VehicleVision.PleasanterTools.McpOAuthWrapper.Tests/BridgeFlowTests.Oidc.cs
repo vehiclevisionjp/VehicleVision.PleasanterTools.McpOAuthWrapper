@@ -666,7 +666,7 @@ public sealed partial class BridgeFlowTests
     }
 
     [Fact]
-    public async Task 追加のIdPでも認証の新しさを検証する()
+    public async Task OIDCの追加のIdPでも認証の新しさを検証する()
     {
         await using var idp = await FakeIdp.StartAsync();
         var entry = OidcEntry(idp, "alpha", "Alpha", "a-");
@@ -706,7 +706,7 @@ public sealed partial class BridgeFlowTests
     }
 
     [Fact]
-    public async Task 認証の新しさはForceReauthenticationなしでは起動できず設定の型も検査する()
+    public async Task OIDCの認証の新しさはForceReauthenticationなしでは起動できず設定の型も検査する()
     {
         await using var idp = await FakeIdp.StartAsync();
         using var factory = OidcFactory(idp, o => o.Oidc.RequireRecentAuthentication = true);
