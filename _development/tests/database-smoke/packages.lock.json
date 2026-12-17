@@ -173,6 +173,17 @@
           "Grpc.Core.Api": "2.71.0"
         }
       },
+      "ITfoxtec.Identity.Saml2": {
+        "type": "Transitive",
+        "resolved": "4.23.1",
+        "contentHash": "N8VJ6FTtKE+s2c/v3ghsGtDAdyPaWSo0CTXXs0eylZueDqoQSqnOhKNy2y6aYOZ7BOm9egD8Yp8joYIx0z3b9Q==",
+        "dependencies": {
+          "Microsoft.Extensions.Http": "10.0.15",
+          "Microsoft.IdentityModel.Tokens.Saml": "8.23.0",
+          "System.Security.Cryptography.Xml": "10.0.15",
+          "System.ServiceModel.Primitives": "10.1.0"
+        }
+      },
       "Microsoft.AspNetCore.Authentication.Negotiate": {
         "type": "Transitive",
         "resolved": "10.0.15",
@@ -697,6 +708,23 @@
           "Microsoft.IdentityModel.Logging": "8.23.0"
         }
       },
+      "Microsoft.IdentityModel.Tokens.Saml": {
+        "type": "Transitive",
+        "resolved": "8.23.0",
+        "contentHash": "oNbHQ3v51FNKgfTwQHYs5xo+o7DwCCs5uCTYXOeAQmctPLpbrUOw3iqLJySVBVqh3oH1ZEQp04Z5JWlL3ZZWbg==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Tokens": "8.23.0",
+          "Microsoft.IdentityModel.Xml": "8.23.0"
+        }
+      },
+      "Microsoft.IdentityModel.Xml": {
+        "type": "Transitive",
+        "resolved": "8.23.0",
+        "contentHash": "EQmcG72im0fEyOOGzowXT0b0fB7tin4Rx7t3busI9peiZCu6AzWCaYTyOl1uYndn9Jblwdtn7D4VC3+l3wJHtw==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Tokens": "8.23.0"
+        }
+      },
       "Microsoft.SqlServer.Server": {
         "type": "Transitive",
         "resolved": "1.0.0",
@@ -1141,6 +1169,15 @@
           "System.Security.Cryptography.Pkcs": "11.0.0"
         }
       },
+      "System.ServiceModel.Primitives": {
+        "type": "Transitive",
+        "resolved": "10.1.0",
+        "contentHash": "aFwU1C7xHmHKGt06PMMmaPWIn3RIP/kmF7WuazlTgSMbwDYXW4wIymax+KZegm2VWWljerevIY6m8EW/F/s1rg==",
+        "dependencies": {
+          "Microsoft.Extensions.ObjectPool": "10.0.13",
+          "System.Security.Cryptography.Xml": "10.0.13"
+        }
+      },
       "System.Threading.RateLimiting": {
         "type": "Transitive",
         "resolved": "10.0.15",
@@ -1166,6 +1203,7 @@
           "Azure.Identity": "[1.21.0, )",
           "Azure.Security.KeyVault.Secrets": "[4.12.0, )",
           "Google.Cloud.SecretManager.V1": "[3.0.0, )",
+          "ITfoxtec.Identity.Saml2": "[4.23.1, )",
           "Microsoft.AspNetCore.Authentication.Negotiate": "[10.0.15, )",
           "Microsoft.AspNetCore.Authentication.OpenIdConnect": "[10.0.15, )",
           "Microsoft.AspNetCore.DataProtection.StackExchangeRedis": "[11.0.0, )",

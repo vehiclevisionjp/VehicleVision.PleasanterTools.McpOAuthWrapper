@@ -68,11 +68,11 @@ public sealed class SqliteBridgeState(IDbContextFactory<OAuthState> factory) : I
         finally { _gate.Release(); }
     }
 
-    public async Task CreateConsentAsync(string id, CancellationToken ct)
+    public async Task CreateConsentAsync(string id, CancellationToken ct, TimeSpan? lifetime = null)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         await db.PendingConsents.Where(x => x.ExpiresAt < DateTime.UtcNow).ExecuteDeleteAsync(ct);
-        db.Add(new PendingConsent { Id = id, ExpiresAt = DateTime.UtcNow.AddMinutes(5) });
+        db.Add(new PendingConsent { Id = id, ExpiresAt = DateTime.UtcNow.Add(lifetime ?? IBridgeState.DefaultConsentLifetime) });
         await db.SaveChangesAsync(ct);
     }
     public async Task<bool> ConsumeConsentAsync(string id, CancellationToken ct)
@@ -84,9 +84,13 @@ public sealed class SqliteBridgeState(IDbContextFactory<OAuthState> factory) : I
 
 public interface IBridgeState
 {
+    /// <summary>印の既定の寿命。同意の票（数分）に合わせる。再生の防止など、より長く残す印は寿命を指定する。</summary>
+    static readonly TimeSpan DefaultConsentLifetime = TimeSpan.FromMinutes(5);
+
     Task<bool> TryAttemptAsync(string id, CancellationToken ct, int limit = 5);
     Task ReleaseAsync(string id, CancellationToken ct);
-    Task CreateConsentAsync(string id, CancellationToken ct);
+    /// <summary>使い捨ての印を作る。<paramref name="lifetime"/> を省くと <see cref="DefaultConsentLifetime"/>。重複する識別子は拒否する。</summary>
+    Task CreateConsentAsync(string id, CancellationToken ct, TimeSpan? lifetime = null);
     Task<bool> ConsumeConsentAsync(string id, CancellationToken ct);
 }
 
