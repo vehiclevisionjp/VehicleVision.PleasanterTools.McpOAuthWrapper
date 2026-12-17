@@ -317,7 +317,8 @@ public sealed partial class BridgeFlowTests
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("SAML のログインを拒否しました", logText);
         Assert.True(expectedReason.Split('|').Any(logText.Contains), kind + ": " + logText);
-        Assert.DoesNotContain("bob", logText);
+        // 乱数のトークン（Base64URL）に偶然 "bob" が含まれても失敗しないよう、独立した語としての NameID だけを探す。
+        Assert.False(Regex.IsMatch(logText, "(?<![A-Za-z0-9_-])bob(?![A-Za-z0-9_-])"), logText);
         // 拒否した応答のあとに、上流（Pleasanter）への中継はない。
         Assert.Empty(factory.Upstream.Keys);
     }
