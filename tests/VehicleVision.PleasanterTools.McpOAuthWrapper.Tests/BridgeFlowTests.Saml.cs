@@ -117,8 +117,10 @@ public sealed partial class BridgeFlowTests
         }
 
         Assert.DoesNotContain(encoded, logText + body + payload);
+        // KVS（Redis／Valkey）の構成では状態をファイルへ置かず、フォルダも作られない。ファイルがあるときだけ中身を確かめる。
         var stateDirectory = Path.Combine(factory.Root, "state");
-        foreach (var file in Directory.GetFiles(stateDirectory, "*", SearchOption.AllDirectories))
+        var stateFiles = Directory.Exists(stateDirectory) ? Directory.GetFiles(stateDirectory, "*", SearchOption.AllDirectories) : [];
+        foreach (var file in stateFiles)
         {
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             var bytes = new byte[stream.Length];
