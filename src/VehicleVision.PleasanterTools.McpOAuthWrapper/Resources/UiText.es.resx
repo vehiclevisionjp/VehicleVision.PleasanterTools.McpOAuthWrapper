@@ -84,4 +84,13 @@
   <data name="WindowsFailed" xml:space="preserve"><value>No se pudo confirmar el inicio de sesión de Windows. Inténtelo de nuevo o pida a su administrador que revise la autenticación de Windows y su registro de usuario en Pleasanter.</value></data>
   <data name="MissingKeyWindows" xml:space="preserve"><value>Ha iniciado sesión, pero no se ha emitido ninguna clave de API. Emítala en Pleasanter o pídasela a su administrador y vuelva a intentarlo.</value></data>
   <data name="SecurityNoteWindows" xml:space="preserve"><value>Windows verifica su cuenta de Windows. El wrapper no recibe su contraseña ni almacena claves de API. Puede desconectarse desde la aplicación en cualquier momento.</value></data>
+  <data name="StepTotp" xml:space="preserve"><value>Introduzca el código de verificación</value></data>
+  <data name="TotpCode" xml:space="preserve"><value>Código de 6 dígitos</value></data>
+  <data name="TotpHelp" xml:space="preserve"><value>Introduzca el código de 6 dígitos que muestra la aplicación de autenticación registrada en Pleasanter. Cada código solo se puede usar una vez.</value></data>
+  <data name="TotpVerify" xml:space="preserve"><value>Verificar y continuar</value></data>
+  <data name="TotpFailed" xml:space="preserve"><value>El código no es válido. Compruebe el código en su aplicación de autenticación e inténtelo de nuevo.</value></data>
+  <data name="TotpNotRegistered" xml:space="preserve"><value>Su cuenta no tiene ninguna aplicación de autenticación registrada. Regístrela primero en Pleasanter y vuelva a intentarlo.</value></data>
+  <data name="TotpLimited" xml:space="preserve"><value>Demasiados intentos. Espere un momento e inténtelo de nuevo.</value></data>
+  <data name="TotpUnavailable" xml:space="preserve"><value>Ahora mismo no se puede verificar el código. Pida a su administrador que revise la configuración.</value></data>
+  <data name="SecurityNoteTotp" xml:space="preserve"><value>El wrapper solo compara el código con la aplicación de autenticación registrada en Pleasanter. No guarda la clave secreta ni el código, ni guarda claves de API. Puede desconectarse de la aplicación en cualquier momento.</value></data>
 </root>

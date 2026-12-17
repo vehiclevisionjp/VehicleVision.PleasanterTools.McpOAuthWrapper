@@ -84,4 +84,13 @@
   <data name="WindowsFailed" xml:space="preserve"><value>Die Windows-Anmeldung konnte nicht bestätigt werden. Versuchen Sie es erneut oder bitten Sie Ihren Administrator, die Windows-Authentifizierung und Ihre Benutzerregistrierung in Pleasanter zu prüfen.</value></data>
   <data name="MissingKeyWindows" xml:space="preserve"><value>Sie sind angemeldet, aber es wurde noch kein API-Schlüssel ausgestellt. Stellen Sie ihn in Pleasanter aus oder fragen Sie Ihren Administrator und versuchen Sie es dann erneut.</value></data>
   <data name="SecurityNoteWindows" xml:space="preserve"><value>Ihr Windows-Konto wird von Windows geprüft. Der Wrapper erhält Ihr Kennwort nicht und speichert keine API-Schlüssel. Sie können die Verbindung jederzeit in der App trennen.</value></data>
+  <data name="StepTotp" xml:space="preserve"><value>Bestätigungscode eingeben</value></data>
+  <data name="TotpCode" xml:space="preserve"><value>6-stelliger Code</value></data>
+  <data name="TotpHelp" xml:space="preserve"><value>Geben Sie den 6-stelligen Code ein, den die in Pleasanter registrierte Authenticator-App anzeigt. Jeder Code kann nur einmal verwendet werden.</value></data>
+  <data name="TotpVerify" xml:space="preserve"><value>Prüfen und weiter</value></data>
+  <data name="TotpFailed" xml:space="preserve"><value>Der Code ist ungültig. Prüfen Sie den Code in Ihrer Authenticator-App und versuchen Sie es erneut.</value></data>
+  <data name="TotpNotRegistered" xml:space="preserve"><value>Für Ihr Konto ist keine Authenticator-App registriert. Registrieren Sie sie zuerst in Pleasanter und versuchen Sie es dann erneut.</value></data>
+  <data name="TotpLimited" xml:space="preserve"><value>Zu viele Versuche. Warten Sie einen Moment und versuchen Sie es erneut.</value></data>
+  <data name="TotpUnavailable" xml:space="preserve"><value>Der Code kann derzeit nicht geprüft werden. Bitten Sie Ihre Administration, die Einstellungen zu prüfen.</value></data>
+  <data name="SecurityNoteTotp" xml:space="preserve"><value>Der Wrapper gleicht den Code nur mit der in Pleasanter registrierten Authenticator-App ab. Er speichert weder den geheimen Schlüssel noch den Code noch API-Schlüssel. Sie können die Verbindung jederzeit in der App trennen.</value></data>
 </root>

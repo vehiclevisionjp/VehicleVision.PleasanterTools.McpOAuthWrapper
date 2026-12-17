@@ -84,4 +84,13 @@
   <data name="WindowsFailed" xml:space="preserve"><value>Unable to confirm your Windows sign-in. Try again, or ask your administrator to check the Windows authentication settings and your Pleasanter user registration.</value></data>
   <data name="MissingKeyWindows" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then try again.</value></data>
   <data name="SecurityNoteWindows" xml:space="preserve"><value>Your Windows account is verified by Windows. The wrapper does not receive your password and does not store API keys. You can disconnect from the app at any time.</value></data>
+  <data name="StepTotp" xml:space="preserve"><value>Enter your authentication code</value></data>
+  <data name="TotpCode" xml:space="preserve"><value>6-digit code</value></data>
+  <data name="TotpHelp" xml:space="preserve"><value>Enter the 6-digit code shown by the authenticator app you registered in Pleasanter. A code can be used only once.</value></data>
+  <data name="TotpVerify" xml:space="preserve"><value>Verify and review</value></data>
+  <data name="TotpFailed" xml:space="preserve"><value>The code is not valid. Check the code in your authenticator app and try again.</value></data>
+  <data name="TotpNotRegistered" xml:space="preserve"><value>No authenticator is registered for your account. Register one in Pleasanter first, then try again.</value></data>
+  <data name="TotpLimited" xml:space="preserve"><value>Too many attempts. Wait a while and try again.</value></data>
+  <data name="TotpUnavailable" xml:space="preserve"><value>The code cannot be verified right now. Ask your administrator to check the settings.</value></data>
+  <data name="SecurityNoteTotp" xml:space="preserve"><value>The wrapper checks the code against the authenticator registered in Pleasanter. It does not store the secret or the code, and does not store API keys. You can disconnect from the app at any time.</value></data>
 </root>

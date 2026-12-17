@@ -84,4 +84,13 @@
   <data name="WindowsFailed" xml:space="preserve"><value>Windows アカウントでの本人確認を完了できませんでした。もう一度お試しいただくか、管理者に Windows 認証の設定と Pleasanter への利用者登録を確認してもらってください。</value></data>
   <data name="MissingKeyWindows" xml:space="preserve"><value>ログインは確認できましたが、API キーが未発行です。Pleasanter で発行するか管理者へ依頼し、もう一度お試しください。</value></data>
   <data name="SecurityNoteWindows" xml:space="preserve"><value>Windows アカウントの確認は Windows が行います。ラッパーはパスワードを受け取らず、API キーも保存しません。アプリからいつでも接続を解除できます。</value></data>
+  <data name="StepTotp" xml:space="preserve"><value>認証コードの入力</value></data>
+  <data name="TotpCode" xml:space="preserve"><value>6 桁のコード</value></data>
+  <data name="TotpHelp" xml:space="preserve"><value>Pleasanter に登録した認証アプリに表示されている 6 桁のコードを入力してください。コードは 1 回しか使えません。</value></data>
+  <data name="TotpVerify" xml:space="preserve"><value>確認して次へ</value></data>
+  <data name="TotpFailed" xml:space="preserve"><value>コードが正しくありません。認証アプリのコードを確認して、もう一度入力してください。</value></data>
+  <data name="TotpNotRegistered" xml:space="preserve"><value>このアカウントには認証アプリが登録されていません。先に Pleasanter で登録してから、もう一度お試しください。</value></data>
+  <data name="TotpLimited" xml:space="preserve"><value>試行回数が上限に達しました。しばらく待ってから再試行してください。</value></data>
+  <data name="TotpUnavailable" xml:space="preserve"><value>現在コードを確認できません。管理者に設定の確認を依頼してください。</value></data>
+  <data name="SecurityNoteTotp" xml:space="preserve"><value>ラッパーは Pleasanter に登録された認証アプリのコードを照合するだけで、秘密もコードも保存せず、API キーも保存しません。接続はいつでもアプリ側から解除できます。</value></data>
 </root>

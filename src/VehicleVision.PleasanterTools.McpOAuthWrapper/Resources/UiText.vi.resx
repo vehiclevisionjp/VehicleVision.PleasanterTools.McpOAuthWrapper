@@ -84,4 +84,13 @@
   <data name="WindowsFailed" xml:space="preserve"><value>Không thể xác nhận đăng nhập Windows. Hãy thử lại hoặc nhờ quản trị viên kiểm tra cấu hình xác thực Windows và việc đăng ký người dùng trong Pleasanter.</value></data>
   <data name="MissingKeyWindows" xml:space="preserve"><value>Bạn đã đăng nhập nhưng chưa có khóa API nào được cấp. Hãy cấp trong Pleasanter hoặc nhờ quản trị viên, rồi thử lại.</value></data>
   <data name="SecurityNoteWindows" xml:space="preserve"><value>Tài khoản Windows được Windows xác minh. Wrapper không nhận mật khẩu của bạn và không lưu khóa API. Bạn có thể ngắt kết nối từ ứng dụng bất cứ lúc nào.</value></data>
+  <data name="StepTotp" xml:space="preserve"><value>Nhập mã xác thực</value></data>
+  <data name="TotpCode" xml:space="preserve"><value>Mã gồm 6 chữ số</value></data>
+  <data name="TotpHelp" xml:space="preserve"><value>Nhập mã 6 chữ số hiển thị trong ứng dụng xác thực mà bạn đã đăng ký trong Pleasanter. Mỗi mã chỉ dùng được một lần.</value></data>
+  <data name="TotpVerify" xml:space="preserve"><value>Xác minh và tiếp tục</value></data>
+  <data name="TotpFailed" xml:space="preserve"><value>Mã không hợp lệ. Hãy kiểm tra mã trong ứng dụng xác thực rồi thử lại.</value></data>
+  <data name="TotpNotRegistered" xml:space="preserve"><value>Tài khoản của bạn chưa đăng ký ứng dụng xác thực. Hãy đăng ký trong Pleasanter trước rồi thử lại.</value></data>
+  <data name="TotpLimited" xml:space="preserve"><value>Quá nhiều lần thử. Hãy đợi một lúc rồi thử lại.</value></data>
+  <data name="TotpUnavailable" xml:space="preserve"><value>Hiện chưa thể xác minh mã. Hãy nhờ quản trị viên kiểm tra cài đặt.</value></data>
+  <data name="SecurityNoteTotp" xml:space="preserve"><value>Trình bao bọc chỉ đối chiếu mã với ứng dụng xác thực đã đăng ký trong Pleasanter. Nó không lưu khóa bí mật, mã hay khóa API. Bạn có thể ngắt kết nối với ứng dụng bất cứ lúc nào.</value></data>
 </root>
