@@ -18,10 +18,13 @@ public sealed record SamlAssertionFacts(
     DateTime? NotBefore, DateTime? NotOnOrAfter,
     IReadOnlyList<IReadOnlyList<string>> AudienceRestrictions,
     IReadOnlyList<SamlConfirmationFacts> Confirmations,
-    string? NameId, IReadOnlyList<SamlAttributeFacts> Attributes);
+    string? NameId, IReadOnlyList<SamlAttributeFacts> Attributes,
+    IReadOnlyList<DateTime>? AuthnInstants = null);
 
 // ラッパーが期待する値。RequestId は、この要求の開始時に作って Cookie へ入れたもの。
-public sealed record SamlExpectation(string IdpEntityId, string SpEntityId, string AcsUrl, string RequestId, TimeSpan ClockSkew);
+// RequireRecentAuthentication のとき、RequestIssuedUtc（ラッパーが AuthnRequest を発行した時刻。開始の Cookie の値）より新しい AuthnInstant を求める。
+public sealed record SamlExpectation(string IdpEntityId, string SpEntityId, string AcsUrl, string RequestId, TimeSpan ClockSkew,
+    bool RequireRecentAuthentication = false, DateTime? RequestIssuedUtc = null);
 
 public static class SamlRules
 {
@@ -125,6 +128,38 @@ public static class SamlRules
         if (confirmation.NotBefore is { } confirmedFrom && nowUtc < confirmedFrom - expected.ClockSkew)
         {
             return "主体の確認がまだ有効ではない";
+        }
+
+        return expected.RequireRecentAuthentication ? CheckAuthnInstant(facts, expected, nowUtc) : null;
+    }
+
+    // 認証の新しさ（#332）。有効のときは、検証できなければ拒否する。分類は saml_authn_instant_* で、時刻は秘密ではないためログに含める。
+    private static string? CheckAuthnInstant(SamlAssertionFacts facts, SamlExpectation expected, DateTime nowUtc)
+    {
+        if (facts.AuthnInstants is not { Count: > 0 } instants)
+        {
+            return "saml_authn_instant_missing（AuthnStatement／AuthnInstant がない）";
+        }
+
+        if (instants.Count != 1)
+        {
+            return "saml_authn_instant_ambiguous（AuthnStatement が複数）";
+        }
+
+        if (expected.RequestIssuedUtc is not { } issued || issued == default)
+        {
+            return "saml_authn_instant_no_baseline（要求の発行時刻を確かめられない）";
+        }
+
+        var instant = instants[0];
+        if (instant <= issued - expected.ClockSkew)
+        {
+            return $"saml_authn_instant_stale（AuthnInstant {instant:O}、要求の発行 {issued:O}）";
+        }
+
+        if (instant > nowUtc + expected.ClockSkew)
+        {
+            return $"saml_authn_instant_future（AuthnInstant {instant:O}、現在 {nowUtc:O}）";
         }
 
         return null;
