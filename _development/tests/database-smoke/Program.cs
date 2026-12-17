@@ -21,15 +21,32 @@ var adminUser = dbms switch { "SQLServer" => "sa", "PostgreSQL" => "postgres", _
 var adminOptions = new RdsOptions { Dbms = dbms, UserConnectionString = Connection(adminUser, password, dbms == "SQLServer" ? "master" : "smoke") };
 await using var admin = new PleasanterConnectionFactory(adminOptions).Create();
 bool ready = false;
-for (int i = 0; i < 60; i++)
+int waitSeconds = int.TryParse(Environment.GetEnvironmentVariable("SMOKE_WAIT_SECONDS"), out var configuredWait) && configuredWait > 0 ? configuredWait : 60;
+var waitWatch = System.Diagnostics.Stopwatch.StartNew();
+string lastFailure = "";
+for (int i = 0; waitWatch.Elapsed.TotalSeconds < waitSeconds; i++)
 {
     try { await admin.OpenAsync(); ready = true; break; }
-    catch (DbException) { await Task.Delay(1000); }
+    catch (DbException e)
+    {
+        // メッセージには接続先が含まれうるため、型と番号だけを残す。
+        lastFailure = e switch
+        {
+            Microsoft.Data.SqlClient.SqlException s => $"{e.GetType().Name} Number={s.Number}",
+            MySqlConnector.MySqlException m => $"{e.GetType().Name} Number={m.Number}",
+            Npgsql.PostgresException p => $"{e.GetType().Name} SqlState={p.SqlState}",
+            _ => e.GetType().Name
+        };
+        await Task.Delay(1000);
+    }
 }
 if (!ready)
 {
-    throw new InvalidOperationException("データベース起動待ちがタイムアウトしました。");
+    // 例外で落とすとコアダンプになるため、診断を出して専用の終了コード 3 で終える（workflow が状態の出力と再試行に使う）。
+    Console.Error.WriteLine($"データベース起動待ちがタイムアウトしました。待機 {waitWatch.Elapsed.TotalSeconds:F0} 秒（上限 {waitSeconds} 秒）、最後の失敗: {lastFailure}");
+    Environment.Exit(3);
 }
+Console.WriteLine($"{dbms} 起動待ち: {waitWatch.Elapsed.TotalSeconds:F1} 秒");
 
 async Task Execute(string sql)
 {
