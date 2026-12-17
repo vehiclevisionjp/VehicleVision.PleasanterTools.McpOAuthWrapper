@@ -39,7 +39,8 @@ Issue → `develop` から作業ブランチ → 実装と検証 → push → Dr
 共通規約の編集元はこのファイル。`scripts/sync-agents.sh` で AGENTS.md を再生成し、`--check` で確認する。Claude のローカル許可や秘密は追跡しない。外部メモリが必要なら Internal の `VehicleVision.PleasanterTools.ClaudeMemory` に `McpOAuthWrapper/` フォルダを作る。
 
 依存追加時は一次情報でライセンスを確認し、NOTICE とロックファイルを更新する。
-依存 OSS は寛容ライセンス（MIT / BSD 系 / Apache-2.0 など）に限定する。コピーレフト系が入ると商用側を提供できなくなる（例外は SNI.runtime のみ。LICENSING.md）。
+依存 OSS は寛容ライセンス（MIT / BSD 系 / Apache-2.0 など）に限定する。コピーレフト系が入ると商用側を提供できなくなる（例外は SNI.runtime と、当社の共通部品（Core・DotNetClient・SessionLink）だけ。LICENSING.md）。
+当社の共通部品は、VehicleVision.PleasanterTools のツールが組み込む場合に呼び出し元と一体として扱うため例外とする（LICENSING.md の `core`・`dotnetclient`・`sessionlink`。本ツールは SessionLink だけを使う）。
 
 Pleasanter の挙動を確かめる前に、毎回 `bash scripts/sync-reference.sh` で
 `_reference/Implem.Pleasanter` を上流の `main` の先頭へ更新し、参照ソースと実機で確認する。
