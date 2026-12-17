@@ -6,7 +6,8 @@ public sealed record IdentityRow(int TenantId, int UserId, string LoginId, strin
 public interface IPleasanterIdentityStore
 {
     // 列（LoginId または ScimExternalId）が値に一致する行を 1 件だけ返す。0 件・2 件以上（曖昧）は null。
-    // caseInsensitive が false のときは、大文字小文字を区別する完全一致だけを一致とする（DB の照合順序が区別しない場合も、取得後に確かめる）。
+    // DB が返した行も、取得後に C# 側で確かめ直す（caseInsensitive が true なら OrdinalIgnoreCase、false なら Ordinal の完全一致）。
+    // DB の照合順序が同一視する別の綴り（アクセント・末尾の空白など）の行は、一致から外す。確かめ直した後に 2 件以上残れば曖昧として null。
     Task<IdentityRow?> FindAsync(int tenantId, string column, string value, bool caseInsensitive, CancellationToken cancellationToken);
 }
 
@@ -40,9 +41,11 @@ public sealed class PleasanterIdentityStore(IPleasanterConnectionFactory factory
         IdentityRow? found = null;
         while (await reader.ReadAsync(cancellationToken))
         {
-            // 照合順序が大文字小文字を区別しない DB でも、区別する指定なら完全一致の行だけを数える。
+            // DB の照合順序は、アクセント・末尾の空白・全角半角などの違いを同一視することがある。
+            // 取得した値を C# 側で確かめ直し、一致しない行は DB が返しても数えない（0 件と同じ扱い）。
             var stored = reader.IsDBNull(4) ? "" : reader.GetString(4);
-            if (!caseInsensitive && !string.Equals(stored, value, StringComparison.Ordinal))
+            var comparison = caseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (!string.Equals(stored, value, comparison))
             {
                 continue;
             }
