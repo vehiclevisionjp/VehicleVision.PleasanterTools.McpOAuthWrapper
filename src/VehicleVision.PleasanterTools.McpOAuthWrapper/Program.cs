@@ -28,6 +28,10 @@ if (bridge.Enabled)
     SamlConfigCheck.Validate(general);
     McpRateLimitConfigCheck.Validate(general);
     TrustedProxySettings.ValidateRaw(general);
+    GeneralConfigCheck.Validate(general);
+    PasswordLoginConfigCheck.Validate(general);
+    PleasanterSessionConfigCheck.Validate(general);
+    AdminConfigCheck.Validate(general);
     builder.AddBridge(bridge);
 }
 
