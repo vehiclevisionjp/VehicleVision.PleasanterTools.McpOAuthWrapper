@@ -90,8 +90,16 @@ public sealed partial class AuthorizationController
 
         var identity = HttpContext.RequestServices.GetRequiredService<IdpTicketProtector>().Unprotect(ticket);
         var providerId = identity is null ? "" : ProviderIdOf(identity.Provider, mode);
-        // 票は発行した IdP に結ぶ。設定にない IdP・プロトコルの違う IdP の票は、使い捨ての印も消費せずに拒否する。
-        if (identity is null || identity.TenantId != options.TenantId || identity.Route != label || !ProviderActive(identity.Provider, mode)
+        var completePath = mode == BridgeOptions.SamlMode ? SamlLoginOptions.CompletePath : OidcSetup.CompletePath;
+        // 票は発行した IdP と、応答を受けたブラウザー（Cookie）に結ぶ。設定にない IdP・プロトコルの違う IdP の票・Cookie の合わない票は、
+        // 使い捨ての印を消費せずに拒否する（票の URL だけを持つ第三者に、本人の完了を妨げさせない。#330）。
+        var bound = identity is not null && IdpBinding.Matches(Request, identity.Nonce, identity.Binding);
+        if (identity is not null)
+        {
+            IdpBinding.Clear(HttpContext, identity.Nonce, completePath);
+        }
+
+        if (identity is null || identity.TenantId != options.TenantId || identity.Route != label || !ProviderActive(identity.Provider, mode) || !bound
             || !await state.ConsumeConsentAsync(IdpProvider.TicketMark(providerId, identity.Nonce), cancellationToken))
         {
             return View("Consent", ViewFor(info, text[failedKey].Value));

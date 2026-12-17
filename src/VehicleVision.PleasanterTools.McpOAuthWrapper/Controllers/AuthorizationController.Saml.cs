@@ -133,8 +133,9 @@ public sealed partial class AuthorizationController
 
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         await state.CreateConsentAsync(IdpProvider.TicketMark(provider.Id, nonce), cancellationToken);
+        var binding = IdpBinding.Issue(HttpContext, nonce, SamlLoginOptions.CompletePath, SameSiteMode.None);
         var ticket = HttpContext.RequestServices.GetRequiredService<IdpTicketProtector>()
-            .Protect(new IdpIdentityTicket(identity.TenantId, identity.UserId, nonce, "SAML", provider.Id));
+            .Protect(new IdpIdentityTicket(identity.TenantId, identity.UserId, nonce, "SAML", provider.Id, binding));
         logger.LogInformation("SAML のログインを確認しました（UserId {UserId}）。IdP の ID は {ProviderId}。", identity.UserId, provider.Id);
         return SamlComplete(pending, ticket);
     }

@@ -12,7 +12,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 // IdP の結果をラッパーの同意へ引き渡す短命の票。数値の ID と使い捨ての値だけで、クレーム・メール・トークンは含めない。
-public sealed record IdpIdentityTicket(int TenantId, int UserId, string Nonce, string Route, string Provider = "");
+public sealed record IdpIdentityTicket(int TenantId, int UserId, string Nonce, string Route, string Provider = "", string Binding = "");
 
 public sealed class IdpTicketProtector(IDataProtectionProvider protection)
 {
@@ -303,7 +303,8 @@ public static partial class OidcSetup
         var user = result.User!;
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         await services.GetRequiredService<IBridgeState>().CreateConsentAsync(IdpProvider.TicketMark(provider.Id, nonce), context.HttpContext.RequestAborted);
-        var ticket = services.GetRequiredService<IdpTicketProtector>().Protect(new IdpIdentityTicket(user.TenantId, user.UserId, nonce, "OIDC", provider.Id));
+        var binding = IdpBinding.Issue(context.HttpContext, nonce, CompletePath, SameSiteMode.Lax);
+        var ticket = services.GetRequiredService<IdpTicketProtector>().Protect(new IdpIdentityTicket(user.TenantId, user.UserId, nonce, "OIDC", provider.Id, binding));
         logger.LogInformation("OIDC のログインを確認しました（IdP {Idp}、ID {ProviderId}、UserId {UserId}）。", oidc.NormalizedAuthority, provider.Id, user.UserId);
         await CompleteAsync(context.HttpContext, context.Properties, ticket);
     }
