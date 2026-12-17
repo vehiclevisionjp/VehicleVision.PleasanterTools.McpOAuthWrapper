@@ -41,6 +41,7 @@
 
 ## 未確認
 
+- `RequireRecentAuthentication`（#332。`AuthnInstant` の新しさの検証）は自動試験だけで確認した。Keycloak を含め、実在の IdP が `ForceAuthn` で `AuthnInstant` を更新するかは未確認（実機は触っていない）
 - **実在の IdP**（Microsoft Entra ID・Okta・AD FS・Google Workspace など）。Keycloak だけで確認した。特に、IdP ごとの NameID の形式、属性名の URI 形式、署名の既定（アサーション署名が既定でない IdP がある）は未確認
 - **HTTPS 公開**での `SameSite=None; Secure`（`__Secure-` の名前）の開始の Cookie。IdP からのクロスサイトの POST で Cookie が届くことは、ブラウザーでは HTTP の `Lax` までしか実機で確認していない（Docker の確認は HTTP）
 - **IdP 起点のログイン**（IdP のポータルからの開始）は、拒否する設計で、実機では Cookie なしの応答の拒否だけを確認した

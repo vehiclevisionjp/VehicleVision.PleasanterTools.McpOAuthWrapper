@@ -113,7 +113,9 @@ internal static class SamlProtocol
                 c.SubjectConfirmationData?.NotBefore, c.SubjectConfirmationData?.NotOnOrAfter)).ToList(),
             NameId: assertion.Subject?.NameId?.Value,
             Attributes: assertion.Statements.OfType<Microsoft.IdentityModel.Tokens.Saml2.Saml2AttributeStatement>()
-                .SelectMany(s => s.Attributes).Select(a => new SamlAttributeFacts(a.Name, a.Values.ToList())).ToList());
+                .SelectMany(s => s.Attributes).Select(a => new SamlAttributeFacts(a.Name, a.Values.ToList())).ToList(),
+            AuthnInstants: assertion.Statements.OfType<Microsoft.IdentityModel.Tokens.Saml2.Saml2AuthenticationStatement>()
+                .Select(s => s.AuthenticationInstant.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(s.AuthenticationInstant, DateTimeKind.Utc) : s.AuthenticationInstant.ToUniversalTime()).ToList());
         return (facts, null, false);
     }
 

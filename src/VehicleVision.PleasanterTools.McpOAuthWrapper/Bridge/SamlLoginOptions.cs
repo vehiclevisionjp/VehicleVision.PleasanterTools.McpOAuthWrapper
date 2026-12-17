@@ -42,6 +42,10 @@ public sealed partial class SamlLoginOptions
     public string CaCertificatePath { get; set; } = "";
     // true なら AuthnRequest に ForceAuthn を付け、IdP のセッションがあっても再認証させる。
     public bool ForceReauthentication { get; set; }
+    // true なら、応答の AuthnStatement の AuthnInstant が、このラッパーが AuthnRequest を発行した時刻（から ClockSkewSeconds を引いた時刻）より後であることを求める
+    // （古い認証をそのまま返す IdP を拒否する。#332）。ForceReauthentication が true であることが前提。既定は無効（検証しない）。
+    // 実在の IdP が ForceAuthn をどう扱うかは未確認のため、IdP が ForceAuthn を無視する場合は、有効にするとログインできなくなる。
+    public bool RequireRecentAuthentication { get; set; }
 
     internal bool UsesMetadata => IdpMetadataUrl.Length > 0;
 
@@ -110,6 +114,11 @@ public sealed partial class SamlLoginOptions
         if (CaCertificatePath.Length > 0 && !File.Exists(CaCertificatePath))
         {
             throw new InvalidOperationException("Saml の CaCertificatePath のファイルが見つかりません。");
+        }
+
+        if (RequireRecentAuthentication && !ForceReauthentication)
+        {
+            throw new InvalidOperationException("Saml:RequireRecentAuthentication を使うには Saml:ForceReauthentication を true にしてください（ForceAuthn を送らないと、IdP は正当に既存のセッションを再利用するため、常に拒否されます）。");
         }
 
         Match.Validate("Saml:Match");

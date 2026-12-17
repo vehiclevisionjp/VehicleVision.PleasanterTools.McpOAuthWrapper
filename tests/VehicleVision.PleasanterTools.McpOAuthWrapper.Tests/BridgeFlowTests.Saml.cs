@@ -236,6 +236,119 @@ public sealed partial class BridgeFlowTests
         Assert.True((await SamlBeginAsync(browser, AuthorizationUrl())).Request.ForceAuthn);
     }
 
+    // ---- 認証の新しさ（RequireRecentAuthentication。#332） ----
+
+    private static Action<Saml2AuthnResponse> AuthnInstants(params DateTime[] instants) => r =>
+    {
+        var assertion = r.Saml2SecurityToken.Assertion;
+        foreach (var existing in assertion.Statements.OfType<Saml2AuthenticationStatement>().ToList())
+        {
+            assertion.Statements.Remove(existing);
+        }
+
+        foreach (var instant in instants)
+        {
+            assertion.Statements.Add(new Saml2AuthenticationStatement(new Saml2AuthenticationContext(new Uri("urn:oasis:names:tc:SAML:2.0:ac:classes:Password")), instant));
+        }
+    };
+
+    [Fact]
+    public async Task 既定ではAuthnInstantを検証せず古くても通る()
+    {
+        using var idp = new FakeSamlIdp();
+        using var factory = SamlFactory(idp, o => o.Saml.ForceReauthentication = true);
+        using var browser = factory.Browser();
+        Assert.True(ReachedSamlConsent((await SamlRunAsync(browser, r => idp.Response(r.Id, configure: AuthnInstants(DateTime.UtcNow.AddHours(-3))))).Body));
+        Assert.True(ReachedSamlConsent((await SamlRunAsync(browser, r => idp.Response(r.Id, configure: AuthnInstants()))).Body));
+    }
+
+    [Fact]
+    public async Task 有効にするとAuthnInstantが要求の発行より新しければ通り古い値や欠落や複数や未来は拒否する()
+    {
+        using var idp = new FakeSamlIdp();
+        var logs = new CapturingLogs();
+        using var factory = SamlFactory(idp, o => { o.Saml.ForceReauthentication = true; o.Saml.RequireRecentAuthentication = true; }, logs: logs);
+        using var browser = factory.Browser();
+        var now = DateTime.UtcNow;
+        Assert.True(ReachedSamlConsent((await SamlRunAsync(browser, r => idp.Response(r.Id, configure: AuthnInstants(DateTime.UtcNow)))).Body));
+        // 時計のずれの範囲内（要求の発行の 30 秒前。許容は 60 秒）は通る。
+        Assert.True(ReachedSamlConsent((await SamlRunAsync(browser, r => idp.Response(r.Id, configure: AuthnInstants(DateTime.UtcNow.AddSeconds(-30))))).Body));
+
+        var rejected = new (string Name, Action<Saml2AuthnResponse> Configure, string Category)[]
+        {
+            ("古い", AuthnInstants(now.AddHours(-3)), "saml_authn_instant_stale"),
+            ("許容の外", AuthnInstants(DateTime.UtcNow.AddSeconds(-90)), "saml_authn_instant_stale"),
+            ("AuthnStatement なし", AuthnInstants(), "saml_authn_instant_missing"),
+            ("複数", AuthnInstants(DateTime.UtcNow, DateTime.UtcNow), "saml_authn_instant_ambiguous"),
+            ("未来", AuthnInstants(DateTime.UtcNow.AddMinutes(10)), "saml_authn_instant_future")
+        };
+        foreach (var (name, configure, category) in rejected)
+        {
+            var result = await SamlRunAsync(browser, r => idp.Response(r.Id, configure: configure));
+            Assert.False(ReachedSamlConsent(result.Body), name);
+            Assert.Contains(SamlFailedMessage, result.Body);
+            Assert.Contains(category, string.Join("\n", logs.Messages));
+        }
+    }
+
+    [Fact]
+    public async Task 追加のIdPでも認証の新しさを検証する()
+    {
+        using var idp = new FakeSamlIdp();
+        var entry = SamlEntry(idp, "sigma", "Sigma", "a-");
+        entry.Saml!.ForceReauthentication = entry.Saml.RequireRecentAuthentication = true;
+        var logs = new CapturingLogs();
+        using var other = new FakeSamlIdp();
+        using var factory = MultiFactory([entry, SamlEntry(other, "beta", "Beta", "b-", SamlEntityB, SamlSsoB)], logs: logs);
+        SetLoginIds(factory, "a-alice", "b-bob");
+        using var browser = factory.Browser();
+        var screen = await IdpScreenAsync(browser);
+        async Task<string> RunAsync(params DateTime[] instants)
+        {
+            var request = await SamlLegAsync(browser, StartUrl(screen, "/account/saml/sigma"));
+            Assert.True(request.ForceAuthn);
+            var acs = "http://localhost/account/saml/sigma/acs";
+            var encoded = idp.Response(request.Id, audience: "http://localhost/account/saml/sigma/metadata", destination: acs, configure: r =>
+            {
+                r.Saml2SecurityToken.Assertion.Subject.SubjectConfirmations.Single().SubjectConfirmationData.Recipient = new Uri(acs);
+                AuthnInstants(instants)(r);
+            });
+            return await SamlAcsBodyAsync(browser, "/account/saml/sigma/acs", encoded, request.RelayState);
+        }
+
+        Assert.Contains("name=\"ticket\"", await RunAsync(DateTime.UtcNow));
+        Assert.DoesNotContain("name=\"ticket\"", await RunAsync(DateTime.UtcNow.AddHours(-3)));
+        Assert.Contains("saml_authn_instant_stale", string.Join("\n", logs.Messages));
+    }
+
+    [Fact]
+    public void 認証の新しさの規則は基準時刻がなければ拒否し無効なら見ない()
+    {
+        var now = DateTime.UtcNow;
+        var facts = Good(now) with { AuthnInstants = [now] };
+        var strict = Expected with { RequireRecentAuthentication = true, RequestIssuedUtc = now };
+        Assert.Null(SamlRules.Check(facts, strict, now));
+        Assert.Contains("no_baseline", SamlRules.Check(facts, strict with { RequestIssuedUtc = null }, now));
+        Assert.Contains("no_baseline", SamlRules.Check(facts, strict with { RequestIssuedUtc = default(DateTime) }, now));
+        // 境界。要求の発行から許容幅を引いた時刻ちょうどは拒否し、1 秒後は通る。
+        Assert.Contains("stale", SamlRules.Check(facts with { AuthnInstants = [now - Expected.ClockSkew] }, strict, now));
+        Assert.Null(SamlRules.Check(facts with { AuthnInstants = [now - Expected.ClockSkew + TimeSpan.FromSeconds(1)] }, strict, now));
+        Assert.Null(SamlRules.Check(facts with { AuthnInstants = null }, Expected, now));
+    }
+
+    [Fact]
+    public void 認証の新しさはForceReauthenticationなしでは起動できず設定の型も検査する()
+    {
+        using var idp = new FakeSamlIdp();
+        using var factory = SamlFactory(idp, o => o.Saml.RequireRecentAuthentication = true);
+        Assert.Contains("ForceReauthentication", Assert.Throws<InvalidOperationException>(() => factory.CreateClient()).Message);
+        var entry = SamlEntry(idp, "sigma", "Sigma", "a-");
+        entry.Saml!.RequireRecentAuthentication = true;
+        Assert.Contains("ForceReauthentication", StartupError(() => MultiFactory([entry])));
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Saml:RequireRecentAuthentication"] = "yes" }).Build();
+        Assert.Throws<InvalidOperationException>(() => SamlConfigCheck.Validate(config));
+    }
+
     // ---- 拒否（署名・受け手・期限・対応）。どれも同じ「確認できませんでした」で、理由は内部ログにだけ分類で残す ----
 
     public static TheoryData<string, string> SamlRejections => new()
