@@ -20,6 +20,7 @@ if (bridge.Enabled)
     AccessRulesConfigCheck.Validate(general);
     SharedApiKeyConfigCheck.Validate(general);
     OidcConfigCheck.Validate(general);
+    IdentityProvidersConfigCheck.Validate(general);
     WindowsLoginConfigCheck.Validate(general);
     TotpConfigCheck.Validate(general);
     SamlConfigCheck.Validate(general);
