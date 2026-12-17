@@ -28,23 +28,26 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
         if (user is null || !user.CanUseApi(options.DatabaseNow)
             || Stamp(user.ApiKey) != context.User.FindFirstValue("api_key_stamp"))
         { context.Response.StatusCode = 401; return; }
-        if (ownerId != userId && ownerId != options.SharedApiKeyUserId)
-        { context.Response.StatusCode = 403; return; }
+        // 本人と別のアカウントを指すトークン（共通アカウントの廃止前に発行されたもの）は通さず、接続し直してもらう（#301）。
+        if (ownerId != userId)
+        {
+            logger.LogInformation("共通アカウントの廃止により MCP 通信を拒否しました（接続し直しが必要。UserId {UserId}、KeyOwnerId {OwnerId}）。", userId, ownerId);
+            context.Response.StatusCode = 401;
+            return;
+        }
         // 毎回 DB の最新値を読む。OAuth DB、トークン、セッションに API キーを格納しない。
-        var owner = ownerId == userId ? user : await users.FindByIdAsync(tenantId, ownerId, cancellationToken);
-        if (owner is null || !owner.CanUseApi(options.DatabaseNow) || string.IsNullOrWhiteSpace(owner.ApiKey)
-            || Stamp(owner.ApiKey) != context.User.FindFirstValue("key_owner_stamp"))
+        if (string.IsNullOrWhiteSpace(user.ApiKey) || Stamp(user.ApiKey) != context.User.FindFirstValue("key_owner_stamp"))
         {
             await Results.Problem(statusCode: 403, title: text["Unavailable"].Value,
                 detail: text["UnavailableHelp"].Value).ExecuteAsync(context);
             return;
         }
         // 許可・拒否リスト。通信のたびに判定し、拒否した人は次の要求から止まる（理由は応答で区別せず、ログに分類だけ残す）。
-        var verdict = await access.CheckAsync(user, owner, cancellationToken);
+        var verdict = await access.CheckAsync(user, cancellationToken);
         if (!verdict.IsAllowed)
         {
-            logger.LogInformation("許可・拒否リストにより MCP 通信を拒否しました（対象 {Party}、分類 {Reason}、UserId {UserId}、KeyOwnerId {OwnerId}）。",
-                verdict.Party, verdict.Reason, userId, ownerId);
+            logger.LogInformation("許可・拒否リストにより MCP 通信を拒否しました（分類 {Reason}、UserId {UserId}）。",
+                verdict.Reason, userId);
             await Results.Problem(statusCode: 403, title: text["AccessDenied"].Value).ExecuteAsync(context);
             return;
         }
@@ -115,7 +118,7 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
 
             var error = await forwarder.SendAsync(context, options.PleasanterUrl, client,
                 new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromMinutes(10) },
-                new KeyTransformer(owner.ApiKey, upstreamSession, binding, sessions, convertResponse, requestId, listTools), forwardToken);
+                new KeyTransformer(user.ApiKey, upstreamSession, binding, sessions, convertResponse, requestId, listTools), forwardToken);
             if (error == ForwarderError.None && context.Response.StatusCode is >= 200 and < 300)
             {
                 var response = context.Response;

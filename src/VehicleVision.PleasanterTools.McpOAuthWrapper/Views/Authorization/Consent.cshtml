@@ -112,13 +112,6 @@
                         <div class="key-control"><input id="api-key" name="apiKey" type="password" required maxlength="1024" autocomplete="off" aria-describedby="key-help" spellcheck="false"><button type="button" data-key-toggle data-show="@Text["ShowKey"]" data-hide="@Text["HideKey"]" aria-controls="api-key" aria-pressed="false" hidden>@Text["ShowKey"]</button></div>
                     </div>
                     <p id="key-help" class="hint">@Text["KeyHelp"]</p>
-                    @if (Model.AllowSharedKey)
-                    {
-                        <fieldset><legend>@Text["Account"]</legend>
-                            <label><input type="radio" name="keyMode" value="personal" checked> @Text["Personal"]</label>
-                            <label><input type="radio" name="keyMode" value="shared"> @Text["Shared"]</label>
-                        </fieldset>
-                    }
                 }
                 <div class="actions">
                     @if (Model.Ticket is null) { if (Model.ShowApiKey) { <button class="primary" type="submit" name="decision" value="login">@Text["Login"]</button> } }

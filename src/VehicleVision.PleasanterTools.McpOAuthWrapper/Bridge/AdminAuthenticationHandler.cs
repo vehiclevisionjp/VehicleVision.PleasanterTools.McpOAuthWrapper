@@ -41,7 +41,7 @@ internal sealed class AdminAuthenticationHandler(IOptionsMonitor<AuthenticationS
         if (user is null || !user.CanUseApi(bridge.DatabaseNow)
             || !string.Equals(user.LoginId, session.LoginId, StringComparison.OrdinalIgnoreCase)
             || !(await evaluator.EvaluateAsync(user, [rules], cancellationToken))[0].IsAllowed
-            || !(await access.CheckAsync(user, user, cancellationToken)).IsAllowed)
+            || !(await access.CheckAsync(user, cancellationToken)).IsAllowed)
         {
             return AuthenticateResult.NoResult();
         }
