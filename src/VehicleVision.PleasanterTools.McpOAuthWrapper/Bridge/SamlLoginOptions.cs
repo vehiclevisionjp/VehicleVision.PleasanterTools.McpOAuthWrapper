@@ -43,6 +43,9 @@ public sealed partial class SamlLoginOptions
 
     internal bool UsesMetadata => IdpMetadataUrl.Length > 0;
 
+    // 旧来の単一の Saml セクションが使われているか（IdentityProviders と併用するとき、空のままなら使わない）。
+    internal bool IsConfigured => IdpEntityId.Length > 0 || EntityId.Length > 0 || SingleSignOnUrl.Length > 0 || IdpMetadataUrl.Length > 0 || SigningCertificatePaths.Count > 0;
+
     [GeneratedRegex(@"^[A-Za-z0-9_.:/#-]{1,256}$", RegexOptions.CultureInvariant)]
     private static partial Regex AttributeName();
 

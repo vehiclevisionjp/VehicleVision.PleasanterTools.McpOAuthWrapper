@@ -49,7 +49,8 @@ public sealed class IdpUserResolver(BridgeOptions options, IPleasanterIdentitySt
             return Fail("対応付けの値が不正");
         }
 
-        var row = await identities.FindAsync(options.TenantId, match.Column, value, match.CaseInsensitive, cancellationToken);
+        // 複数の IdP が同じ列を使うときの名前空間。接頭辞なしの値は、この IdP の照合には使わない。
+        var row = await identities.FindAsync(options.TenantId, match.Column, match.ValuePrefix + value, match.CaseInsensitive, cancellationToken);
         if (row is null)
         {
             // 0 件と複数件を、DB の照会だけでは区別しない（どちらも拒否）。

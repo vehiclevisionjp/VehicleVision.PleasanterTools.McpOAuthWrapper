@@ -10,17 +10,29 @@ public static class SamlConfigCheck
 {
     private static readonly string[] TopKeys = ["EntityId", "IdpEntityId", "SingleSignOnUrl", "SigningCertificatePaths", "IdpMetadataUrl", "MatchAttribute",
         "Match", "DisplayName", "ClockSkewSeconds", "TimeoutSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes", "CaCertificatePath", "ForceReauthentication"];
-    private static readonly string[] MatchKeys = ["Column", "CaseInsensitive", "StripEmailDomain"];
+    private static readonly string[] MatchKeys = ["Column", "CaseInsensitive", "StripEmailDomain", "ValuePrefix", "AllowSharedColumn"];
     private static readonly string[] IntKeys = ["ClockSkewSeconds", "TimeoutSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes"];
 
     public static void Validate(IConfiguration general)
     {
-        var problems = new List<string>();
-        foreach (var child in general.GetSection("Saml").GetChildren())
+        var problems = Problems(general.GetSection("Saml"), "Saml", true);
+        if (problems.Count > 0)
         {
-            if (!TopKeys.Contains(child.Key, StringComparer.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Saml の設定が不正です（黙って無視すると意図と違う動作になるため起動しません）: " + string.Join(" ", problems));
+        }
+    }
+
+    // label は、メッセージに出す項目の道筋（単一の設定は Saml、IdentityProviders の要素は IdentityProviders[Id]:Saml）。
+    // 追加の IdP では、表示名を要素の DisplayName に書くため、ここの DisplayName は受け付けない（allowDisplayName=false）。
+    internal static List<string> Problems(IConfigurationSection section, string label, bool allowDisplayName)
+    {
+        var problems = new List<string>();
+        foreach (var child in section.GetChildren())
+        {
+            if (!TopKeys.Contains(child.Key, StringComparer.OrdinalIgnoreCase)
+                || (!allowDisplayName && child.Key.Equals("DisplayName", StringComparison.OrdinalIgnoreCase) && child.Value is { Length: > 0 }))
             {
-                problems.Add($"Saml:{child.Key} は未知の項目です。");
+                problems.Add($"{label}:{child.Key} は未知の項目です。");
             }
             else if (child.Key.Equals("Match", StringComparison.OrdinalIgnoreCase))
             {
@@ -28,31 +40,29 @@ public static class SamlConfigCheck
                 {
                     if (!MatchKeys.Contains(item.Key, StringComparer.OrdinalIgnoreCase))
                     {
-                        problems.Add($"Saml:Match:{item.Key} は未知の項目です（Column・CaseInsensitive・StripEmailDomain）。");
+                        problems.Add($"{label}:Match:{item.Key} は未知の項目です（Column・CaseInsensitive・StripEmailDomain・ValuePrefix・AllowSharedColumn）。");
                     }
-                    else if (!item.Key.Equals("Column", StringComparison.OrdinalIgnoreCase) && !bool.TryParse(item.Value, out _))
+                    else if (!item.Key.Equals("Column", StringComparison.OrdinalIgnoreCase) && !item.Key.Equals("ValuePrefix", StringComparison.OrdinalIgnoreCase)
+                        && !bool.TryParse(item.Value, out _))
                     {
-                        problems.Add($"Saml:Match:{item.Key} が true または false ではありません。");
+                        problems.Add($"{label}:Match:{item.Key} が true または false ではありません。");
                     }
                 }
             }
             else if (child.Key.Equals("ForceReauthentication", StringComparison.OrdinalIgnoreCase) && !bool.TryParse(child.Value, out _))
             {
-                problems.Add("Saml:ForceReauthentication が true または false ではありません。");
+                problems.Add($"{label}:ForceReauthentication が true または false ではありません。");
             }
             else if (IntKeys.Contains(child.Key, StringComparer.OrdinalIgnoreCase) && !int.TryParse(child.Value, out _))
             {
-                problems.Add($"Saml:{child.Key} が整数ではありません。");
+                problems.Add($"{label}:{child.Key} が整数ではありません。");
             }
             else if (child.Key.Equals("SigningCertificatePaths", StringComparison.OrdinalIgnoreCase) && child.Value is { Length: > 0 })
             {
-                problems.Add("Saml:SigningCertificatePaths は配列で指定してください。");
+                problems.Add($"{label}:SigningCertificatePaths は配列で指定してください。");
             }
         }
 
-        if (problems.Count > 0)
-        {
-            throw new InvalidOperationException("Saml の設定が不正です（黙って無視すると意図と違う動作になるため起動しません）: " + string.Join(" ", problems));
-        }
+        return problems;
     }
 }

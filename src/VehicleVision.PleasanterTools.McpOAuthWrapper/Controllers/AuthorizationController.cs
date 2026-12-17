@@ -20,8 +20,11 @@ public sealed record ConsentView(string ClientName, string RedirectUri, string A
     string? Ticket = null, string? LoginId = null, string? KeyDescription = null,
     bool ShowApiKey = true, string? PleasanterLoginUrl = null, bool ShowPassword = false, string? PasswordActionUrl = null,
     string? CreateKeyTicket = null, string? CreateKeyActionUrl = null,
-    string? OidcLoginUrl = null, string? OidcLabel = null, string? WindowsActionUrl = null, string? WindowsLabel = null,
-    string? SamlLoginUrl = null, string? SamlLabel = null);
+    string? WindowsActionUrl = null, string? WindowsLabel = null,
+    IReadOnlyList<IdpButton>? IdpButtons = null);
+
+// 認可画面に並べる IdP のボタン 1 件。Url は開始の受け口（GET）、Label は設定した表示名（旧来の単一の設定で空なら既定の文言）。
+public sealed record IdpButton(string Id, string Protocol, string Url, string Label, bool IsLegacy);
 
 [EnableRateLimiting("oauth")]
 [RequestSizeLimit(16384)]
@@ -79,6 +82,12 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
             }
 
             var claims = new ClaimsIdentity(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+            if (identity.LoginMode is BridgeOptions.OidcMode or BridgeOptions.SamlMode)
+            {
+                // 監査: どの IdP（Id）で本人確認したか。クレームの値は残さない。トークンへは入れない（発行済みのトークンとの互換）。
+                logger.LogInformation("IdP 連携で認可コードを発行します（モード {Mode}、ID {ProviderId}、UserId {UserId}）。",
+                    identity.LoginMode, ProviderIdOf(identity.Provider, identity.LoginMode), user.UserId);
+            }
             claims.AddClaim(new Claim(Claims.Subject, $"{user.TenantId}:{user.UserId}"));
             claims.AddClaim(new Claim("tenant_id", user.TenantId.ToString()).SetDestinations(Destinations.AccessToken));
             claims.AddClaim(new Claim("user_id", user.UserId.ToString()).SetDestinations(Destinations.AccessToken));
@@ -103,15 +112,10 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         // IdP 連携だけが有効なら、入力欄のない画面を挟まず、そのまま IdP へ進む。
         if (!options.UsesApiKeyLogin && !options.UsesPasswordLogin && !options.UsesPleasanterSessionLogin && !options.UsesWindowsLogin)
         {
-            // IdP 連携が 1 つだけ（OIDC か SAML のどちらか）のときだけ、そのまま進む。両方あれば選ぶ画面を出す。
-            if (options.UsesOidcLogin && !options.UsesSamlLogin)
+            // IdP 連携が 1 つだけのときだけ、そのまま進む。複数（OIDC と SAML の両方、追加の IdP を含む）あれば選ぶ画面を出す。
+            if (options.IdpProviders() is [var only])
             {
-                return Redirect(OidcStartUrl(info));
-            }
-
-            if (options.UsesSamlLogin && !options.UsesOidcLogin)
-            {
-                return Redirect(SamlStartUrl(info));
+                return Redirect(IdpStartUrl(only, info));
             }
         }
 
@@ -322,7 +326,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
     }
 
     private async Task<IActionResult> ConsentViewAsync(AuthorizationInfo info, PleasanterUser user,
-        string mode, CancellationToken cancellationToken, bool totpVerified = false)
+        string mode, CancellationToken cancellationToken, bool totpVerified = false, string provider = "")
     {
         // 2 段階目を通っていない API キーのログインは、同意へ進ませない。
         if (mode == BridgeOptions.ApiKeyMode && options.Totp.Enabled && !totpVerified)
@@ -343,7 +347,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         await state.CreateConsentAsync(nonce, cancellationToken);
         // 本人のキーだけを使うため、KeyOwnerId は常に本人。トークンの claim（key_owner_*）は、発行済みのトークンとの互換のために残す。
         var approved = new ApprovedIdentity(user.TenantId, user.UserId, user.UserId,
-            McpProxy.Stamp(user.ApiKey), McpProxy.Stamp(user.ApiKey), Hash(new Uri("http://localhost" + info.AuthorizationUrl).Query), nonce, mode, totpVerified);
+            McpProxy.Stamp(user.ApiKey), McpProxy.Stamp(user.ApiKey), Hash(new Uri("http://localhost" + info.AuthorizationUrl).Query), nonce, mode, totpVerified, provider);
         return View("Consent", ViewFor(info) with
         {
             ActionUrl = CultureUrl("/account/consent"), Ticket = Protect(approved), LoginId = user.LoginId,
@@ -396,7 +400,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
         else if (identity.LoginMode == BridgeOptions.OidcMode)
         {
-            if (!options.UsesOidcLogin)
+            if (!ProviderActive(identity.Provider, BridgeOptions.OidcMode))
             {
                 await state.ConsumeConsentAsync(identity.Nonce, cancellationToken);
                 return BadRequest();
@@ -412,7 +416,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
         else if (identity.LoginMode == BridgeOptions.SamlMode)
         {
-            if (!options.UsesSamlLogin)
+            if (!ProviderActive(identity.Provider, BridgeOptions.SamlMode))
             {
                 await state.ConsumeConsentAsync(identity.Nonce, cancellationToken);
                 return BadRequest();
@@ -511,9 +515,8 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
             ShowApiKey: options.UsesApiKeyLogin,
             PleasanterLoginUrl: options.UsesPleasanterSessionLogin ? Request.PathBase + "/account/pleasanter" : null,
             ShowPassword: options.UsesPasswordLogin, PasswordActionUrl: CultureUrl("/account/password"),
-            OidcLoginUrl: options.UsesOidcLogin ? Request.PathBase + "/account/oidc" : null, OidcLabel: options.Oidc.DisplayName,
-            WindowsActionUrl: options.UsesWindowsLogin ? CultureUrl(WindowsLoginOptions.StartPath) : null, WindowsLabel: options.Windows.DisplayName,
-            SamlLoginUrl: options.UsesSamlLogin ? Request.PathBase + SamlLoginOptions.StartPath : null, SamlLabel: options.Saml.DisplayName);
+            IdpButtons: options.IdpProviders().Select(p => new IdpButton(p.Id, p.Protocol, Request.PathBase + p.StartPath, p.DisplayName, p.IsLegacy)).ToList(),
+            WindowsActionUrl: options.UsesWindowsLogin ? CultureUrl(WindowsLoginOptions.StartPath) : null, WindowsLabel: options.Windows.DisplayName);
     }
 
     // 転送を許した Cookie だけで本人を確認する（Cookie の選別と本人確認は SessionLink。#283）。
@@ -577,7 +580,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
     private ForbidResult Reject(string error) => Forbid(new AuthenticationProperties(new Dictionary<string, string?>
     { [OpenIddictServerAspNetCoreConstants.Properties.Error] = error }), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     private sealed record ApprovedIdentity(int TenantId, int UserId, int KeyOwnerId, string ApiKeyStamp, string KeyOwnerStamp, string RequestHash, string Nonce,
-        string LoginMode = BridgeOptions.ApiKeyMode, bool TotpVerified = false);
+        string LoginMode = BridgeOptions.ApiKeyMode, bool TotpVerified = false, string Provider = "");
     // Attempt は Pleasanter のログインへ転送した回数。Cookie が届かない構成での転送の繰り返しを止める。
     private sealed record AuthorizationInfo(string AuthorizationUrl, string RedirectUri, string ClientName, int Attempt = 0);
 }

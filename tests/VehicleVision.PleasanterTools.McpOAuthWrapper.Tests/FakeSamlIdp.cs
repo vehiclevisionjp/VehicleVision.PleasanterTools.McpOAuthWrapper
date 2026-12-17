@@ -67,11 +67,11 @@ public sealed class FakeSamlIdp : IDisposable
     // 署名付きの成功の応答（Base64）。configure は署名の前にトークンを変更する。
     public string Response(string requestId, string nameId = "alice", string? audience = null, Action<Saml2AuthnResponse>? configure = null,
         bool sign = true, Saml2AuthnResponseSignTypes signType = Saml2AuthnResponseSignTypes.SignAssertion, X509Certificate2? signer = null,
-        string destination = Acs, IEnumerable<Claim>? extraClaims = null)
+        string destination = Acs, IEnumerable<Claim>? extraClaims = null, string? issuer = null)
     {
         var response = new Saml2AuthnResponse(new Saml2Configuration
         {
-            Issuer = EntityId, SigningCertificate = signer ?? Certificate, AuthnResponseSignType = signType
+            Issuer = issuer ?? EntityId, SigningCertificate = signer ?? Certificate, AuthnResponseSignType = signType
         })
         {
             Destination = new Uri(destination), InResponseTo = new Saml2Id(requestId), Status = Saml2StatusCodes.Success,

@@ -66,6 +66,9 @@ public sealed class BridgeOptions
     public TotpOptions Totp { get; set; } = new();
     // SAML 連携ログインモード（#255）の設定。LoginModes に Saml を含めたときだけ使う。
     public SamlLoginOptions Saml { get; set; } = new();
+    // 追加の IdP の一覧（#297）。IdP 連携（Oidc・Saml）を複数登録するときに使う。単一の Oidc・Saml は、そのまま読める（URL も変わらない）。
+    // LoginModes に、使う Protocol（Oidc または Saml）を含めたときだけ有効。
+    public List<IdentityProviderOptions> IdentityProviders { get; set; } = [];
     // MCP 通信の流量制限（#250）。既定は無効。
     public McpRateLimitOptions McpRateLimit { get; set; } = new();
     public BridgeAdminOptions Admin { get; set; } = new();
@@ -85,6 +88,39 @@ public sealed class BridgeOptions
     public bool UsesOidcLogin => LoginModes.Contains(OidcMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesWindowsLogin => LoginModes.Contains(WindowsMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesSamlLogin => LoginModes.Contains(SamlMode, StringComparer.OrdinalIgnoreCase);
+
+    // 有効な IdP（OIDC・SAML）を、画面に並べる順（旧来の Oidc、旧来の Saml、IdentityProviders の順）で返す。
+    // 旧来の Oidc・Saml は、IdentityProviders に同じプロトコルがあり、かつ旧来の設定が空のときだけ使わない
+    // （併用しないなら従来どおり必ず使い、設定漏れは起動時に拒否する）。
+    public IReadOnlyList<IdpProvider> IdpProviders()
+    {
+        var providers = new List<IdpProvider>();
+        if (UsesOidcLogin && (Oidc.IsConfigured || !IdentityProviders.Any(p => p.Protocol == OidcMode)))
+        {
+            providers.Add(new IdpProvider(IdpProvider.LegacyOidcId, OidcMode, Oidc.DisplayName, true, Oidc, null));
+        }
+
+        if (UsesSamlLogin && (Saml.IsConfigured || !IdentityProviders.Any(p => p.Protocol == SamlMode)))
+        {
+            providers.Add(new IdpProvider(IdpProvider.LegacySamlId, SamlMode, Saml.DisplayName, true, null, Saml));
+        }
+
+        foreach (var entry in IdentityProviders)
+        {
+            if (entry.Protocol == OidcMode && UsesOidcLogin && entry.Oidc is { } oidc)
+            {
+                oidc.DisplayName = entry.DisplayName;
+                providers.Add(new IdpProvider(entry.Id, OidcMode, entry.DisplayName, false, oidc, null));
+            }
+            else if (entry.Protocol == SamlMode && UsesSamlLogin && entry.Saml is { } saml)
+            {
+                saml.DisplayName = entry.DisplayName;
+                providers.Add(new IdpProvider(entry.Id, SamlMode, entry.DisplayName, false, null, saml));
+            }
+        }
+
+        return providers;
+    }
     // 利用者へ見せるリンクと表示用の接続先。内部の経路を PleasanterUrl に指定した構成では PublicUrl を使う。
     public string PleasanterDisplayUrl => string.IsNullOrWhiteSpace(PleasanterSession.PublicUrl) ? PleasanterUrl : PleasanterSession.PublicUrl;
 

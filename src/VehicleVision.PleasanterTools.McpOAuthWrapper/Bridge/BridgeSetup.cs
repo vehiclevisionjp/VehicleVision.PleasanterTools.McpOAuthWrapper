@@ -57,20 +57,14 @@ public static class BridgeSetup
             throw new InvalidOperationException("HTTP の許可は Development 環境専用です。");
         }
 
-        if (options.UsesOidcLogin)
+        if (options.UsesOidcLogin || options.UsesSamlLogin || options.IdentityProviders.Count > 0)
         {
-            options.Oidc.Validate(allowHttp);
+            IdpProviderRules.Validate(options, allowHttp);
         }
 
         if (options.UsesWindowsLogin)
         {
             options.Windows.Validate();
-        }
-
-        if (options.UsesSamlLogin)
-        {
-            options.Saml.Validate(allowHttp);
-            SamlIdpKeys.CheckStatic(options.Saml);
         }
 
         options.Issuer = ValidateUrl(options.Issuer, allowHttp);
@@ -575,10 +569,10 @@ public static class BridgeSetup
         if (options.Totp.Required)
         {
             var others = options.LoginModes.Where(x => !x.Equals(BridgeOptions.ApiKeyMode, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (others.Count > 0 || options.Admin.Enabled)
+            if (others.Count > 0 || options.Admin.Enabled || options.IdentityProviders.Count > 0)
             {
                 throw new InvalidOperationException("Totp:Required を true にすると、2 段階目を通らない経路が残るため、LoginModes は ApiKey だけにしてください"
-                    + "（Password・PleasanterSession・Oidc・Windows、およびそれを前提にする Admin は併用できません）。");
+                    + "（Password・PleasanterSession・Oidc・Saml・Windows、IdentityProviders で追加した IdP、およびそれを前提にする Admin は併用できません）。");
             }
         }
     }

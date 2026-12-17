@@ -14,6 +14,7 @@ public sealed class SamlIdpKeys : IDisposable
     private const int MaxMetadataBytes = 2 * 1024 * 1024;
 
     private readonly SamlLoginOptions options;
+    private readonly string providerId;
     private readonly ILogger<SamlIdpKeys> logger;
     private readonly TimeProvider time;
     private readonly HttpClient? http;
@@ -22,8 +23,14 @@ public sealed class SamlIdpKeys : IDisposable
     private DateTime lastAttemptUtc = DateTime.MinValue;
 
     public SamlIdpKeys(BridgeOptions bridge, ILogger<SamlIdpKeys> logger, TimeProvider? timeProvider = null)
+        : this(bridge.Saml, IdpProvider.LegacySamlId, logger, timeProvider)
     {
-        options = bridge.Saml;
+    }
+
+    public SamlIdpKeys(SamlLoginOptions options, string providerId, ILogger<SamlIdpKeys> logger, TimeProvider? timeProvider = null)
+    {
+        this.options = options;
+        this.providerId = providerId;
         this.logger = logger;
         time = timeProvider ?? TimeProvider.System;
         if (options.UsesMetadata)
@@ -152,7 +159,7 @@ public sealed class SamlIdpKeys : IDisposable
                 using var response = await http!.GetAsync(options.IdpMetadataUrl, HttpCompletionOption.ResponseContentRead, cancellationToken);
                 if (!response.IsSuccessStatusCode)
                 {
-                    logger.LogWarning("SAML の IdP のメタデータを取得できません（分類 HTTP {Status}）。直前の内容があれば使い続けます。", (int)response.StatusCode);
+                    logger.LogWarning("SAML の IdP のメタデータを取得できません（分類 HTTP {Status}、ID {ProviderId}）。直前の内容があれば使い続けます。", (int)response.StatusCode, providerId);
                     return false;
                 }
 
@@ -160,13 +167,13 @@ public sealed class SamlIdpKeys : IDisposable
                 var (sso, certificateBytes, failure) = SamlRules.ParseMetadata(body, options.IdpEntityId);
                 if (failure is not null || sso is null)
                 {
-                    logger.LogWarning("SAML の IdP のメタデータを使えません（分類 {Reason}）。直前の内容があれば使い続けます。", failure);
+                    logger.LogWarning("SAML の IdP のメタデータを使えません（分類 {Reason}、ID {ProviderId}）。直前の内容があれば使い続けます。", failure, providerId);
                     return false;
                 }
 
                 if (!Uri.TryCreate(sso, UriKind.Absolute, out var ssoUri) || ssoUri.Scheme != "https" && !(ssoUri.Scheme == "http" && ssoUri.IsLoopback && IsLoopbackMetadata()))
                 {
-                    logger.LogWarning("SAML の IdP のメタデータの SSO の URL が HTTPS ではないため使いません。");
+                    logger.LogWarning("SAML の IdP のメタデータの SSO の URL が HTTPS ではないため使いません（ID {ProviderId}）。", providerId);
                     return false;
                 }
 
@@ -174,7 +181,7 @@ public sealed class SamlIdpKeys : IDisposable
                 // 古い証明書は、検証の途中で使われているかもしれないため、Dispose せずに回収へ任せる。
                 snapshot = new SamlIdpSnapshot(sso, certificates, now);
 
-                logger.LogInformation("SAML の IdP のメタデータを取得しました（署名用の証明書 {Count} 件）。", certificates.Count);
+                logger.LogInformation("SAML の IdP のメタデータを取得しました（署名用の証明書 {Count} 件、ID {ProviderId}）。", certificates.Count, providerId);
                 return true;
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Security.Cryptography.CryptographicException or InvalidOperationException)
@@ -184,7 +191,7 @@ public sealed class SamlIdpKeys : IDisposable
                     throw;
                 }
 
-                logger.LogWarning("SAML の IdP のメタデータを取得できません（分類 {Type}）。IdP の稼働・接続先・TLS の証明書（CaCertificatePath）を確認してください。直前の内容があれば使い続けます。", ex.GetType().Name);
+                logger.LogWarning("SAML の IdP のメタデータを取得できません（分類 {Type}、ID {ProviderId}）。IdP の稼働・接続先・TLS の証明書（CaCertificatePath）を確認してください。直前の内容があれば使い続けます。", ex.GetType().Name, providerId);
                 return false;
             }
         }

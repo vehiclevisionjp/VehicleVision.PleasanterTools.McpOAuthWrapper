@@ -13,27 +13,32 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers;
 public sealed partial class AuthorizationController
 {
     // 開始から戻りまでの対応づけ。Cookie の中身（保護済み）で、IdP の応答に含まれる値と照らす。応答の内容は入れない。
-    private sealed record SamlPending(AuthorizationInfo Info, string RequestId, string RelayState, string Culture);
+    private sealed record SamlPending(AuthorizationInfo Info, string RequestId, string RelayState, string Culture, string Provider = "");
 
     private const int SamlPendingMinutes = 15;
 
-    private string SamlStartUrl(AuthorizationInfo info) => CultureUrl(SamlLoginOptions.StartPath) + "&requestTicket="
-        + Uri.EscapeDataString(Protect(info, TimeSpan.FromMinutes(SamlPendingMinutes)));
-
     // IdP から本製品への戻りは、別のサイト（IdP）からの POST になる。HTTPS では SameSite=None（Secure）でなければ Cookie が届かない。
-    // HTTP（ローカル開発専用）は SameSite=Lax。Path は ACS に限る。
-    private string SamlCookieName => Request.IsHttps ? "__Secure-McpBridge.Saml" : "McpBridge.Saml";
+    // HTTP（ローカル開発専用）は SameSite=Lax。Path は IdP ごとの ACS に限り、Cookie の名前も IdP ごとに分ける（取り違えの防止）。
+    private string SamlCookieName(IdpProvider provider) => (Request.IsHttps ? "__Secure-McpBridge.Saml" : "McpBridge.Saml") + provider.SamlCookieSuffix;
 
-    private CookieOptions SamlCookieOptions() => new()
+    private CookieOptions SamlCookieOptions(IdpProvider provider) => new()
     {
         HttpOnly = true, Secure = Request.IsHttps, SameSite = Request.IsHttps ? SameSiteMode.None : SameSiteMode.Lax,
-        Path = Request.PathBase + SamlLoginOptions.AcsPath, MaxAge = TimeSpan.FromMinutes(SamlPendingMinutes), IsEssential = true
+        Path = Request.PathBase + provider.SamlAcsPath, MaxAge = TimeSpan.FromMinutes(SamlPendingMinutes), IsEssential = true
     };
 
     [HttpGet(SamlLoginOptions.StartPath)]
-    public async Task<IActionResult> SamlLogin([FromQuery] string? requestTicket, CancellationToken cancellationToken)
+    public Task<IActionResult> SamlLogin([FromQuery] string? requestTicket, CancellationToken cancellationToken)
+        => SamlStartAsync(IdpProvider.LegacySamlId, requestTicket, cancellationToken);
+
+    [HttpGet("/account/saml/{providerId}")]
+    public Task<IActionResult> SamlLoginFor(string providerId, [FromQuery] string? requestTicket, CancellationToken cancellationToken)
+        => SamlStartAsync(providerId, requestTicket, cancellationToken);
+
+    private async Task<IActionResult> SamlStartAsync(string providerId, string? requestTicket, CancellationToken cancellationToken)
     {
-        if (!options.UsesSamlLogin)
+        var provider = FindProvider(providerId, BridgeOptions.SamlMode);
+        if (provider is null)
         {
             return NotFound();
         }
@@ -44,18 +49,19 @@ public sealed partial class AuthorizationController
             return BadRequest();
         }
 
-        var keys = HttpContext.RequestServices.GetRequiredService<SamlIdpKeys>();
+        var keys = HttpContext.RequestServices.GetRequiredService<SamlIdpKeyRegistry>().Get(provider.Id)!;
         var snapshot = await keys.GetAsync(cancellationToken);
         if (snapshot is null)
         {
-            logger.LogWarning("SAML の IdP の情報（SSO の URL・有効な署名用の証明書）を得られません。IdP のメタデータの取得先・証明書の有効期間を確認してください。");
+            logger.LogWarning("SAML の IdP の情報（SSO の URL・有効な署名用の証明書）を得られません（ID {ProviderId}）。IdP のメタデータの取得先・証明書の有効期間を確認してください。", provider.Id);
             return View("Consent", ViewFor(info, text["SamlUnavailable"].Value));
         }
 
+        var saml = provider.Saml!;
         var relay = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var (requestId, redirectUrl) = SamlProtocol.CreateRequest(options.Saml.EffectiveEntityId(options), options.Saml.IdpEntityId, snapshot.SsoUrl,
-            SamlLoginOptions.AcsUrl(options), relay, options.Saml.ForceReauthentication);
-        var pending = Protect(new SamlPending(info, requestId, relay, System.Globalization.CultureInfo.CurrentUICulture.Name),
+        var (requestId, redirectUrl) = SamlProtocol.CreateRequest(provider.SamlSpEntityId(options), saml.IdpEntityId, snapshot.SsoUrl,
+            provider.SamlAcsUrl(options), relay, saml.ForceReauthentication);
+        var pending = Protect(new SamlPending(info, requestId, relay, System.Globalization.CultureInfo.CurrentUICulture.Name, provider.Id),
             TimeSpan.FromMinutes(SamlPendingMinutes));
         if (pending.Length > 3800)
         {
@@ -63,7 +69,7 @@ public sealed partial class AuthorizationController
             return View("Consent", ViewFor(info, text["SamlFailed"].Value));
         }
 
-        Response.Cookies.Append(SamlCookieName, pending, SamlCookieOptions());
+        Response.Cookies.Append(SamlCookieName(provider), pending, SamlCookieOptions(provider));
         return Redirect(redirectUrl);
     }
 
@@ -74,21 +80,37 @@ public sealed partial class AuthorizationController
     [IgnoreAntiforgeryToken]
     [RequestSizeLimit(SamlProtocol.MaxResponseChars + 8192)]
     [RequestFormLimits(ValueLengthLimit = SamlProtocol.MaxResponseChars + 1024, ValueCountLimit = 8, MultipartBodyLengthLimit = 1024)]
-    public async Task<IActionResult> SamlAcs(CancellationToken cancellationToken)
+    public Task<IActionResult> SamlAcs(CancellationToken cancellationToken) => SamlAcsAsync(IdpProvider.LegacySamlId, cancellationToken);
+
+    [HttpPost("/account/saml/{providerId}/acs")]
+    [IgnoreAntiforgeryToken]
+    [RequestSizeLimit(SamlProtocol.MaxResponseChars + 8192)]
+    [RequestFormLimits(ValueLengthLimit = SamlProtocol.MaxResponseChars + 1024, ValueCountLimit = 8, MultipartBodyLengthLimit = 1024)]
+    public Task<IActionResult> SamlAcsFor(string providerId, CancellationToken cancellationToken) => SamlAcsAsync(providerId, cancellationToken);
+
+    private async Task<IActionResult> SamlAcsAsync(string providerId, CancellationToken cancellationToken)
     {
-        if (!options.UsesSamlLogin)
+        var provider = FindProvider(providerId, BridgeOptions.SamlMode);
+        if (provider is null)
         {
             return NotFound();
         }
 
         // 開始の Cookie は、RelayState の一致を確かめた後に SamlVerifyAsync が消す（再生の足がかりを残さない）。
         // 検証の前には消さない。他のサイトから偽の POST を送られても、本人の開始の Cookie が消えてログインが失敗しないようにする。
-        var cookie = Request.Cookies[SamlCookieName];
+        var cookie = Request.Cookies[SamlCookieName(provider)];
         var pending = Unprotect<SamlPending>(cookie);
         if (pending is null)
         {
             // 開始していないブラウザー・期限切れ・IdP 起点。戻り先を復元できないため、案内だけ返す。
-            logger.LogInformation("SAML の応答を拒否しました（分類 開始の Cookie がない、または無効。IdP 起点・別のブラウザー・期限切れ）。");
+            logger.LogInformation("SAML の応答を拒否しました（ID {ProviderId}、分類 開始の Cookie がない、または無効。IdP 起点・別のブラウザー・期限切れ）。", provider.Id);
+            return SamlPlain();
+        }
+
+        // Cookie の中身が、この ACS の IdP で開始したものであること（別の IdP の Cookie の流用を拒否する）。
+        if (ProviderIdOf(pending.Provider, BridgeOptions.SamlMode) != provider.Id)
+        {
+            logger.LogInformation("SAML の応答を拒否しました（ID {ProviderId}、分類 開始した IdP と違う）。", provider.Id);
             return SamlPlain();
         }
 
@@ -96,7 +118,7 @@ public sealed partial class AuthorizationController
         UserIdentityResult? identity = null;
         try
         {
-            (reason, identity) = await SamlVerifyAsync(pending, cancellationToken);
+            (reason, identity) = await SamlVerifyAsync(provider, pending, cancellationToken);
         }
         catch (Exception ex) when (ex is InvalidDataException or BadHttpRequestException or IOException)
         {
@@ -105,22 +127,22 @@ public sealed partial class AuthorizationController
 
         if (identity is null)
         {
-            logger.LogInformation("SAML のログインを拒否しました（分類 {Reason}）。", reason);
+            logger.LogInformation("SAML のログインを拒否しました（ID {ProviderId}、分類 {Reason}）。", provider.Id, reason);
             return SamlComplete(pending, null);
         }
 
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        await state.CreateConsentAsync(OidcSetup.TicketIdPrefix + nonce, cancellationToken);
+        await state.CreateConsentAsync(IdpProvider.TicketMark(provider.Id, nonce), cancellationToken);
         var ticket = HttpContext.RequestServices.GetRequiredService<IdpTicketProtector>()
-            .Protect(new IdpIdentityTicket(identity.TenantId, identity.UserId, nonce, "SAML"));
-        logger.LogInformation("SAML のログインを確認しました（UserId {UserId}）。", identity.UserId);
+            .Protect(new IdpIdentityTicket(identity.TenantId, identity.UserId, nonce, "SAML", provider.Id));
+        logger.LogInformation("SAML のログインを確認しました（UserId {UserId}）。IdP の ID は {ProviderId}。", identity.UserId, provider.Id);
         return SamlComplete(pending, ticket);
     }
 
     private sealed record UserIdentityResult(int TenantId, int UserId);
 
     // 応答を検証し、Users の 1 行へ対応付ける。失敗は理由の分類（値は含めない）を返す。
-    private async Task<(string? Reason, UserIdentityResult? Identity)> SamlVerifyAsync(SamlPending pending, CancellationToken cancellationToken)
+    private async Task<(string? Reason, UserIdentityResult? Identity)> SamlVerifyAsync(IdpProvider provider, SamlPending pending, CancellationToken cancellationToken)
     {
         if (!Request.HasFormContentType)
         {
@@ -141,17 +163,17 @@ public sealed partial class AuthorizationController
         }
 
         // 本人の開始の Cookie であることが RelayState で確かめられた。以降は成否にかかわらず使い切りにする。
-        Response.Cookies.Delete(SamlCookieName, SamlCookieOptions());
+        Response.Cookies.Delete(SamlCookieName(provider), SamlCookieOptions(provider));
 
-        var keys = HttpContext.RequestServices.GetRequiredService<SamlIdpKeys>();
+        var keys = HttpContext.RequestServices.GetRequiredService<SamlIdpKeyRegistry>().Get(provider.Id)!;
         var snapshot = await keys.GetAsync(cancellationToken);
         if (snapshot is null)
         {
             return ("IdP の情報（有効な署名用の証明書）を得られない", null);
         }
 
-        var saml = options.Saml;
-        var expected = new SamlExpectation(saml.IdpEntityId, saml.EffectiveEntityId(options), SamlLoginOptions.AcsUrl(options), pending.RequestId,
+        var saml = provider.Saml!;
+        var expected = new SamlExpectation(saml.IdpEntityId, provider.SamlSpEntityId(options), provider.SamlAcsUrl(options), pending.RequestId,
             TimeSpan.FromSeconds(saml.ClockSkewSeconds));
         var read = SamlProtocol.Read(response, expected, snapshot.SsoUrl, snapshot.Certificates);
         // 署名の検証に失敗したとき、IdP が署名鍵を入れ替えた直後かもしれない。メタデータを取り直して 1 回だけやり直す（間隔の制限あり）。
@@ -177,7 +199,7 @@ public sealed partial class AuthorizationController
         try
         {
             var replayMarkLifetime = TimeSpan.FromMinutes(SamlPendingMinutes + 1) + TimeSpan.FromSeconds(saml.ClockSkewSeconds);
-            await state.CreateConsentAsync("saml:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pending.RequestId))), cancellationToken, replayMarkLifetime);
+            await state.CreateConsentAsync("saml:" + (provider.IsLegacy ? "" : provider.Id + ":") + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pending.RequestId))), cancellationToken, replayMarkLifetime);
         }
         catch (Exception ex) when (ex is Microsoft.EntityFrameworkCore.DbUpdateException or InvalidOperationException)
         {
@@ -225,14 +247,17 @@ public sealed partial class AuthorizationController
 
     // この製品（SP）のメタデータ。IdP の管理者が登録に使う（EntityID・ACS の URL・アサーションの署名を要求すること）。
     [HttpGet(SamlLoginOptions.MetadataPath)]
-    public IActionResult SamlMetadata()
+    public IActionResult SamlMetadata() => SamlMetadataFor(IdpProvider.LegacySamlId);
+
+    [HttpGet("/account/saml/{providerId}/metadata")]
+    public IActionResult SamlMetadataFor(string providerId)
     {
-        if (!options.UsesSamlLogin)
+        if (FindProvider(providerId, BridgeOptions.SamlMode) is not { } provider)
         {
             return NotFound();
         }
 
-        return Content(SamlRules.BuildSpMetadata(options.Saml.EffectiveEntityId(options), SamlLoginOptions.AcsUrl(options)),
+        return Content(SamlRules.BuildSpMetadata(provider.SamlSpEntityId(options), provider.SamlAcsUrl(options)),
             "application/samlmetadata+xml; charset=utf-8");
     }
 }
