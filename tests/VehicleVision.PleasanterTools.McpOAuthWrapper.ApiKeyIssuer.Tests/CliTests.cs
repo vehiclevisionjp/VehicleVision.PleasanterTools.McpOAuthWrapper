@@ -161,7 +161,7 @@ public sealed class CliTests
             User(7, settings: "{\"DisableApi\":true}"), User(8, settings: "{\"DisableApi\":false}"),
             User(9, settings: "not json"), User(10), User(11, period: 30, last: new DateTime(2026, 11, 25))
         };
-        using var h = new CliHarness(users, "{ \"TenantId\": 1, \"AccessRules\": { \"Deny\": { \"UserIds\": [10] } } }");
+        using var h = new CliHarness(users, "{ \"TenantId\": 1, \"ConnectionAccess\": { \"Deny\": { \"UserIds\": [10] } } }");
         var exit = await h.RunAsync(h.Issue("--json"));
         Assert.Equal(0, exit);
         using var json = JsonDocument.Parse(h.Stdout.ToString());
@@ -182,7 +182,7 @@ public sealed class CliTests
     {
         var users = new[] { User(1, dept: 5), User(2, dept: 5), User(3, dept: 6), User(4) };
         using var h = new CliHarness(users,
-            "{ \"TenantId\": 1, \"AccessRules\": { \"Allow\": { \"DeptIds\": [5] }, \"Deny\": { \"UserIds\": [2] } } }");
+            "{ \"TenantId\": 1, \"ConnectionAccess\": { \"Allow\": { \"DeptIds\": [5] }, \"Deny\": { \"UserIds\": [2] } } }");
         Assert.Equal(0, await h.RunAsync(h.Issue("--json")));
         using var json = JsonDocument.Parse(h.Stdout.ToString());
         Assert.Equal([1], json.RootElement.GetProperty("targetUserIds").EnumerateArray().Select(e => e.GetInt32()));
@@ -198,7 +198,7 @@ public sealed class CliTests
             [],
             [(3, 0, 1), (4, 7, 0)]);
         var users = new[] { User(1), User(2, dept: 7), User(3) };
-        using var h = new CliHarness(users, "{ \"TenantId\": 1, \"AccessRules\": { \"Allow\": { \"GroupIds\": [1] } } }", groups: groups);
+        using var h = new CliHarness(users, "{ \"TenantId\": 1, \"ConnectionAccess\": { \"Allow\": { \"GroupIds\": [1] } } }", groups: groups);
         Assert.Equal(0, await h.RunAsync(h.Issue("--json")));
         using var json = JsonDocument.Parse(h.Stdout.ToString());
         Assert.Equal([1, 2], json.RootElement.GetProperty("targetUserIds").EnumerateArray().Select(e => e.GetInt32()));
@@ -312,7 +312,9 @@ public sealed class CliTests
     [Fact]
     public async Task 設定ファイルの誤りは2で値を出さない()
     {
-        using var h = new CliHarness([User(1)], "{ \"AccessRules\": { \"Deny\": { \"UserIds\": [0] } } }");
+        using var h = new CliHarness([User(1)], "{ \"ConnectionAccess\": { \"Deny\": { \"UserIds\": [0] } } }");
+        Assert.Equal(2, await h.RunAsync(h.Issue("--tenant-id", "1")));
+        File.WriteAllText(h.ConfigPath, "{ \"TenantId\": 1, \"accessrules\": { \"Deny\": { \"UserIds\": [10] } } }");
         Assert.Equal(2, await h.RunAsync(h.Issue("--tenant-id", "1")));
         File.WriteAllText(h.ConfigPath, "{ broken");
         Assert.Equal(2, await h.RunAsync(h.Issue("--tenant-id", "1")));

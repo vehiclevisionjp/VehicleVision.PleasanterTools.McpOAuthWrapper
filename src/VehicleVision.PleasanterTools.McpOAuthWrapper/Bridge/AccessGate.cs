@@ -159,7 +159,7 @@ public sealed class AccessGate(BridgeOptions options, IPleasanterGroupStore grou
     // 保持する利用者の数の上限。超えたら全部捨てる（メモリの暴走を避ける）。
     private const int MaxCachedUsers = 20000;
 
-    private readonly BridgeAccessRulesOptions rules = options.AccessRules;
+    private readonly BridgeAccessRulesOptions rules = options.ConnectionAccess;
     private readonly TimeProvider time = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<(int User, int Dept), (DateTimeOffset Expires, IReadOnlyCollection<int> Groups)> directCache = new();
     private readonly object hierarchyLock = new();

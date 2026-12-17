@@ -242,7 +242,7 @@ public sealed partial class BridgeFlowTests
     [Fact]
     public async Task 許可拒否リストで拒否された利用者には機会も出さず呼ばない()
     {
-        var (factory, creator, _) = CreateKeyFactory(configure: o => o.AccessRules.Deny.UserIds = [1]);
+        var (factory, creator, _) = CreateKeyFactory(configure: o => o.ConnectionAccess.Deny.UserIds = [1]);
         using var disposable = factory;
         using var browser = SessionBrowser(factory);
         var page = await PageAsync(browser, await SessionLandingAsync(browser));

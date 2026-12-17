@@ -5,7 +5,7 @@
 # 構成: nginx（localhost:18255）が Pleasanter とラッパーへ振り分ける。Keycloak（localhost:18256）は、ラッパーと同じネットワークの名前空間を共有し、
 #   ブラウザーとラッパーの両方から同じ URL（http://localhost:18256/realms/vv255）で届く（Authority を 1 つにするため）。
 # 環境変数: TRUSTED_PROXY_NETWORKS（CIDR。指定すると TrustedProxyAddresses の代わりに TrustedProxyNetworks を使う）、ALLOW_CREATE_API_KEY（空でなければ createapikey を許可）、SUB（空ならルート配置、/wrapper ならサブパス）、LOGIN_MODES_JSON（既定 ["Saml"]）、SAML_SOURCE（metadata＝IdP 記述子の URL から取得、static＝証明書ファイルを置く。既定 metadata）、WRAPPER_ENV（docker run へ渡す -e の並び）、
-#   ACCESS_RULES_JSON（AccessRules の JSON。既定なし）、SAML_EXTRA_JSON（Saml に足す JSON の断片。例 ,"ClockSkewSeconds":30）
+#   ACCESS_RULES_JSON（ConnectionAccess の JSON。既定なし）、SAML_EXTRA_JSON（Saml に足す JSON の断片。例 ,"ClockSkewSeconds":30）
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 HERE="$(cd "$(dirname "$0")" && pwd -W 2>/dev/null || pwd)"
@@ -64,7 +64,7 @@ start_keycloak() {
 }
 start_wrapper() {
   modes='["Saml"]'; [ -n "${LOGIN_MODES_JSON:-}" ] && modes="$LOGIN_MODES_JSON"
-  rules=""; [ -n "${ACCESS_RULES_JSON:-}" ] && rules="\"AccessRules\": $ACCESS_RULES_JSON,"
+  rules=""; [ -n "${ACCESS_RULES_JSON:-}" ] && rules="\"ConnectionAccess\": $ACCESS_RULES_JSON,"
   extra="${SAML_EXTRA_JSON:-}"
   proxy="\"TrustedProxyAddresses\": [\"$NGINX_IP\"],"; [ -n "${TRUSTED_PROXY_NETWORKS:-}" ] && proxy="\"TrustedProxyNetworks\": [\"$TRUSTED_PROXY_NETWORKS\"],"
   createkey=""; [ -n "${ALLOW_CREATE_API_KEY:-}" ] && createkey="\"AllowCreateApiKey\": true,"

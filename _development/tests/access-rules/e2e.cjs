@@ -145,7 +145,7 @@ function startWrapper(accessRules, { role = 'vv213_reader', logLevel = 'Informat
     SigningCertificateBase64: certificate(), EncryptionCertificateBase64: certificate(),
     Clients: [{ ClientId: 'vv213', DisplayName: 'vv213 test', RedirectUris: [CALLBACK] }],
     PleasanterSession: { AllowInternalHttp: true }, LoginModes: modes, PasswordLogin: passwordLogin,
-    AccessRules: accessRules, ...extra
+    ConnectionAccess: accessRules, ...extra
   };
   fs.writeFileSync(path.join(dir, 'App_Data', 'Parameters', 'General.json'), JSON.stringify(g));
   const rds = { Dbms: { pg: 'PostgreSQL', mssql: 'SQLServer', mysql: 'MySQL' }[L.kind], Provider: 'Local', UserConnectionString: connString(role, role === 'vv213_reader' ? S.ROLE_READER_PW : S.ROLE_NOGROUP_PW), PasswordConnectionString: connString('vv213_pw', S.ROLE_PW_PW), SqlCommandTimeOut: 30 };

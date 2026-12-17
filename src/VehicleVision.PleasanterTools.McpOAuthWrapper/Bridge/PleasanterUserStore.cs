@@ -89,7 +89,7 @@ public sealed class PleasanterUserStore(IPleasanterConnectionFactory factory, Rd
     : IPleasanterUserStore
 {
     // 組織（DeptId）は、許可・拒否リストが組織かグループを使うときだけ読む（列の権限を足さずに済む）。
-    private readonly bool readsDept = bridge?.AccessRules.NeedsDeptColumn == true;
+    private readonly bool readsDept = bridge?.ConnectionAccess.NeedsDeptColumn == true;
 
     public Task<PleasanterUser?> FindByApiKeyAsync(int tenantId, string apiKey, CancellationToken cancellationToken)
         => FindAsync(tenantId, "ApiKey", apiKey, cancellationToken);

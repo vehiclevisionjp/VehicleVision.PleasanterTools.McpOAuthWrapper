@@ -183,7 +183,7 @@ File.Delete(auditPath);
 string WriteConfig(string name, string rules)
 {
     var path = Path.Combine(runDir, name + ".json");
-    File.WriteAllText(path, $"{{ \"TenantId\": 9, \"AccessRules\": {rules} }}");
+    File.WriteAllText(path, $"{{ \"TenantId\": 9, \"ConnectionAccess\": {rules} }}");
     return path;
 }
 (int Exit, string Stdout, string Stderr) Run(string[] arguments, Dictionary<string, string?> env, string? stdin = null)

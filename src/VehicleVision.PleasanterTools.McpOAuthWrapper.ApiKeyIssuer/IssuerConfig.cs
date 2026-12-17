@@ -14,7 +14,7 @@ public sealed class IssuerConfig
 {
     public int? TenantId { get; set; }
     public string DatabaseTimeZoneId { get; set; } = "UTC";
-    public AccessRulesOptions AccessRules { get; set; } = new();
+    public AccessRulesOptions ConnectionAccess { get; set; } = new();
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -43,6 +43,15 @@ public sealed class IssuerConfig
         IssuerConfig? config;
         try
         {
+            using (var document = JsonDocument.Parse(text, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }))
+            {
+                if (document.RootElement.ValueKind == JsonValueKind.Object
+                    && document.RootElement.EnumerateObject().Any(p => p.Name.Equals("AccessRules", StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new ConfigException("AccessRules was renamed to ConnectionAccess (#317). The old name is not read; rename it in the config file.");
+                }
+            }
+
             config = JsonSerializer.Deserialize<IssuerConfig>(text, Options);
         }
         catch (JsonException)
@@ -51,13 +60,13 @@ public sealed class IssuerConfig
         }
 
         config ??= new IssuerConfig();
-        config.AccessRules ??= new AccessRulesOptions();
-        config.AccessRules.Allow ??= new AccessRuleSet();
-        config.AccessRules.Deny ??= new AccessRuleSet();
-        var problems = config.AccessRules.Validate();
+        config.ConnectionAccess ??= new AccessRulesOptions();
+        config.ConnectionAccess.Allow ??= new AccessRuleSet();
+        config.ConnectionAccess.Deny ??= new AccessRuleSet();
+        var problems = config.ConnectionAccess.Validate();
         if (problems.Count > 0)
         {
-            throw new ConfigException("AccessRules is invalid: " + string.Join(" ", problems));
+            throw new ConfigException("ConnectionAccess is invalid: " + string.Join(" ", problems));
         }
 
         try
