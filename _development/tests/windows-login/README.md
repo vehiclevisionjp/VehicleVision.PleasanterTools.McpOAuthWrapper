@@ -18,3 +18,12 @@ Kestrel + Negotiate で、ラッパーの Windows ログインモードを、実
 | `default`（Users の `LoginId` を別の値へ変更） | 現在の Windows ユーザー | 同意に進まず、案内の画面。ログに「Users に一意に対応する行がない」 |
 
 実在の資格情報・パスワードはチャットやファイルに残さない（`wrong` は架空の値）。ローカルユーザーの作成には管理者権限が要るため、現在のユーザーで確認できる範囲に絞った。
+
+## CI で確かめる範囲と、実機に残す範囲（#368）
+
+CI の `windows-login-tests`（手動起動の `heavy`）は、[ci.ps1](ci.ps1) で、GitHub ホストの Windows ランナー上のローカル利用者（その場で作り、終了時に削除）を使って、実際の Windows 認証を通します。上の手元の手順（drive.ps1）の自動版です。
+
+| 区分 | 内容 |
+| --- | --- |
+| CI で確かめる | Negotiate と NTLM の資格情報での成功、`COMPUTER\user` への解決、誤ったパスワード・存在しない利用者・資格情報なしの 401、Users に行がない利用者の拒否、`Windows:AllowedDomains`、`ConnectionAccess` の許可・拒否の規則、戻りの票・アンチフォージェリのない要求と、認証されない MCP の要求の拒否 |
+| 実機に残す | Kerberos（SPN・チケット）、ドメインの識別子（`DOMAIN\user`、UPN）、AD のグループ（グループの許可・拒否）、IIS の Windows 認証、ドメイン参加環境、実際の Pleasanter と DB |
