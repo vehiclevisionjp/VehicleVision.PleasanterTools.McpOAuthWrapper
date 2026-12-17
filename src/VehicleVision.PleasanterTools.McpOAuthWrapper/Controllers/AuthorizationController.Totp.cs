@@ -4,7 +4,7 @@ using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers;
 
 public sealed record TotpView(string ClientName, string RedirectUri, string ActionUrl, string PleasanterUrl,
-    string RequestTicket, string Challenge, string LoginId, string? Error = null, bool PasswordMode = false);
+    string RequestTicket, string Challenge, string LoginId, string? Error = null, bool IdPassLogin = false);
 
 // API キーモード（#298）と ID／パスワードモード（#239）の 2 段階目（Pleasanter 登録済みの TOTP）。既定は無効で、無効のときは画面も経路も現れない（404）。
 // コードはアクションの引数にせず、フォームから直接読む（API キーと同じ理由。引数は Trace ログに残り得る）。
