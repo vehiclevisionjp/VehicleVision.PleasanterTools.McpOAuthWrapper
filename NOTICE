@@ -108,11 +108,11 @@ VehicleVision.PleasanterTools.SessionLink 0.6.0 — 当社の共通部品（Copy
 https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink
 LICENSING.md の SessionLink の例外の節と「当社の共通部品との組み合わせ」のとおり、ラッパーと一体として扱い、ラッパーの利用条件（AGPL または商用ライセンス）で提供する。外部への依存は持たない。
 
-許可・拒否リストの評価（#315）の直接依存（参照日: 2026-12-17）:
+許可・拒否リストの評価（#315）と Windows ログイン名の規則（#316）の直接依存（参照日: 2026-12-17）:
 VehicleVision.PleasanterTools.Core.Security 0.7.0 — 当社の共通部品（Copyright (C) PMC Co., Ltd. IT Solution Div.。AGPL-3.0-or-later OR LicenseRef-PMC-Commercial）
 https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.Core
 LICENSING.md の Core.Security の例外の節と「当社の共通部品との組み合わせ」のとおり、ラッパーと一体として扱い、ラッパーの利用条件（AGPL または商用ライセンス）で提供する。外部への依存は持たない。
-評価部品（...AccessRules）が参照し、一括発行ツールも評価部品を通じて同じ版を使う。
+ラッパー本体と評価部品（...AccessRules）が参照し、一括発行ツールも評価部品を通じて同じ版を使う。
 
 テスト用の直接依存（配布する Web アプリには含めない）:
 Microsoft.AspNetCore.Mvc.Testing — MIT（上記 ASP.NET Core）
