@@ -24,7 +24,7 @@ public static class BridgeSetup
             .AddEnvironmentVariables("MCP_RDS_").Build();
         var rds = rdsConfig.Get<RdsOptions>() ?? throw new InvalidOperationException("Rds.json が必要です。");
         if (rds.Provider != "Local" || string.IsNullOrWhiteSpace(rds.UserConnectionString)
-            || rds.UserConnectionString.Contains('#') || rds.PasswordConnectionString.Contains('#') || rds.SqlCommandTimeOut is < 1 or > 120)
+            || rds.UserConnectionString.Contains('#') || rds.PasswordConnectionString.Contains('#') || rds.TotpConnectionString.Contains('#') || rds.SqlCommandTimeOut is < 1 or > 120)
         {
             throw new InvalidOperationException("Rds.json に読み取り専用 UserConnectionString と 1～120 秒のタイムアウトを設定してください。");
         }
@@ -45,6 +45,7 @@ public static class BridgeSetup
         }
 
         ValidateLoginModes(options);
+        ValidateTotp(options);
         ValidateAccessRules(options);
         ValidateMcpRateLimit(options);
         TrustedProxySettings.Validate(options);
@@ -192,6 +193,13 @@ public static class BridgeSetup
             protection.PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(directory, "keys")));
         }
         builder.Services.AddSingleton<LoginGuard>();
+        if (options.Totp.Enabled)
+        {
+            builder.Services.AddSingleton<ITotpSecretStore, PleasanterTotpSecretStore>();
+            builder.Services.AddSingleton(provider => new TotpVerifier(provider.GetRequiredService<ITotpSecretStore>(),
+                provider.GetRequiredService<IBridgeState>(), provider.GetRequiredService<LoginGuard>(), options.Totp,
+                provider.GetRequiredService<ILogger<TotpVerifier>>(), provider.GetService<TimeProvider>()));
+        }
         if (options.UsesOidcLogin || options.UsesWindowsLogin)
         {
             // IdP 連携と Windows ログインは、同じ対応付けの層（IdpUserResolver）で Users を 1 行に決める。
@@ -536,6 +544,31 @@ public static class BridgeSetup
         if (problems.Count > 0)
         {
             throw new InvalidOperationException("AccessRules の設定が不正です: " + string.Join(" ", problems));
+        }
+    }
+
+    // TOTP（API キーモードの 2 段階目。#298）の組み合わせ検査。Required のときは、2 段階目を通らずに入れる経路を残さない。
+    private static void ValidateTotp(BridgeOptions options)
+    {
+        options.Totp.Validate();
+        if (!options.Totp.Enabled)
+        {
+            return;
+        }
+
+        if (!options.UsesApiKeyLogin)
+        {
+            throw new InvalidOperationException("Totp:Enabled は API キーモード（LoginModes の ApiKey）の 2 段階目です。LoginModes に ApiKey を含めてください。");
+        }
+
+        if (options.Totp.Required)
+        {
+            var others = options.LoginModes.Where(x => !x.Equals(BridgeOptions.ApiKeyMode, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (others.Count > 0 || options.Admin.Enabled)
+            {
+                throw new InvalidOperationException("Totp:Required を true にすると、2 段階目を通らない経路が残るため、LoginModes は ApiKey だけにしてください"
+                    + "（Password・PleasanterSession・Oidc・Windows、およびそれを前提にする Admin は併用できません）。");
+            }
         }
     }
 
