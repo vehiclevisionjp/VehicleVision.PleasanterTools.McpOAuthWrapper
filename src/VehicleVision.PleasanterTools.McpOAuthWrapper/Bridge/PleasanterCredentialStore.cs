@@ -85,16 +85,27 @@ public sealed class PleasanterCredentialStore(IPleasanterConnectionFactory facto
         var login = command.CreateParameter(); login.ParameterName = "@login"; login.Value = loginId;
         command.Parameters.Add(tenant); command.Parameters.Add(login);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
+        PasswordCredential? found = null;
+        while (await reader.ReadAsync(cancellationToken))
         {
-            return null;
+            // DB の照合順序が同一視する別の綴り（アクセント・末尾の空白など）の行は、C# 側で確かめ直して外す。
+            if (!string.Equals(reader.GetString(2), loginId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            // 大文字小文字だけが違う行が複数あるときは、曖昧な認証をしない。
+            if (found is not null)
+            {
+                return null;
+            }
+
+            DateTime? expiration = reader.IsDBNull(3) ? null : reader.GetDateTime(3);
+            var hash = readPassword && !reader.IsDBNull(5) ? reader.GetString(5) : "";
+            found = new PasswordCredential(Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)),
+                reader.GetString(2), hash, expiration, reader.IsDBNull(4) ? null : reader.GetString(4));
         }
 
-        DateTime? expiration = reader.IsDBNull(3) ? null : reader.GetDateTime(3);
-        var hash = readPassword && !reader.IsDBNull(5) ? reader.GetString(5) : "";
-        var credential = new PasswordCredential(Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)),
-            reader.GetString(2), hash, expiration, reader.IsDBNull(4) ? null : reader.GetString(4));
-        // 大文字小文字だけが違う行が複数あるときは、曖昧な認証をしない。
-        return await reader.ReadAsync(cancellationToken) ? null : credential;
+        return found;
     }
 }
