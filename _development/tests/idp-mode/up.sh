@@ -74,8 +74,7 @@ start_wrapper() {
   "AllowIssuerSubPath": $([ -n "$SUB" ] && echo true || echo false),
   "AllowDynamicClientRegistration": true, "AllowedRedirectUris": ["http://localhost:18299/callback"], "StateDirectory": "App_Data/Wrapper",
   $proxy
-  $createkey
-  "PleasanterSession": { "AllowInternalHttp": true, "PublicUrl": "$BASE/" },
+  "PleasanterSession": { "AllowInternalHttp": true, $createkey "PublicUrl": "$BASE/" },
   "LoginModes": $modes,
   $rules
   "Oidc": { "Authority": "http://localhost:$KCPORT/realms/vv214", "ClientId": "vv214-wrapper", "Scopes": ["profile"], "MatchClaim": "preferred_username"$extra } }
