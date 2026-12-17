@@ -73,14 +73,15 @@ public sealed class BridgeOptions
 
     public const string ApiKeyMode = "ApiKey";
     public const string PleasanterSessionMode = "PleasanterSession";
-    public const string PasswordMode = "Password";
+    // 名前に Password を含めない（CodeQL が、ログインモードの名前を機密情報と誤検知するため。#328）。設定に書く値は "Password" のまま。
+    public const string IdPassMode = "Password";
     public const string OidcMode = "Oidc";
     public const string WindowsMode = "Windows";
     public const string SamlMode = "Saml";
 
     public bool UsesApiKeyLogin => LoginModes.Count == 0 || LoginModes.Contains(ApiKeyMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesPleasanterSessionLogin => LoginModes.Contains(PleasanterSessionMode, StringComparer.OrdinalIgnoreCase);
-    public bool UsesPasswordLogin => LoginModes.Contains(PasswordMode, StringComparer.OrdinalIgnoreCase);
+    public bool UsesPasswordLogin => LoginModes.Contains(IdPassMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesOidcLogin => LoginModes.Contains(OidcMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesWindowsLogin => LoginModes.Contains(WindowsMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesSamlLogin => LoginModes.Contains(SamlMode, StringComparer.OrdinalIgnoreCase);

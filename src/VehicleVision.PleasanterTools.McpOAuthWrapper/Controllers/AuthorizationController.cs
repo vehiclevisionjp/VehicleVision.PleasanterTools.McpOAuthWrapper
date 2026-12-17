@@ -318,7 +318,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
 
         logger.LogInformation("パスワードログインを確認しました（UserId {UserId}、経路 {Route}）。", user.UserId, result.Route);
-        return await ConsentViewAsync(info, user, BridgeOptions.PasswordMode, cancellationToken);
+        return await ConsentViewAsync(info, user, BridgeOptions.IdPassMode, cancellationToken);
     }
 
     private async Task<IActionResult> ConsentViewAsync(AuthorizationInfo info, PleasanterUser user,
@@ -386,7 +386,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
                 return View("Consent", ViewFor(info, text["SessionChanged"].Value));
             }
         }
-        else if (identity.LoginMode == BridgeOptions.PasswordMode)
+        else if (identity.LoginMode == BridgeOptions.IdPassMode)
         {
             if (!options.UsesPasswordLogin)
             {
