@@ -556,7 +556,7 @@ public static class BridgeSetup
         {
             if (!mode.Equals(BridgeOptions.ApiKeyMode, StringComparison.OrdinalIgnoreCase)
                 && !mode.Equals(BridgeOptions.PleasanterSessionMode, StringComparison.OrdinalIgnoreCase)
-                && !mode.Equals(BridgeOptions.PasswordMode, StringComparison.OrdinalIgnoreCase)
+                && !mode.Equals(BridgeOptions.IdPassMode, StringComparison.OrdinalIgnoreCase)
                 && !mode.Equals(BridgeOptions.OidcMode, StringComparison.OrdinalIgnoreCase)
                 && !mode.Equals(BridgeOptions.WindowsMode, StringComparison.OrdinalIgnoreCase)
                 && !mode.Equals(BridgeOptions.SamlMode, StringComparison.OrdinalIgnoreCase))
