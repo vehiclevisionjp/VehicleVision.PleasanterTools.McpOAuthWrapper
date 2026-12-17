@@ -40,6 +40,16 @@
           "Google.Cloud.Location": "[2.4.0, 3.0.0)"
         }
       },
+      "ITfoxtec.Identity.Saml2": {
+        "type": "Direct",
+        "requested": "[4.23.1, )",
+        "resolved": "4.23.1",
+        "contentHash": "N8VJ6FTtKE+s2c/v3ghsGtDAdyPaWSo0CTXXs0eylZueDqoQSqnOhKNy2y6aYOZ7BOm9egD8Yp8joYIx0z3b9Q==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Tokens.Saml": "8.23.0",
+          "System.ServiceModel.Primitives": "10.1.0"
+        }
+      },
       "Microsoft.AspNetCore.Authentication.Negotiate": {
         "type": "Direct",
         "requested": "[10.0.15, )",
@@ -631,6 +641,23 @@
           "Microsoft.IdentityModel.Logging": "8.23.0"
         }
       },
+      "Microsoft.IdentityModel.Tokens.Saml": {
+        "type": "Transitive",
+        "resolved": "8.23.0",
+        "contentHash": "oNbHQ3v51FNKgfTwQHYs5xo+o7DwCCs5uCTYXOeAQmctPLpbrUOw3iqLJySVBVqh3oH1ZEQp04Z5JWlL3ZZWbg==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Tokens": "8.23.0",
+          "Microsoft.IdentityModel.Xml": "8.23.0"
+        }
+      },
+      "Microsoft.IdentityModel.Xml": {
+        "type": "Transitive",
+        "resolved": "8.23.0",
+        "contentHash": "EQmcG72im0fEyOOGzowXT0b0fB7tin4Rx7t3busI9peiZCu6AzWCaYTyOl1uYndn9Jblwdtn7D4VC3+l3wJHtw==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Tokens": "8.23.0"
+        }
+      },
       "Microsoft.SqlServer.Server": {
         "type": "Transitive",
         "resolved": "1.0.0",
@@ -970,6 +997,11 @@
         "dependencies": {
           "System.Security.Cryptography.Pkcs": "11.0.0"
         }
+      },
+      "System.ServiceModel.Primitives": {
+        "type": "Transitive",
+        "resolved": "10.1.0",
+        "contentHash": "aFwU1C7xHmHKGt06PMMmaPWIn3RIP/kmF7WuazlTgSMbwDYXW4wIymax+KZegm2VWWljerevIY6m8EW/F/s1rg=="
       },
       "vehiclevision.pleasantertools.mcpoauthwrapper.accessrules": {
         "type": "Project"

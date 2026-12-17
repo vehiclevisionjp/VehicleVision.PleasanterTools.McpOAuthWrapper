@@ -52,13 +52,15 @@ public sealed partial class AuthorizationController
 
     // 完了。IdP の結果を Users に対応付けた票（使い捨て・2 分）を受け、同意の画面へ進む。失敗は理由を区別せず、同じ案内にする。
     [HttpGet(OidcSetup.CompletePath)]
-    public async Task<IActionResult> OidcComplete([FromQuery] string? requestTicket, [FromQuery] string? ticket, CancellationToken cancellationToken)
-    {
-        if (!options.UsesOidcLogin)
-        {
-            return NotFound();
-        }
+    public Task<IActionResult> OidcComplete([FromQuery] string? requestTicket, [FromQuery] string? ticket, CancellationToken cancellationToken)
+        => options.UsesOidcLogin
+            ? CompleteIdpAsync(requestTicket, ticket, BridgeOptions.OidcMode, "OIDC", "OidcFailed", "MissingKeyOidc", cancellationToken)
+            : Task.FromResult<IActionResult>(NotFound());
 
+    // IdP 連携（OIDC・SAML）の完了の共通処理。票の使い捨て・利用状態の読み直し・API キーの有無を確かめて、同意へ合流する。
+    private async Task<IActionResult> CompleteIdpAsync(string? requestTicket, string? ticket, string mode, string label, string failedKey,
+        string missingKeyKey, CancellationToken cancellationToken)
+    {
         var info = Unprotect<AuthorizationInfo>(requestTicket);
         if (info is null)
         {
@@ -66,27 +68,27 @@ public sealed partial class AuthorizationController
         }
 
         var identity = HttpContext.RequestServices.GetRequiredService<IdpTicketProtector>().Unprotect(ticket);
-        if (identity is null || identity.TenantId != options.TenantId
+        if (identity is null || identity.TenantId != options.TenantId || identity.Route != label
             || !await state.ConsumeConsentAsync(OidcSetup.TicketIdPrefix + identity.Nonce, cancellationToken))
         {
-            return View("Consent", ViewFor(info, text["OidcFailed"].Value));
+            return View("Consent", ViewFor(info, text[failedKey].Value));
         }
 
         // 票の発行から数十秒の間に変わった状態も、ここで読み直して確かめる。
         var user = await users.FindByIdAsync(identity.TenantId, identity.UserId, cancellationToken);
         if (user is null || !user.CanUseApi(options.DatabaseNow))
         {
-            logger.LogInformation("OIDC のログインを確認しましたが、利用できない状態です（UserId {UserId}）。", identity.UserId);
-            return View("Consent", ViewFor(info, text["OidcFailed"].Value));
+            logger.LogInformation("{Route} のログインを確認しましたが、利用できない状態です（UserId {UserId}）。", label, identity.UserId);
+            return View("Consent", ViewFor(info, text[failedKey].Value));
         }
 
         if (string.IsNullOrWhiteSpace(user.ApiKey))
         {
-            logger.LogInformation("OIDC のログインを確認しましたが、API キーが未発行です（UserId {UserId}）。", user.UserId);
-            return View("Consent", ViewFor(info, text["MissingKeyOidc"].Value));
+            logger.LogInformation("{Route} のログインを確認しましたが、API キーが未発行です（UserId {UserId}）。", label, user.UserId);
+            return View("Consent", ViewFor(info, text[missingKeyKey].Value));
         }
 
         // API キーモード以外では本人のキーを使う（共通アカウントは廃止。#301）。
-        return await ConsentViewAsync(info, user, BridgeOptions.OidcMode, cancellationToken);
+        return await ConsentViewAsync(info, user, mode, cancellationToken);
     }
 }

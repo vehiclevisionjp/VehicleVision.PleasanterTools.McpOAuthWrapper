@@ -67,7 +67,10 @@ Microsoft.AspNetCore.Authentication.Negotiate 10.0.15 — MIT（ASP.NET Core。N
 https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt
 Kestrel で統合 Windows 認証（Negotiate／Kerberos／NTLM）を受けるために使う。IIS 配下では登録せず、IIS の Windows 認証を使う（このときは追加の依存はない）。
 
-SAML は未実装（#255）。部品の候補（Sustainsys.Saml2: MIT、ITfoxtec.Identity.Saml2: BSD-3-Clause。2026-12-01 に NuGet のメタデータで確認）は、採用を決めるまで依存に含めない。
+SAML 連携モード（#255、参照日: 2026-12-17）の直接依存:
+ITfoxtec.Identity.Saml2 4.23.1 — BSD-3-Clause（NuGet の .nuspec の license 式は BSD-3-Clause）
+https://github.com/ITfoxtec/ITfoxtec.Identity.Saml2/blob/master/LICENSE
+推移的に Microsoft.IdentityModel.Tokens.Saml 8.23.0・Microsoft.IdentityModel.Xml 8.23.0・System.ServiceModel.Primitives 10.1.0（いずれも MIT）を伴う。SAML 2.0 の XML の署名検証とアサーションの読み取りに使う。ラッパーは前後の規則（署名の必須化・Audience・Destination・InResponseTo・期限・再生の防止・構造の事前検査）を自前で持つ。
 
 推移的な依存の固定（#286、参照日 2026-12-12）:
 Microsoft.Bcl.Cryptography 10.0.16 — MIT（Microsoft.Data.SqlClient と Microsoft.IdentityModel.Tokens が推移的に伴う。脆弱性 GHSA-jhxf-6qff-p2jg の修正版へ固定している）
