@@ -44,7 +44,7 @@ public sealed class AccessEvaluator
         var problems = options.Validate();
         if (problems.Count > 0)
         {
-            throw new ArgumentException("AccessRules is invalid: " + string.Join(" ", problems), nameof(options));
+            throw new ArgumentException("ConnectionAccess is invalid: " + string.Join(" ", problems), nameof(options));
         }
 
         this.options = options;

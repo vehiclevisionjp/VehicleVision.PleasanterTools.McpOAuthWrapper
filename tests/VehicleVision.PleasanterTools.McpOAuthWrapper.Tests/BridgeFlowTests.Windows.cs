@@ -297,7 +297,7 @@ public sealed partial class BridgeFlowTests
     public async Task Windowsの許可拒否リストの拒否は同意の前で止める()
     {
         var logs = new CapturingLogs();
-        using var factory = WindowsFactory(o => o.AccessRules.Deny.UserIds = [10], logs: logs);
+        using var factory = WindowsFactory(o => o.ConnectionAccess.Deny.UserIds = [10], logs: logs);
         using var browser = factory.Browser();
         var (response, _) = await WindowsRunAsync(browser, @"Negotiate|CORP\user-a");
         var body = await BodyAsync(response);

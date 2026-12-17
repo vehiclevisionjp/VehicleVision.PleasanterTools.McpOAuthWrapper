@@ -227,7 +227,7 @@ public sealed partial class BridgeFlowTests
     {
         await using var idp = await FakeIdp.StartAsync();
         var logs = new CapturingLogs();
-        using var factory = OidcFactory(idp, o => o.AccessRules.Deny.UserIds = [1], logs);
+        using var factory = OidcFactory(idp, o => o.ConnectionAccess.Deny.UserIds = [1], logs);
         using var browser = factory.Browser();
         var result = await OidcRunAsync(browser, AuthorizationUrl());
         Assert.False(result.ReachedConsent);
@@ -239,7 +239,7 @@ public sealed partial class BridgeFlowTests
     public async Task 許可リストに入っていない利用者は拒否し入っている利用者は通る()
     {
         await using var idp = await FakeIdp.StartAsync();
-        using var factory = OidcFactory(idp, o => o.AccessRules.Allow.UserIds = [3]);
+        using var factory = OidcFactory(idp, o => o.ConnectionAccess.Allow.UserIds = [3]);
         using var browser = factory.Browser();
         Assert.False((await OidcRunAsync(browser, AuthorizationUrl())).ReachedConsent);
         idp.Subject = "bob";

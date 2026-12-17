@@ -537,7 +537,7 @@ public sealed partial class BridgeFlowTests
     {
         using var idp = new FakeSamlIdp();
         var logs = new CapturingLogs();
-        using (var denied = SamlFactory(idp, o => o.AccessRules.Deny.UserIds = [1], logs))
+        using (var denied = SamlFactory(idp, o => o.ConnectionAccess.Deny.UserIds = [1], logs))
         using (var browser = denied.Browser())
         {
             var (_, body) = await SamlRunAsync(browser, r => idp.Response(r.Id));
@@ -546,7 +546,7 @@ public sealed partial class BridgeFlowTests
             Assert.Contains("許可・拒否リストにより接続を拒否しました（地点 consent、モード Saml", string.Join("\n", logs.Messages));
         }
 
-        using var allowOnly = SamlFactory(idp, o => o.AccessRules.Allow.UserIds = [3]);
+        using var allowOnly = SamlFactory(idp, o => o.ConnectionAccess.Allow.UserIds = [3]);
         using var allowBrowser = allowOnly.Browser();
         Assert.False(ReachedSamlConsent((await SamlRunAsync(allowBrowser, r => idp.Response(r.Id))).Body));
         Assert.True(ReachedSamlConsent((await SamlRunAsync(allowBrowser, r => idp.Response(r.Id, nameId: "bob"))).Body));

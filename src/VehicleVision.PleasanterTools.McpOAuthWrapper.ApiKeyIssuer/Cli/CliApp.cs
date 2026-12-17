@@ -50,7 +50,7 @@ internal sealed class CliApp(CliEnvironment env)
         new("issue", "Issue API keys to eligible users whose key is empty. Dry run unless --execute is given.",
         [
             new("dbms", true, "NAME", "Database: " + DbmsNames.List + ". [env " + EnvDbms + "]", EnvDbms),
-            new("config", true, "FILE", "Config file (TenantId, DatabaseTimeZoneId, AccessRules). [env " + EnvConfig + "]", EnvConfig),
+            new("config", true, "FILE", "Config file (TenantId, DatabaseTimeZoneId, AccessRules, ConnectionAccess). [env " + EnvConfig + "]", EnvConfig),
             new("tenant-id", true, "N", "Tenant to process. Overrides TenantId in the config file."),
             new("execute", false, "", "Write the keys. Without it, only list the targets (dry run)."),
             new("expect-count", true, "N", "With --execute: the target count seen in the dry run. Nothing is written if it differs."),
@@ -223,7 +223,7 @@ internal sealed class CliApp(CliEnvironment env)
         {
             var directory = env.CreateDirectory(dbms, readString);
             users = await directory.ReadUsersAsync(tenantId, cancellationToken);
-            if (config.AccessRules.UsesGroups)
+            if (config.ConnectionAccess.UsesGroups)
             {
                 groups = await directory.ReadGroupsAsync(tenantId, cancellationToken);
             }
@@ -239,7 +239,7 @@ internal sealed class CliApp(CliEnvironment env)
         }
 
         var now = TimeZoneInfo.ConvertTimeFromUtc(env.Clock.GetUtcNow().UtcDateTime, timeZone);
-        var plan = IssuePlanner.Plan(tenantId, users, groups, config.AccessRules, now);
+        var plan = IssuePlanner.Plan(tenantId, users, groups, config.ConnectionAccess, now);
         var dbmsName = DbmsNames.Display(dbms);
         audit.Write(execute ? "run-start" : "dry-run", [
             new("mode", mode), new("dbms", dbmsName), new("tenantId", tenantId), new("targetCount", plan.TargetUserIds.Count),
