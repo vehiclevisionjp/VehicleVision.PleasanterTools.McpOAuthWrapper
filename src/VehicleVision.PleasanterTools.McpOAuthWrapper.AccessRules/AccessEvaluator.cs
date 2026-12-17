@@ -1,3 +1,5 @@
+using CoreSecurity = VehicleVision.PleasanterTools.Core.Security;
+
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules;
 
 /// <summary>判定の理由。</summary>
@@ -30,14 +32,16 @@ public readonly record struct AccessDecision(bool IsAllowed, AccessReason Reason
 /// <summary>
 /// 許可・拒否リストの評価。拒否が許可に勝つ。許可の一覧がすべて空なら全員を許可する。
 /// グループの規則があるときだけ、入れ子を展開する。上限を超えて判定できないときは拒否する。
+/// テナント・組織・グループ・利用者の照合は、共通部品 Core.Security の評価器（#315）に任せる。
+/// ここに残すのは、Core の規則で表せないテナント管理者・グループ管理者の規則、グループの入れ子の展開、
+/// 拒否の理由の細かい分類（Core は拒否の理由を 1 つにまとめるため、種類ごとに評価して分ける）。
 /// </summary>
 public sealed class AccessEvaluator
 {
     private readonly AccessRulesOptions options;
     private readonly GroupHierarchy hierarchy;
-    private readonly HashSet<int> allowTenants, allowDepts, allowGroups, allowUsers;
-    private readonly HashSet<int> denyTenants, denyDepts, denyGroups, denyUsers;
     private readonly HashSet<int> allowManagedGroups, denyManagedGroups;
+    private readonly CoreSecurity.AccessRules denyTenantRules, denyUserRules, denyDeptRules, denyGroupRules, allowRules;
 
     public AccessEvaluator(AccessRulesOptions options, GroupHierarchy? hierarchy = null)
     {
@@ -49,23 +53,37 @@ public sealed class AccessEvaluator
 
         this.options = options;
         this.hierarchy = hierarchy ?? GroupHierarchy.Empty;
-        allowTenants = [.. options.Allow.TenantIds];
-        allowDepts = [.. options.Allow.DeptIds];
-        allowGroups = [.. options.Allow.GroupIds];
-        allowUsers = [.. options.Allow.UserIds];
-        denyTenants = [.. options.Deny.TenantIds];
-        denyDepts = [.. options.Deny.DeptIds];
-        denyGroups = [.. options.Deny.GroupIds];
-        denyUsers = [.. options.Deny.UserIds];
         allowManagedGroups = [.. options.Allow.GroupManagerIds];
         denyManagedGroups = [.. options.Deny.GroupManagerIds];
+        denyTenantRules = DenyRules(new CoreSecurity.AccessRule { Tenants = ToLong(options.Deny.TenantIds) });
+        denyUserRules = DenyRules(new CoreSecurity.AccessRule { Users = ToLong(options.Deny.UserIds) });
+        denyDeptRules = DenyRules(new CoreSecurity.AccessRule { Depts = ToLong(options.Deny.DeptIds) });
+        denyGroupRules = DenyRules(new CoreSecurity.AccessRule { Groups = ToLong(options.Deny.GroupIds) });
+        allowRules = new CoreSecurity.AccessRules
+        {
+            Allow = new CoreSecurity.AccessRule
+            {
+                Tenants = ToLong(options.Allow.TenantIds),
+                Depts = ToLong(options.Allow.DeptIds),
+                Groups = ToLong(options.Allow.GroupIds),
+                Users = ToLong(options.Allow.UserIds)
+            }
+        };
     }
+
+    private static CoreSecurity.AccessRules DenyRules(CoreSecurity.AccessRule deny) => new() { Deny = deny };
+
+    private static long[] ToLong(IEnumerable<int> ids) => [.. ids.Select(id => (long)id)];
+
+    private static bool Denies(CoreSecurity.AccessRules rules, AccessSubject subject, IReadOnlyCollection<long> groupIds)
+        => !CoreSecurity.AccessEvaluator.Evaluate(rules, subject.TenantId, subject.UserId, subject.DeptId, groupIds).Allowed;
 
     public bool UsesGroups => options.UsesGroups;
 
     public AccessDecision Evaluate(AccessSubject subject)
     {
-        if (denyTenants.Contains(subject.TenantId))
+        IReadOnlyCollection<long> noGroups = [];
+        if (Denies(denyTenantRules, subject, noGroups))
         {
             return new AccessDecision(false, AccessReason.DeniedTenant);
         }
@@ -80,12 +98,12 @@ public sealed class AccessEvaluator
             return new AccessDecision(false, AccessReason.DeniedTenantManager);
         }
 
-        if (denyUsers.Contains(subject.UserId))
+        if (Denies(denyUserRules, subject, noGroups))
         {
             return new AccessDecision(false, AccessReason.DeniedUser);
         }
 
-        if (subject.DeptId > 0 && denyDepts.Contains(subject.DeptId))
+        if (Denies(denyDeptRules, subject, noGroups))
         {
             return new AccessDecision(false, AccessReason.DeniedDept);
         }
@@ -100,11 +118,12 @@ public sealed class AccessEvaluator
             return new AccessDecision(false, AccessReason.DeniedGroupManager);
         }
 
-        IReadOnlySet<int> groups = new HashSet<int>();
+        IReadOnlyCollection<long> groups = noGroups;
         if (options.UsesGroups)
         {
             var expansion = hierarchy.ExpandToAncestors(subject.DirectGroupIds, options.MaxGroupDepth, options.MaxGroupCount);
-            if (expansion.GroupIds.Any(denyGroups.Contains))
+            groups = [.. expansion.GroupIds.Select(id => (long)id)];
+            if (Denies(denyGroupRules, subject, groups))
             {
                 return new AccessDecision(false, AccessReason.DeniedGroup);
             }
@@ -113,8 +132,6 @@ public sealed class AccessEvaluator
             {
                 return new AccessDecision(false, AccessReason.GroupLimitExceeded);
             }
-
-            groups = expansion.GroupIds;
         }
 
         if (options.Allow.IsEmpty)
@@ -122,11 +139,9 @@ public sealed class AccessEvaluator
             return new AccessDecision(true, AccessReason.AllowedNoAllowRules);
         }
 
-        var allowed = allowTenants.Contains(subject.TenantId)
+        // Core は許可の指定が空だと「制限なし」で通すため、管理者の規則だけが許可にあるときは一致なしとして扱う。
+        var allowed = (!allowRules.Allow.IsEmpty && !Denies(allowRules, subject, groups))
             || options.Allow.TenantManagers && subject.IsTenantManager == true
-            || allowUsers.Contains(subject.UserId)
-            || (subject.DeptId > 0 && allowDepts.Contains(subject.DeptId))
-            || groups.Any(allowGroups.Contains)
             || subject.ManagedGroupIds?.Any(allowManagedGroups.Contains) == true;
         return allowed
             ? new AccessDecision(true, AccessReason.Allowed)

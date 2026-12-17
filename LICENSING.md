@@ -133,7 +133,19 @@ Microsoft 独自の許諾です。**選択肢 A・B のどちらでも**、こ�
 条件の正本は、パッケージ内の `LICENSE.txt` です。
 <!-- license:end sni -->
 
-<!-- license:begin core=off -->
+<!-- license:begin core=on -->
+### 例外: 当社の共通部品 Core.Security（AGPL／商用のデュアルライセンス）
+
+本ソフトウェアは、当社の共通部品 Core のうち Core.Security（`VehicleVision.PleasanterTools.Core.Security` の NuGet パッケージ）を利用します。
+Core は寛容ライセンスではなく、**AGPL-3.0-or-later と商用ライセンスのデュアルライセンス**で提供されます。
+著作権者は本ソフトウェアと同じ、当社です。
+
+- **A（AGPL）を選ぶ場合**: Core.Security も AGPL で利用します
+- **B（商用）を選ぶ場合**: 本ソフトウェアの商用ライセンスは、本ソフトウェアに組み込まれた Core.Security を含みます。
+  Core を単体で利用する場合と、VehicleVision.PleasanterTools 以外へ組み込む場合は、Core の条件によります
+
+Core の条件は、次を参照してください。
+[Core の LICENSING.md](https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.Core/blob/develop/LICENSING.md)
 <!-- license:end core -->
 
 <!-- license:begin dotnetclient=off -->
