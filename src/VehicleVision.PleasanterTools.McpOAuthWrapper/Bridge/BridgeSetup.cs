@@ -538,7 +538,7 @@ public static class BridgeSetup
     {
         var problems = options.McpRateLimit.Validate().ToList();
         // グループの所属は要求ごとに DB から読まない（許可・拒否リストと同じ保持を使う）。保持なしだと流量制限のために問い合わせが増える。
-        if (options.McpRateLimit.Overrides.UsesGroups && options.AccessRules.CacheSeconds <= 0)
+        if (options.McpRateLimit.Overrides.UsesGroups && options.ConnectionAccess.CacheSeconds <= 0)
         {
             problems.Add("McpRateLimit:Overrides:Groups を使うには、グループの所属の保持（許可・拒否リストの CacheSeconds を 1 以上）が必要です。");
         }

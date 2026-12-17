@@ -18,7 +18,7 @@ public sealed partial class BridgeFlowTests
         IReadOnlyCollection<int>? direct = null, IRateLimitStore? store = null, ILogger<McpRateLimiter>? logger = null, TimeProvider? clock = null)
     {
         var groups = new CountingGroupStore { Direct = direct ?? [] };
-        var options = new BridgeOptions { McpRateLimit = limits, AccessRules = { CacheSeconds = 30 } };
+        var options = new BridgeOptions { McpRateLimit = limits, ConnectionAccess = { CacheSeconds = 30 } };
         clock ??= new ManualClock();
         var gate = new AccessGate(options, groups, clock);
         return (new McpRateLimiter(options, store ?? new MemoryRateLimitStore(clock), logger ?? NullLogger<McpRateLimiter>.Instance,
@@ -173,7 +173,7 @@ public sealed partial class BridgeFlowTests
         var options = new BridgeOptions
         {
             McpRateLimit = { PerUserPerWindow = 1, Overrides = { Groups = [Entry([20], window: 4)] } },
-            AccessRules = { CacheSeconds = 30 }
+            ConnectionAccess = { CacheSeconds = 30 }
         };
         var clock = new ManualClock();
         var limiter = new McpRateLimiter(options, new MemoryRateLimitStore(clock), NullLogger<McpRateLimiter>.Instance, clock, null, new AccessGate(options, groups, clock));
@@ -283,7 +283,7 @@ public sealed partial class BridgeFlowTests
         using var accepted = new BridgeFactory(configure: o =>
         {
             o.McpRateLimit.Overrides.Groups = [Entry([2], window: 5)];
-            o.AccessRules.CacheSeconds = 30;
+            o.ConnectionAccess.CacheSeconds = 30;
         });
         using var client = accepted.CreateClient();
     }
