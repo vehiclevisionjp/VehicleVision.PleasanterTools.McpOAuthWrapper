@@ -26,6 +26,9 @@ public sealed class PasswordLoginOptions
 
     public PasswordLdapOptions Ldap { get; set; } = new();
 
+    // 2 段階目（Pleasanter に登録済みの TOTP。#239）。既定は無効。
+    public PasswordTotpOptions Totp { get; set; } = new();
+
     public bool UsesLdap => Provider.Equals(LdapProvider, StringComparison.OrdinalIgnoreCase)
         || Provider.Equals(LdapLocalProvider, StringComparison.OrdinalIgnoreCase);
     public bool UsesLocal => string.IsNullOrWhiteSpace(Provider)
@@ -66,6 +69,27 @@ public sealed class PasswordLoginOptions
         if (UsesLdap)
         {
             Ldap.Validate();
+        }
+
+        Totp.Validate();
+    }
+}
+
+// ID／パスワードモードの 2 段階目。検証（6 桁・許容幅・再利用の拒否・利用者と接続元の試行制限）は API キーモードの Totp（#298）と同じ部品で、
+// 許容幅と試行制限の値は最上位の Totp の DriftSteps・MaxAttemptsPerUser・MaxAttemptsPerIp を共有する（Totp:Enabled は API キーモード用で、ここには影響しない）。
+public sealed class PasswordTotpOptions
+{
+    // true のときだけ、ID とパスワードの照合に成功した後に 6 桁のコードの入力画面を出す。TOTP を登録済み（有効）の利用者には必ず求める。
+    public bool Enabled { get; set; }
+    // TOTP を未登録の利用者の扱い。false（既定）は拒否する。true にすると、未登録の利用者だけ 2 段階目なしで通す。
+    // 本体は 2 段階認証が有効な利用者が未登録だと、その場で登録させる（ラッパーは登録しないため、既定は拒否）。
+    public bool AllowUnregistered { get; set; }
+
+    internal void Validate()
+    {
+        if (AllowUnregistered && !Enabled)
+        {
+            throw new InvalidOperationException("PasswordLogin:Totp:AllowUnregistered を true にするときは PasswordLogin:Totp:Enabled も true にしてください。");
         }
     }
 }

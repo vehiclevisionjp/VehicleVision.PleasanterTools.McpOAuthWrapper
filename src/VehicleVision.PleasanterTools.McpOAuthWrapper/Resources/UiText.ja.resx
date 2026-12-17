@@ -93,6 +93,7 @@
   <data name="TotpLimited" xml:space="preserve"><value>試行回数が上限に達しました。しばらく待ってから再試行してください。</value></data>
   <data name="TotpUnavailable" xml:space="preserve"><value>現在コードを確認できません。管理者に設定の確認を依頼してください。</value></data>
   <data name="SecurityNoteTotp" xml:space="preserve"><value>ラッパーは Pleasanter に登録された認証アプリのコードを照合するだけで、秘密もコードも保存せず、API キーも保存しません。接続はいつでもアプリ側から解除できます。</value></data>
+  <data name="SecurityNoteTotpPassword" xml:space="preserve"><value>ラッパーは Pleasanter に登録された認証アプリのコードを照合するだけで、秘密・コード・パスワードも API キーも保存しません。接続はいつでもアプリ側から解除できます。</value></data>
   <data name="StepLoginSaml" xml:space="preserve"><value>組織のアカウントでログイン（SAML）</value></data>
   <data name="LoginWithSaml" xml:space="preserve"><value>組織のアカウントでログイン（SAML）</value></data>
   <data name="SamlFailed" xml:space="preserve"><value>ログインを確認できませんでした。もう一度お試しいただくか、管理者に SAML の設定と Pleasanter への利用者登録を確認してもらってください。</value></data>
