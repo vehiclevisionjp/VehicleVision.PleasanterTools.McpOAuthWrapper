@@ -48,12 +48,17 @@ public static partial class OidcSetup
     [GeneratedRegex(@"error: '([a-z_]{1,40})'", RegexOptions.CultureInvariant)]
     private static partial Regex ProtocolError();
 
-    public static void AddOidcLogin(this WebApplicationBuilder builder, BridgeOptions options, bool allowHttp)
+    // Users を 1 行に決める共通の層（OIDC と Windows ログインが使う）。読み取りだけで、利用者は作らない。
+    public static void AddIdpUserResolution(this WebApplicationBuilder builder, BridgeOptions options)
     {
-        var oidc = options.Oidc;
         builder.Services.AddScoped<IPleasanterIdentityStore, PleasanterIdentityStore>();
         builder.Services.AddScoped(provider => new IdpUserResolver(options, provider.GetRequiredService<IPleasanterIdentityStore>(),
             provider.GetRequiredService<IPleasanterUserStore>()));
+    }
+
+    public static void AddOidcLogin(this WebApplicationBuilder builder, BridgeOptions options, bool allowHttp)
+    {
+        var oidc = options.Oidc;
         builder.Services.AddSingleton<IdpTicketProtector>();
         // 名前の接頭辞: __Host- は Path=/ が必須だが、ハンドラーは Path をコールバックのパス（PathBase を含む）にするため、__Secure- を使う。
         var cookiePrefix = allowHttp ? "McpBridge.Oidc" : "__Secure-McpBridge.Oidc";

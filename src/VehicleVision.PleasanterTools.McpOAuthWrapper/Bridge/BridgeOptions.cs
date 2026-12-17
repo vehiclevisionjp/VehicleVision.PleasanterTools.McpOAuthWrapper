@@ -62,6 +62,8 @@ public sealed class BridgeOptions
     public BridgeAccessRulesOptions AccessRules { get; set; } = new();
     // IdP 連携モード（OIDC。#214）の設定。LoginModes に Oidc を含めたときだけ使う。
     public OidcLoginOptions Oidc { get; set; } = new();
+    // Windows ログインモード（統合 Windows 認証。#314）の設定。LoginModes に Windows を含めたときだけ使う。
+    public WindowsLoginOptions Windows { get; set; } = new();
     // MCP 通信の流量制限（#250）。既定は無効。
     public McpRateLimitOptions McpRateLimit { get; set; } = new();
     public BridgeAdminOptions Admin { get; set; } = new();
@@ -71,11 +73,13 @@ public sealed class BridgeOptions
     public const string PleasanterSessionMode = "PleasanterSession";
     public const string PasswordMode = "Password";
     public const string OidcMode = "Oidc";
+    public const string WindowsMode = "Windows";
 
     public bool UsesApiKeyLogin => LoginModes.Count == 0 || LoginModes.Contains(ApiKeyMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesPleasanterSessionLogin => LoginModes.Contains(PleasanterSessionMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesPasswordLogin => LoginModes.Contains(PasswordMode, StringComparer.OrdinalIgnoreCase);
     public bool UsesOidcLogin => LoginModes.Contains(OidcMode, StringComparer.OrdinalIgnoreCase);
+    public bool UsesWindowsLogin => LoginModes.Contains(WindowsMode, StringComparer.OrdinalIgnoreCase);
     // 利用者へ見せるリンクと表示用の接続先。内部の経路を PleasanterUrl に指定した構成では PublicUrl を使う。
     public string PleasanterDisplayUrl => string.IsNullOrWhiteSpace(PleasanterSession.PublicUrl) ? PleasanterUrl : PleasanterSession.PublicUrl;
 

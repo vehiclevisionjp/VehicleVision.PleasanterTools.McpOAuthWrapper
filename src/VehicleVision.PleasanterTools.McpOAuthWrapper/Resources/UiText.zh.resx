@@ -83,4 +83,9 @@
   <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter 不允许签发 API 密钥。您的账户或租户可能已禁用 API。请联系管理员。</value></data>
   <data name="CreateKeyFailed" xml:space="preserve"><value>无法签发 API 密钥，或无法确认结果。不会重复签发：请确认状态后重试。如果持续失败，请联系管理员。</value></data>
   <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter 已接受请求，但未找到您账户的 API 密钥。请联系管理员。</value></data>
+  <data name="StepLoginWindows" xml:space="preserve"><value>使用 Windows 帐户继续</value></data>
+  <data name="LoginWithWindows" xml:space="preserve"><value>使用 Windows 帐户继续</value></data>
+  <data name="WindowsFailed" xml:space="preserve"><value>无法完成 Windows 身份确认。请重试，或请管理员检查 Windows 身份验证设置以及 Pleasanter 中的用户注册。</value></data>
+  <data name="MissingKeyWindows" xml:space="preserve"><value>已确认登录，但尚未颁发 API 密钥。请在 Pleasanter 中颁发或联系管理员，然后重试。</value></data>
+  <data name="SecurityNoteWindows" xml:space="preserve"><value>Windows 帐户由 Windows 负责验证。包装器不会接收您的密码，也不会保存 API 密钥。您可以随时在应用中断开连接。</value></data>
 </root>

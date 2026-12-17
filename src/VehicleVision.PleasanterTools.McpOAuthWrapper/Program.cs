@@ -19,6 +19,7 @@ if (bridge.Enabled)
 {
     AccessRulesConfigCheck.Validate(general);
     OidcConfigCheck.Validate(general);
+    WindowsLoginConfigCheck.Validate(general);
     McpRateLimitConfigCheck.Validate(general);
     TrustedProxySettings.ValidateRaw(general);
     builder.AddBridge(bridge);
