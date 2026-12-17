@@ -1183,6 +1183,11 @@
         "resolved": "10.0.15",
         "contentHash": "3hkp+OP+GMUhMx77aPz1t40ClF3Prmh/NklskUy1KkZHfqriOdXBFRu8j9mDhp42GhB3yKnSfXaYunoUy/kADw=="
       },
+      "VehicleVision.PleasanterTools.Core.Security": {
+        "type": "Transitive",
+        "resolved": "0.7.0",
+        "contentHash": "UjGgSGApbhLu7Q3a1AaszkzH1+EIkbmvJQwoHgjYGLPUL7xoIWaWyFw1wQSsz822baAa2peUSZRjDsu5rZ+B3g=="
+      },
       "VehicleVision.PleasanterTools.SessionLink": {
         "type": "Transitive",
         "resolved": "0.6.0",
@@ -1219,13 +1224,17 @@
           "OpenIddict.EntityFrameworkCore": "[7.9.0, )",
           "StackExchange.Redis": "[3.4.35, )",
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )",
+          "VehicleVision.PleasanterTools.Core.Security": "[0.7.0, )",
           "VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules": "[0.6.0, )",
           "VehicleVision.PleasanterTools.SessionLink": "[0.6.0, )",
           "Yarp.ReverseProxy": "[2.3.0, )"
         }
       },
       "vehiclevision.pleasantertools.mcpoauthwrapper.accessrules": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "VehicleVision.PleasanterTools.Core.Security": "[0.7.0, )"
+        }
       }
     }
   }

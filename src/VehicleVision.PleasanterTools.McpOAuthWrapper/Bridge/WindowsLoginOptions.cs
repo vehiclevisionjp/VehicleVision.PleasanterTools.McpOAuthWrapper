@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Security.Principal;
+using CoreSecurity = VehicleVision.PleasanterTools.Core.Security;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
@@ -96,57 +97,37 @@ public sealed class WindowsLoginOptions
     }
 }
 
-// ログイン名の対応規則。入出力だけの純粋な関数で、ASP.NET Core・設定・DB に依存しない（共通部品へ切り出せる形）。
+// ログイン名の対応規則。判定は共通部品 Core.Security の WindowsLoginResolver（#316）に任せる。
+// ここは、入力の形（ASP.NET Core に依存しない値）と、失敗の理由（Core の固定の英語コード）から既存の分類への写しだけを持つ。
 public static class WindowsLoginNameRules
 {
-    // 信頼する認証方式。固定（Basic や Digest は資格情報を上位へ渡すため含めない）。
-    private static readonly string[] TrustedAuthenticationTypes = ["Negotiate", "Kerberos", "NTLM"];
-
+    // 信頼する認証方式は Core の既定（Negotiate・Kerberos・NTLM）をそのまま使う。固定（Basic や Digest は資格情報を上位へ渡すため含めない）。
     // 信頼するのは、統合 Windows 認証の方式で認証された本人だけ。匿名・ゲスト・ほかの認証方式・名前なし・許可外ドメインは、
     // 固定の分類を返して null にする（資格情報やログイン名は分類に含めない）。
     public static string? Resolve(bool isAuthenticated, string? authenticationType, bool isAnonymousOrGuest, string? name,
         IReadOnlyCollection<string> allowedDomains, WindowsLoginIdFormat format, out string failure)
     {
-        failure = "";
-        if (!isAuthenticated)
-        {
-            failure = "認証されていない";
-            return null;
-        }
-
-        if (authenticationType is null || !TrustedAuthenticationTypes.Contains(authenticationType, StringComparer.OrdinalIgnoreCase))
-        {
-            failure = "信頼しない認証方式";
-            return null;
-        }
-
-        if (isAnonymousOrGuest)
-        {
-            failure = "匿名またはゲスト";
-            return null;
-        }
-
-        if (string.IsNullOrWhiteSpace(name) || name.Length > 512 || name.Any(char.IsControl))
-        {
-            failure = "ログイン名が空または不正";
-            return null;
-        }
-
-        var split = name.IndexOf('\\');
-        var domain = split > 0 ? name[..split] : null;
-        var account = split >= 0 ? name[(split + 1)..] : name;
-        if (account.Length == 0)
-        {
-            failure = "ログイン名が空または不正";
-            return null;
-        }
-
-        if (allowedDomains.Count > 0 && (domain is null || !allowedDomains.Contains(domain, StringComparer.OrdinalIgnoreCase)))
-        {
-            failure = "許可外のドメイン";
-            return null;
-        }
-
-        return format == WindowsLoginIdFormat.AccountName ? account : name;
+        var result = CoreSecurity.WindowsLoginResolver.Resolve(
+            new CoreSecurity.WindowsLoginIdentity(isAuthenticated, authenticationType, name, isAnonymousOrGuest),
+            new CoreSecurity.WindowsLoginOptions
+            {
+                AllowedDomains = [.. allowedDomains],
+                LoginIdFormat = format == WindowsLoginIdFormat.AccountName
+                    ? CoreSecurity.WindowsLoginIdFormat.AccountName
+                    : CoreSecurity.WindowsLoginIdFormat.Exact
+            });
+        failure = result.Succeeded ? "" : FailureClassification(result.Reason);
+        return result.LoginId;
     }
+
+    // Core の理由のコードから、監査・ログ・画面に出る既存の分類への写し。未知のコードは、安全側（認証されていない）として扱う。
+    internal static string FailureClassification(string? reason) => reason switch
+    {
+        CoreSecurity.WindowsLoginResolver.NotAuthenticatedReason => "認証されていない",
+        CoreSecurity.WindowsLoginResolver.AuthTypeNotAllowedReason => "信頼しない認証方式",
+        CoreSecurity.WindowsLoginResolver.AnonymousReason => "匿名またはゲスト",
+        CoreSecurity.WindowsLoginResolver.NameEmptyReason => "ログイン名が空または不正",
+        CoreSecurity.WindowsLoginResolver.DomainNotAllowedReason => "許可外のドメイン",
+        _ => "認証されていない"
+    };
 }

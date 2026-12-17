@@ -198,6 +198,12 @@
           "Microsoft.IdentityModel.Tokens": "8.23.0"
         }
       },
+      "VehicleVision.PleasanterTools.Core.Security": {
+        "type": "Direct",
+        "requested": "[0.7.0, )",
+        "resolved": "0.7.0",
+        "contentHash": "UjGgSGApbhLu7Q3a1AaszkzH1+EIkbmvJQwoHgjYGLPUL7xoIWaWyFw1wQSsz822baAa2peUSZRjDsu5rZ+B3g=="
+      },
       "VehicleVision.PleasanterTools.SessionLink": {
         "type": "Direct",
         "requested": "[0.6.0, )",
@@ -1004,7 +1010,10 @@
         "contentHash": "aFwU1C7xHmHKGt06PMMmaPWIn3RIP/kmF7WuazlTgSMbwDYXW4wIymax+KZegm2VWWljerevIY6m8EW/F/s1rg=="
       },
       "vehiclevision.pleasantertools.mcpoauthwrapper.accessrules": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "VehicleVision.PleasanterTools.Core.Security": "[0.7.0, )"
+        }
       }
     }
   }

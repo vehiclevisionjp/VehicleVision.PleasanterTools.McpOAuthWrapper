@@ -100,13 +100,19 @@ Zen Old Mincho・Myrica M（コード用）・Material Symbols は同梱しな�
 API キーの一括発行ツール（src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer、参照日: 2026-11-30。#215）:
 管理者が実行する別プロセスの CLI で、配布 ZIP（scripts/package.ps1）には含めず、NuGet などでも公開しない（今後、公開する場合は、このファイルと ThirdPartyNotices.txt を更新する）。
 直接依存は、上の「アプリの直接依存」と同じ版の Npgsql（PostgreSQL License）・MySqlConnector（MIT）・Microsoft.Data.SqlClient（MIT。推移的に SNI.runtime を伴う）だけで、新しい依存は足していない。
-許可・拒否リストの評価部品（...AccessRules）は外部への依存を持たない。引数の解析・出力・補完は、DesignReference の CLI の共通定義に合わせた自前の実装で、Core.Cli などの外部パッケージは使っていない。
+許可・拒否リストの評価部品（...AccessRules）は、当社の共通部品 Core.Security だけに依存する（下の「許可・拒否リストの評価（#315）」）。引数の解析・出力・補完は、DesignReference の CLI の共通定義に合わせた自前の実装で、Core.Cli などの外部パッケージは使っていない。
 Pleasanter 本体のコードは取り込んでいない（形式と挙動を参照ソースで確認しただけ）。
 
 ログイン再利用モード（PleasanterSession）の直接依存（#283、参照日: 2026-12-16）:
 VehicleVision.PleasanterTools.SessionLink 0.6.0 — 当社の共通部品（Copyright (C) PMC Co., Ltd. IT Solution Div.。LGPL-3.0-or-later OR AGPL-3.0-or-later OR LicenseRef-PMC-Commercial）
 https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink
 LICENSING.md の SessionLink の例外の節と「当社の共通部品との組み合わせ」のとおり、ラッパーと一体として扱い、ラッパーの利用条件（AGPL または商用ライセンス）で提供する。外部への依存は持たない。
+
+許可・拒否リストの評価（#315）と Windows ログイン名の規則（#316）の直接依存（参照日: 2026-12-17）:
+VehicleVision.PleasanterTools.Core.Security 0.7.0 — 当社の共通部品（Copyright (C) PMC Co., Ltd. IT Solution Div.。AGPL-3.0-or-later OR LicenseRef-PMC-Commercial）
+https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.Core
+LICENSING.md の Core.Security の例外の節と「当社の共通部品との組み合わせ」のとおり、ラッパーと一体として扱い、ラッパーの利用条件（AGPL または商用ライセンス）で提供する。外部への依存は持たない。
+ラッパー本体と評価部品（...AccessRules）が参照し、一括発行ツールも評価部品を通じて同じ版を使う。
 
 テスト用の直接依存（配布する Web アプリには含めない）:
 Microsoft.AspNetCore.Mvc.Testing — MIT（上記 ASP.NET Core）
