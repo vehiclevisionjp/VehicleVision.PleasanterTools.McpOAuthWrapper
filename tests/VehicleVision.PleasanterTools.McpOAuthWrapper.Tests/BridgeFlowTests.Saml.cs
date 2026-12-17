@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using ITfoxtec.Identity.Saml2;
 using ITfoxtec.Identity.Saml2.Schemas;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -376,6 +377,52 @@ public sealed partial class BridgeFlowTests
         var page = WebUtility.HtmlDecode(await (await thief.GetAsync(stolen.Headers.Location)).Content.ReadAsStringAsync());
         Assert.False(ReachedSamlConsent(page));
         Assert.Contains(SamlFailedMessage, page);
+    }
+
+    [Fact]
+    public async Task 偽の応答を送られても本人の開始のCookieは消えず後の正しい応答で通る()
+    {
+        using var idp = new FakeSamlIdp();
+        using var factory = SamlFactory(idp);
+        using var browser = factory.Browser();
+        var begin = await SamlBeginAsync(browser, AuthorizationUrl());
+
+        // 他のサイトから、本人のブラウザーで偽の POST を送らせる（RelayState を知らない）。
+        var forged = await SamlPostAsync(browser, idp.Response(begin.Request.Id), "forged-relay");
+        Assert.False(ReachedSamlConsent(forged.Body));
+        var forgedCookies = forged.Acs.Headers.TryGetValues("Set-Cookie", out var values) ? string.Join(";", values) : string.Empty;
+        Assert.DoesNotContain("McpBridge.Saml=", forgedCookies);
+
+        // 本人の正しい応答は、その後も通る（開始の Cookie が消されていない）。
+        var genuine = await SamlPostAsync(browser, idp.Response(begin.Request.Id), begin.Request.RelayState);
+        Assert.True(ReachedSamlConsent(genuine.Body), genuine.Body);
+    }
+
+    [Fact]
+    public async Task 再生防止の印は開始のCookieの寿命より長く残る()
+    {
+        using var idp = new FakeSamlIdp();
+        using var factory = SamlFactory(idp);
+        using var browser = factory.Browser();
+        var begin = await SamlBeginAsync(browser, AuthorizationUrl());
+        var (_, body) = await SamlPostAsync(browser, idp.Response(begin.Request.Id), begin.Request.RelayState);
+        Assert.True(ReachedSamlConsent(body), body);
+
+        // KVS 構成では状態を SQLite へ置かない。この確認は SQLite 構成だけで行う（KVS の寿命は同じ引数で渡している）。
+        var dbPath = Path.Combine(factory.Root, "state", "oauth.db");
+        if (!File.Exists(dbPath))
+        {
+            return;
+        }
+
+        using var db = new SqliteConnection($"Data Source={dbPath};Pooling=False");
+        await db.OpenAsync();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT ExpiresAt FROM PendingConsents WHERE Id LIKE 'saml:%'";
+        var expiresAt = DateTime.Parse((string)(await cmd.ExecuteScalarAsync())!, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal);
+        // 開始の Cookie は 15 分。印はそれより長く残らなければ、5 分より後の再送が通りうる。
+        Assert.True(expiresAt > DateTime.UtcNow.AddMinutes(15), expiresAt.ToString("O"));
     }
 
     [Fact]

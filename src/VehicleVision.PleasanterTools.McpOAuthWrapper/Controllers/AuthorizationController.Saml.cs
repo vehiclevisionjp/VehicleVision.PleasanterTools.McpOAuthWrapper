@@ -81,9 +81,9 @@ public sealed partial class AuthorizationController
             return NotFound();
         }
 
-        // Cookie は使用の有無にかかわらず消す（再生の足がかりを残さない）。
+        // 開始の Cookie は、RelayState の一致を確かめた後に SamlVerifyAsync が消す（再生の足がかりを残さない）。
+        // 検証の前には消さない。他のサイトから偽の POST を送られても、本人の開始の Cookie が消えてログインが失敗しないようにする。
         var cookie = Request.Cookies[SamlCookieName];
-        Response.Cookies.Delete(SamlCookieName, SamlCookieOptions());
         var pending = Unprotect<SamlPending>(cookie);
         if (pending is null)
         {
@@ -140,6 +140,9 @@ public sealed partial class AuthorizationController
             return ("RelayState が開始のものと違う、または応答の大きさが範囲外", null);
         }
 
+        // 本人の開始の Cookie であることが RelayState で確かめられた。以降は成否にかかわらず使い切りにする。
+        Response.Cookies.Delete(SamlCookieName, SamlCookieOptions());
+
         var keys = HttpContext.RequestServices.GetRequiredService<SamlIdpKeys>();
         var snapshot = await keys.GetAsync(cancellationToken);
         if (snapshot is null)
@@ -169,9 +172,12 @@ public sealed partial class AuthorizationController
         }
 
         // 再生の防止。要求の ID は 1 回だけ使える（重複する識別子は状態の保管先が拒否する）。
+        // 印の寿命は、開始の Cookie の寿命（SamlPendingMinutes）に時計のずれと余裕を足したものにする。
+        // 同意の票の既定（5 分）のままだと、5 分より後に正規の組（Cookie と応答）が再送されたとき、印が消えていて通りうる。
         try
         {
-            await state.CreateConsentAsync("saml:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pending.RequestId))), cancellationToken);
+            var replayMarkLifetime = TimeSpan.FromMinutes(SamlPendingMinutes + 1) + TimeSpan.FromSeconds(saml.ClockSkewSeconds);
+            await state.CreateConsentAsync("saml:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pending.RequestId))), cancellationToken, replayMarkLifetime);
         }
         catch (Exception ex) when (ex is Microsoft.EntityFrameworkCore.DbUpdateException or InvalidOperationException)
         {
