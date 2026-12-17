@@ -91,20 +91,31 @@ function Start-Wrapper([hashtable]$settings) {
         'Clients__0__ClientId' = 'test-client'; 'Clients__0__DisplayName' = 'CI'; 'Clients__0__RedirectUris__0' = 'http://127.0.0.1:9/cb'
     } + $settings
     foreach ($key in $general.Keys) { Set-Item -Path "Env:MCP_GENERAL_$key" -Value $general[$key] }
-    $log = Join-Path $work 'wrapper.log'
+    $script:wrapperRun++
+    $log = Join-Path $work "wrapper-$($script:wrapperRun).log"
     $process = Start-Process dotnet -ArgumentList @((Join-Path $work 'publish/VehicleVision.PleasanterTools.McpOAuthWrapper.dll')) `
         -WorkingDirectory (Join-Path $work 'publish') -PassThru -NoNewWindow `
-        -RedirectStandardOutput $log -RedirectStandardError (Join-Path $work 'wrapper.err')
+        -RedirectStandardOutput $log -RedirectStandardError (Join-Path $work "wrapper-$($script:wrapperRun).err")
     foreach ($key in $general.Keys) { Remove-Item -Path "Env:MCP_GENERAL_$key" -ErrorAction SilentlyContinue }
     for ($i = 0; $i -lt 60; $i++) {
         if ($process.HasExited) { break }
         try { if ((Invoke-WebRequest "$base/health/live" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200) { return $process } } catch { Start-Sleep -Seconds 1 }
     }
-    Write-Host '--- wrapper.log（末尾）---'
-    Get-Content $log -Tail 30 -ErrorAction SilentlyContinue
-    Get-Content (Join-Path $work 'wrapper.err') -Tail 30 -ErrorAction SilentlyContinue
-    if (-not $process.HasExited) { Stop-Process -Id $process.Id }
+    if (-not $process.HasExited) { Stop-Process -Id $process.Id; $process.WaitForExit(10000) | Out-Null }
+    Show-WrapperLogs
     throw 'ラッパーが起動しませんでした。'
+}
+
+# 失敗の調査のため、ラッパーの標準出力・標準エラーを出す。パスワード・API キー・接続文字列の資格情報を含み得る行は、行ごと除く
+# （ラッパーは通常これらを出さないが、例外の文面などに紛れても出ないように。値は ::add-mask:: でも伏せている）。
+function Show-WrapperLogs {
+    $secrets = @($accounts.Values.Password) + @($accounts.Values.ApiKey) + @($readerPassword, $certPassword) | ForEach-Object { [regex]::Escape($_) }
+    $secretLine = (@('Password', 'PWD=', 'ApiKey', 'ConnectionString', 'Authorization', 'Cookie') + $secrets) -join '|'
+    Get-ChildItem $work -Filter 'wrapper-*' -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object {
+        Write-Host "::group::$($_.Name)（秘密を含み得る行は除外）"
+        Get-Content -LiteralPath $_.FullName -Tail 120 | Where-Object { $_ -notmatch $secretLine } | ForEach-Object { Write-Host $_ }
+        Write-Host '::endgroup::'
+    }
 }
 
 function Stop-Wrapper {
@@ -148,6 +159,8 @@ try {
     }
     Invoke-Psql 'postgres' "DROP DATABASE IF EXISTS $dbName; CREATE DATABASE $dbName; DROP ROLE IF EXISTS mcp_reader; CREATE ROLE mcp_reader LOGIN PASSWORD '$readerPassword';"
     $columns = '"TenantId","UserId","LoginId","ApiKey","Disabled","Lockout","LoginExpirationLimit","LoginExpirationPeriod","LastLoginTime"'
+    # IdP 連携の照会（PleasanterIdentityStore）が UserSettings も読むため、表と権限に含める（Windows ログインはこの照会を使う）。
+    $readColumns = "$columns,`"UserSettings`""
     $rows = @(
         @{ Id = 101; Role = 'ok' }
         @{ Id = 102; Role = 'deny' }
@@ -158,10 +171,11 @@ try {
     Invoke-Psql $dbName @"
 CREATE SCHEMA "Implem.Pleasanter";
 CREATE TABLE "Implem.Pleasanter"."Users" ("TenantId" int NOT NULL, "UserId" int NOT NULL, "LoginId" varchar(256) NOT NULL, "ApiKey" varchar(256) NULL,
-  "Disabled" boolean NOT NULL, "Lockout" boolean NOT NULL, "LoginExpirationLimit" timestamp NULL, "LoginExpirationPeriod" int NOT NULL, "LastLoginTime" timestamp NULL);
+  "Disabled" boolean NOT NULL, "Lockout" boolean NOT NULL, "LoginExpirationLimit" timestamp NULL, "LoginExpirationPeriod" int NOT NULL, "LastLoginTime" timestamp NULL,
+  "UserSettings" text NULL);
 INSERT INTO "Implem.Pleasanter"."Users" ($columns) VALUES $($rows -join ', ');
 GRANT USAGE ON SCHEMA "Implem.Pleasanter" TO mcp_reader;
-GRANT SELECT ($columns) ON "Implem.Pleasanter"."Users" TO mcp_reader;
+GRANT SELECT ($readColumns) ON "Implem.Pleasanter"."Users" TO mcp_reader;
 "@
 
     # --- ラッパーの発行（Release）と、署名・暗号化の証明書（この場で生成）---
@@ -183,10 +197,9 @@ GRANT SELECT ($columns) ON "Implem.Pleasanter"."Users" TO mcp_reader;
     Check 'Negotiate: 登録済みの利用者が同意画面に着く' ($r.ReturnStatus -eq 200 -and $r.ConsentReached) "status=$($r.ReturnStatus)"
     Check 'Negotiate: ログイン名が COMPUTER\user に解決される' ($r.UserShown -eq $expectedLoginId) "shown=$($r.UserShown)"
 
-    $r = Invoke-Login 'ok' 'NTLM'
-    Check 'NTLM: 登録済みの利用者が同意画面に着き、COMPUTER\user に解決される' ($r.ReturnStatus -eq 200 -and $r.ConsentReached -and $r.UserShown -eq $expectedLoginId) "status=$($r.ReturnStatus) shown=$($r.UserShown)"
-
-    $r = Invoke-Login 'ok' 'NTLM' (New-Secret)
+    # ローカル利用者の Negotiate は、SSPI が NTLM に落ちて認証する（Kestrel の Negotiate は Negotiate だけを提示するため、
+    # クライアントを NTLM のみにすると応答できず 401 になる。NTLM のみの指定は使わない）。
+    $r = Invoke-Login 'ok' 'Negotiate' (New-Secret)
     Check '誤ったパスワードは 401 で、同意に進まない' ($r.ReturnStatus -eq 401 -and -not $r.ConsentReached) "status=$($r.ReturnStatus)"
 
     $r = Invoke-Login 'unregistered'
@@ -194,7 +207,7 @@ GRANT SELECT ($columns) ON "Implem.Pleasanter"."Users" TO mcp_reader;
 
     $env:WINLOGIN_USER = "$computer\$userPrefix-nosuchuser-$suffix"
     $env:WINLOGIN_PASSWORD = New-Secret
-    $r = & (Join-Path $PSScriptRoot 'drive.ps1') -Mode user -Base $base -Scheme NTLM -PassThru -Language en
+    $r = & (Join-Path $PSScriptRoot 'drive.ps1') -Mode user -Base $base -PassThru -Language en
     Remove-Item Env:WINLOGIN_USER, Env:WINLOGIN_PASSWORD
     Check '存在しない利用者は 401 で、同意に進まない' ($r.ReturnStatus -eq 401 -and -not $r.ConsentReached) "status=$($r.ReturnStatus)"
 
@@ -246,6 +259,10 @@ GRANT SELECT ($columns) ON "Implem.Pleasanter"."Users" TO mcp_reader;
     throw
 } finally {
     Stop-Wrapper
+    # 失敗があれば、ラッパーのログを出す（削除の前に）。
+    if (@(Get-Content -LiteralPath $ResultsFile -ErrorAction SilentlyContinue | Where-Object { $_ -like 'FAIL|*' }).Count -gt 0) {
+        Show-WrapperLogs
+    }
     Remove-TestUsers
     if ($postgresService) {
         Stop-Service -Name $postgresService.Name -Force -ErrorAction SilentlyContinue

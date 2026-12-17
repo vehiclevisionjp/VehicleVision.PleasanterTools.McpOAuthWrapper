@@ -2,12 +2,12 @@
 # 使い方: pwsh drive.ps1 -Mode default|none|wrong [-Base http://localhost:18314] [-WrongUser '<COMPUTERNAME>\nosuchuser']
 #   default: 現在の Windows ユーザー（既定の資格情報。Negotiate/NTLM）
 #   none   : 資格情報なし（401 の挑戦だけを見る）
-#   wrong  : 存在しない ID と誤ったパスワード（NTLM）。実在の資格情報は使わない
-#   user   : 環境変数 WINLOGIN_USER（COMPUTER\user）と WINLOGIN_PASSWORD の資格情報（CI の使い捨てのローカル利用者。-Scheme で NTLM か Negotiate を選ぶ）
+#   wrong  : 存在しない ID と誤ったパスワード（Negotiate）。実在の資格情報は使わない
+#   user   : 環境変数 WINLOGIN_USER（COMPUTER\user）と WINLOGIN_PASSWORD の資格情報（CI の使い捨てのローカル利用者）
 # -PassThru を付けると、表示の代わりに結果（StartStatus・ReturnStatus・WwwAuthenticate・ConsentReached・UserShown・Alert）を返す（CI の ci.ps1 が使う）。
 # -Language は Accept-Language に付ける（画面の文言を固定する）。
 param([ValidateSet('default', 'none', 'wrong', 'user')][string]$Mode = 'default', [string]$Base = 'http://localhost:18314', [string]$WrongUser = "$env:COMPUTERNAME\nosuchuser",
-    [ValidateSet('Negotiate', 'NTLM')][string]$Scheme = 'Negotiate', [switch]$PassThru, [string]$Language = '')
+    [ValidateSet('Negotiate')][string]$Scheme = 'Negotiate', [switch]$PassThru, [string]$Language = '')
 $ErrorActionPreference = 'Stop'
 $handler = [System.Net.Http.HttpClientHandler]::new()
 $handler.AllowAutoRedirect = $false

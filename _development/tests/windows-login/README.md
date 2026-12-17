@@ -25,5 +25,5 @@ CI の `windows-login-tests`（手動起動の `heavy`）は、[ci.ps1](ci.ps1) 
 
 | 区分 | 内容 |
 | --- | --- |
-| CI で確かめる | Negotiate と NTLM の資格情報での成功、`COMPUTER\user` への解決、誤ったパスワード・存在しない利用者・資格情報なしの 401、Users に行がない利用者の拒否、`Windows:AllowedDomains`、`ConnectionAccess` の許可・拒否の規則、戻りの票・アンチフォージェリのない要求と、認証されない MCP の要求の拒否 |
+| CI で確かめる | Negotiate（ローカル利用者は SSPI が NTLM で認証する）での成功、`COMPUTER\user` への解決、誤ったパスワード・存在しない利用者・資格情報なしの 401、Users に行がない利用者の拒否、`Windows:AllowedDomains`、`ConnectionAccess` の許可・拒否の規則、戻りの票・アンチフォージェリのない要求と、認証されない MCP の要求の拒否 |
 | 実機に残す | Kerberos（SPN・チケット）、ドメインの識別子（`DOMAIN\user`、UPN）、AD のグループ（グループの許可・拒否）、IIS の Windows 認証、ドメイン参加環境、実際の Pleasanter と DB |
