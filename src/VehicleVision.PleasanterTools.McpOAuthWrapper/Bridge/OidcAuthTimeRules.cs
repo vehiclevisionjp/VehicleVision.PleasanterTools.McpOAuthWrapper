@@ -34,7 +34,8 @@ public static class OidcAuthTimeRules
             return "oidc_auth_time_invalid";
         }
 
-        var issued = DateTimeOffset.FromUnixTimeMilliseconds(issuedUnixMs);
+        // auth_time は秒の精度（切り捨て）で来るので、発行時刻も秒へ切り捨ててから比べる（同じ秒の認証を古いと誤判定しない）。
+        var issued = DateTimeOffset.FromUnixTimeSeconds(issuedUnixMs / 1000);
         var authenticated = DateTimeOffset.UnixEpoch.AddSeconds(seconds);
         if (authenticated <= issued - clockSkew)
         {
