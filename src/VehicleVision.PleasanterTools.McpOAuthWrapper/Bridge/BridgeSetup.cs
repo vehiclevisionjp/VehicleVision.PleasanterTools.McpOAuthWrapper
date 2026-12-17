@@ -149,7 +149,7 @@ public static class BridgeSetup
 
             builder.Services.AddScoped<PasswordLoginService>(provider => new PasswordLoginService(options,
                 provider.GetRequiredService<IPleasanterCredentialStore>(), provider.GetRequiredService<IPleasanterUserStore>(),
-                provider.GetService<ILdapAuthenticator>()));
+                provider.GetService<ILdapAuthenticator>(), provider.GetService<ILogger<PasswordLoginService>>()));
         }
         var redis = options.StateStore.Equals("Redis", StringComparison.OrdinalIgnoreCase);
         if (!redis && !options.StateStore.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))

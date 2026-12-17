@@ -39,7 +39,33 @@ public sealed class PasswordLoginOptions
     [System.Text.Json.Serialization.JsonIgnore]
     public bool FallsBackToLocal => Provider.Equals(LdapLocalProvider, StringComparison.OrdinalIgnoreCase);
 
-    internal Regex LoginIdRegex => new(LoginIdPattern, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
+    // 実行時（利用者の入力）の照合は短く保つ。悪意のあるパターン・入力で処理を占有させないため。
+    internal static readonly TimeSpan RuntimeMatchTimeout = TimeSpan.FromMilliseconds(50);
+
+    // 起動時の検査は固定の短い文字列だけを試す。制限時間は実時間なので、負荷でスレッドが待たされても落ちないよう秒の単位にする。
+    // 破局的なパターンは、この検査では一致しない短い入力のため、通っても実行時の短い制限時間で打ち切られる。
+    internal static readonly TimeSpan StartupMatchTimeout = TimeSpan.FromSeconds(10);
+
+    private (string Pattern, Regex Regex)? _runtimeRegex;
+
+    // 設定は起動後に変わらない前提で、パターンごとに 1 回だけ作って使い回す（テストなどで値が変わったときは作り直す）。
+    internal Regex LoginIdRegex
+    {
+        get
+        {
+            var cached = _runtimeRegex;
+            if (cached is { } c && c.Pattern == LoginIdPattern)
+            {
+                return c.Regex;
+            }
+
+            var created = new Regex(LoginIdPattern, RegexOptions.CultureInvariant, RuntimeMatchTimeout);
+            _runtimeRegex = (LoginIdPattern, created);
+            return created;
+        }
+    }
+
+    internal Regex CreateStartupLoginIdRegex() => new(LoginIdPattern, RegexOptions.CultureInvariant, StartupMatchTimeout);
 
     internal void Validate()
     {
@@ -48,9 +74,11 @@ public sealed class PasswordLoginOptions
             throw new InvalidOperationException("PasswordLogin の Provider は Local、LDAP、LDAP+Local のいずれかを指定してください。");
         }
 
+        Regex startup;
         try
         {
-            _ = LoginIdRegex.IsMatch("probe");
+            startup = CreateStartupLoginIdRegex();
+            _ = startup.IsMatch("probe");
         }
         catch (ArgumentException)
         {
@@ -58,8 +86,8 @@ public sealed class PasswordLoginOptions
         }
 
         // 空・制御文字・過大な長さ・フィルターの特殊文字を許す緩い指定は、入口の制限が無意味になるため拒否する。
-        if (!LoginIdPattern.StartsWith('^') || !LoginIdPattern.EndsWith('$') || LoginIdRegex.IsMatch("")
-            || LoginIdRegex.IsMatch("a\u0000") || LoginIdRegex.IsMatch("a*") || LoginIdRegex.IsMatch("a)(b") || LoginIdRegex.IsMatch("a\nb"))
+        if (!LoginIdPattern.StartsWith('^') || !LoginIdPattern.EndsWith('$') || startup.IsMatch("")
+            || startup.IsMatch("a\u0000") || startup.IsMatch("a*") || startup.IsMatch("a)(b") || startup.IsMatch("a\nb"))
         {
             throw new InvalidOperationException("PasswordLogin の LoginIdPattern は ^ と $ で全体に一致させ、空・制御文字・* ( ) を許さない指定にしてください。");
         }

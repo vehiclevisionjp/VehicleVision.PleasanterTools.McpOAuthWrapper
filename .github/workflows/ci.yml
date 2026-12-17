@@ -161,4 +161,27 @@ jobs:
       - name: 検証プログラムをビルドする
         run: dotnet build _development/tests/database-smoke/DatabaseSmoke.csproj --no-restore -c Release
       - name: 実 DB で検証する（起動待ちは検証プログラムが 60 秒まで行う）
-        run: dotnet _development/tests/database-smoke/bin/Release/net10.0/DatabaseSmoke.dll ${{ matrix.dbms }}
+        run: |
+          set +e
+          smoke() { dotnet _development/tests/database-smoke/bin/Release/net10.0/DatabaseSmoke.dll ${{ matrix.dbms }}; }
+          smoke
+          code=$?
+          if [ "$code" -eq 3 ]; then
+            # 起動待ちの時間切れ。コンテナの状態とログの末尾を残す（docker inspect は State だけを出し、環境変数は出さない）。
+            ids=$(docker ps -a --filter "ancestor=${{ matrix.image }}" -q)
+            docker ps -a --filter "ancestor=${{ matrix.image }}"
+            for id in $ids; do
+              docker inspect --format '{{json .State}}' "$id"
+              docker logs --tail 50 "$id" 2>&1
+            done
+            # コンテナが終了していた場合だけ 1 回起動し直して再試行する（起動時のクラッシュ対策。#359）。
+            for id in $ids; do
+              if [ "$(docker inspect --format '{{.State.Running}}' "$id")" = "false" ]; then
+                echo "コンテナが終了していたため、起動し直して 1 回だけ再試行します。"
+                docker start "$id"
+                smoke
+                code=$?
+              fi
+            done
+          fi
+          exit $code
