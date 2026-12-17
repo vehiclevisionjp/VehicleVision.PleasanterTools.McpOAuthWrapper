@@ -199,6 +199,15 @@ public sealed class AccessGate(BridgeOptions options, IPleasanterGroupStore grou
         return policies.Select(policy => new AccessEvaluator(policy, hierarchy).Evaluate(subject)).ToArray();
     }
 
+    /// <summary>流量制限の個別の上限（#258）用。所属するグループを入れ子の親まで展開して返す。上限を超えて確定できないときは null。</summary>
+    internal async Task<IReadOnlySet<int>?> ReadExpandedGroupsAsync(PleasanterUser user, CancellationToken cancellationToken)
+    {
+        var hierarchy = await HierarchyAsync(user.TenantId, cancellationToken);
+        var direct = await DirectAsync(user, cancellationToken);
+        var expansion = hierarchy.ExpandToAncestors(direct, rules.MaxGroupDepth, rules.MaxGroupCount);
+        return expansion.LimitExceeded ? null : expansion.GroupIds;
+    }
+
     private async Task<IReadOnlyCollection<int>> DirectAsync(PleasanterUser user, CancellationToken cancellationToken)
     {
         var ttl = TimeSpan.FromSeconds(rules.CacheSeconds);
