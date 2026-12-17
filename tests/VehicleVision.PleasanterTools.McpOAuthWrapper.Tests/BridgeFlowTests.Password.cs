@@ -468,6 +468,28 @@ public sealed partial class BridgeFlowTests
         => Assert.Throws<InvalidOperationException>(new PasswordLoginOptions { LoginIdPattern = pattern }.Validate);
 
     [Fact]
+    public void 起動時の検査の制限時間は実行時の照合と別で長い()
+    {
+        var options = new PasswordLoginOptions();
+        Assert.Equal(PasswordLoginOptions.RuntimeMatchTimeout, options.LoginIdRegex.MatchTimeout);
+        Assert.Equal(PasswordLoginOptions.StartupMatchTimeout, options.CreateStartupLoginIdRegex().MatchTimeout);
+        Assert.Equal(TimeSpan.FromMilliseconds(50), PasswordLoginOptions.RuntimeMatchTimeout);
+        Assert.True(PasswordLoginOptions.StartupMatchTimeout >= TimeSpan.FromSeconds(1));
+        Assert.Same(options.LoginIdRegex, options.LoginIdRegex);
+    }
+
+    [Fact]
+    public void 実行時の照合が時間切れになったら例外を漏らさず拒否する()
+    {
+        // 破局的なバックトラックのパターンは、起動時の検査の入力（どれも a の直後が ! 以外）では一致せず通る。
+        var login = new PasswordLoginOptions { LoginIdPattern = "^(a+)+$" };
+        login.Validate();
+        var service = new PasswordLoginService(new BridgeOptions { PasswordLogin = login }, null!, null!, null);
+        Assert.True(service.IsAcceptableInput("aaaa", "x"));
+        Assert.False(service.IsAcceptableInput(new string('a', 40) + "!", "x"));
+    }
+
+    [Fact]
     public void LDAPの検索用アカウントはパスワードなしでは設定できない()
     {
         var ldap = new PasswordLdapOptions { LdapSearchRoot = "ldaps://h/dc=x", LdapSyncUser = "cn=svc,dc=x" };

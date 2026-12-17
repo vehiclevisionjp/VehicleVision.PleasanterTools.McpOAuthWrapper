@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
@@ -17,7 +18,7 @@ public sealed record PasswordLoginResult(PasswordLoginStatus Status, PleasanterU
 
 // ID／パスワードモードの検証。パスワードは引数としてだけ受け、検証の直後に参照を手放す（フィールドに保持しない）。
 public sealed class PasswordLoginService(BridgeOptions options, IPleasanterCredentialStore credentials, IPleasanterUserStore users,
-    ILdapAuthenticator? ldap)
+    ILdapAuthenticator? ldap, ILogger<PasswordLoginService>? logger = null)
 {
     private readonly PasswordLoginOptions _settings = options.PasswordLogin;
 
@@ -27,8 +28,24 @@ public sealed class PasswordLoginService(BridgeOptions options, IPleasanterCrede
     public static string Hash(string password) => Convert.ToHexStringLower(SHA512.HashData(Encoding.UTF8.GetBytes(password)));
 
     // 入口の確認（空・過大・許可文字外を拒否）。
-    public bool IsAcceptableInput(string? loginId, string? password) => !string.IsNullOrEmpty(loginId) && !string.IsNullOrEmpty(password)
-        && password.Length <= MaxPasswordLength && !loginId.Any(char.IsControl) && _settings.LoginIdRegex.IsMatch(loginId);
+    // 照合が時間切れになった場合は、例外を漏らさず拒否する（ログイン失敗と同じ見せ方。ID の値はログに出さない）。
+    public bool IsAcceptableInput(string? loginId, string? password)
+    {
+        if (string.IsNullOrEmpty(loginId) || string.IsNullOrEmpty(password) || password.Length > MaxPasswordLength || loginId.Any(char.IsControl))
+        {
+            return false;
+        }
+
+        try
+        {
+            return _settings.LoginIdRegex.IsMatch(loginId);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            logger?.LogWarning("ログイン ID の照合が制限時間を超えたため、入力を拒否しました（分類: 照合の時間切れ）。");
+            return false;
+        }
+    }
 
     public async Task<PasswordLoginResult> AuthenticateAsync(string loginId, string password, CancellationToken cancellationToken)
     {
