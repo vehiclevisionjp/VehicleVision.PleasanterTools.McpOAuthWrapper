@@ -41,6 +41,7 @@ public sealed class TotpOptions
 public static class TotpConfigCheck
 {
     private static readonly string[] Keys = ["Enabled", "Required", "DriftSteps", "MaxAttemptsPerUser", "MaxAttemptsPerIp"];
+    private static readonly string[] PasswordKeys = ["Enabled", "AllowUnregistered"];
 
     public static void Validate(IConfiguration general)
     {
@@ -59,6 +60,20 @@ public static class TotpConfigCheck
             else if (key is "DriftSteps" or "MaxAttemptsPerUser" or "MaxAttemptsPerIp" && !int.TryParse(child.Value, out _))
             {
                 problems.Add($"Totp:{key} が整数ではありません。");
+            }
+        }
+
+        // ID／パスワードモードの 2 段階目（#239）。綴りの違う項目が既定値（無効・拒否）へ倒れて意図とずれる事故を防ぐ。
+        foreach (var child in general.GetSection("PasswordLogin:Totp").GetChildren())
+        {
+            var key = PasswordKeys.FirstOrDefault(x => x.Equals(child.Key, StringComparison.OrdinalIgnoreCase));
+            if (key is null)
+            {
+                problems.Add($"PasswordLogin:Totp:{child.Key} は未知の項目です。");
+            }
+            else if (!bool.TryParse(child.Value, out _))
+            {
+                problems.Add($"PasswordLogin:Totp:{key} が true または false ではありません。");
             }
         }
 

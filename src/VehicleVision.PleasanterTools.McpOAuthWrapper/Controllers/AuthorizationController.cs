@@ -63,7 +63,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
                 return Reject(Errors.AccessDenied);
             }
 
-            if (identity.LoginMode == BridgeOptions.ApiKeyMode && options.Totp.Enabled && !identity.TotpVerified)
+            if (!TotpSatisfied(identity.LoginMode, identity.TotpVerified, identity.TotpWaived))
             {
                 return Reject(Errors.AccessDenied);
             }
@@ -322,14 +322,20 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
 
         logger.LogInformation("パスワードログインを確認しました（UserId {UserId}、経路 {Route}）。", user.UserId, result.Route);
+        // TOTP の 2 段階目が有効なら、同意の前にコードの入力を挟む（AuthorizationController.Totp.cs）。
+        if (options.PasswordTotpEnabled)
+        {
+            return await PasswordTotpStepAsync(info, user, cancellationToken);
+        }
+
         return await ConsentViewAsync(info, user, BridgeOptions.IdPassMode, cancellationToken);
     }
 
     private async Task<IActionResult> ConsentViewAsync(AuthorizationInfo info, PleasanterUser user,
-        string mode, CancellationToken cancellationToken, bool totpVerified = false, string provider = "")
+        string mode, CancellationToken cancellationToken, bool totpVerified = false, string provider = "", bool totpWaived = false)
     {
-        // 2 段階目を通っていない API キーのログインは、同意へ進ませない。
-        if (mode == BridgeOptions.ApiKeyMode && options.Totp.Enabled && !totpVerified)
+        // 2 段階目を通っていない API キー・ID／パスワードのログインは、同意へ進ませない。
+        if (!TotpSatisfied(mode, totpVerified, totpWaived))
         {
             return View("Consent", ViewFor(info, text["LoginFailed"].Value));
         }
@@ -347,7 +353,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         await state.CreateConsentAsync(nonce, cancellationToken);
         // 本人のキーだけを使うため、KeyOwnerId は常に本人。トークンの claim（key_owner_*）は、発行済みのトークンとの互換のために残す。
         var approved = new ApprovedIdentity(user.TenantId, user.UserId, user.UserId,
-            McpProxy.Stamp(user.ApiKey), McpProxy.Stamp(user.ApiKey), Hash(new Uri("http://localhost" + info.AuthorizationUrl).Query), nonce, mode, totpVerified, provider);
+            McpProxy.Stamp(user.ApiKey), McpProxy.Stamp(user.ApiKey), Hash(new Uri("http://localhost" + info.AuthorizationUrl).Query), nonce, mode, totpVerified, provider, totpWaived);
         return View("Consent", ViewFor(info) with
         {
             ActionUrl = CultureUrl("/account/consent"), Ticket = Protect(approved), LoginId = user.LoginId,
@@ -392,7 +398,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
         else if (identity.LoginMode == BridgeOptions.IdPassMode)
         {
-            if (!options.UsesPasswordLogin)
+            if (!options.UsesPasswordLogin || !TotpSatisfied(identity.LoginMode, identity.TotpVerified, identity.TotpWaived))
             {
                 await state.ConsumeConsentAsync(identity.Nonce, cancellationToken);
                 return BadRequest();
@@ -580,7 +586,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
     private ForbidResult Reject(string error) => Forbid(new AuthenticationProperties(new Dictionary<string, string?>
     { [OpenIddictServerAspNetCoreConstants.Properties.Error] = error }), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     private sealed record ApprovedIdentity(int TenantId, int UserId, int KeyOwnerId, string ApiKeyStamp, string KeyOwnerStamp, string RequestHash, string Nonce,
-        string LoginMode = BridgeOptions.ApiKeyMode, bool TotpVerified = false, string Provider = "");
+        string LoginMode = BridgeOptions.ApiKeyMode, bool TotpVerified = false, string Provider = "", bool TotpWaived = false);
     // Attempt は Pleasanter のログインへ転送した回数。Cookie が届かない構成での転送の繰り返しを止める。
     private sealed record AuthorizationInfo(string AuthorizationUrl, string RedirectUri, string ClientName, int Attempt = 0);
 }
