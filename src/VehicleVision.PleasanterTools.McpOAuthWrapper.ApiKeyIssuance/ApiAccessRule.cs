@@ -3,7 +3,6 @@ using System.Text.Json;
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuance;
 
 /// <summary>API を使えるかの判定に使う Users と Tenants の値（SELECT だけで読む）。キーの値は含まない。</summary>
-/// <param name="TenantFound">Tenants に行があるか。</param>
 /// <param name="UserTimeZone">Users.TimeZone（本体の時刻帯の ID）。</param>
 /// <param name="ContractDeadline">Tenants.ContractDeadline。</param>
 public sealed record ApiAccessFacts(
@@ -12,7 +11,6 @@ public sealed record ApiAccessFacts(
     bool AllowApi,
     string? UserSettings,
     string? UserTimeZone,
-    bool TenantFound,
     bool TenantDisableApi,
     string? TenantContractSettings,
     DateTime? ContractDeadline);
@@ -21,7 +19,6 @@ public sealed record ApiAccessFacts(
 public enum ApiAccessVerdict
 {
     Allowed,
-    TenantNotFound,
     ContractExpired,
     ContractApiDisabled,
     Disabled,
@@ -38,6 +35,8 @@ public enum ApiAccessVerdict
 /// 3) 無効・ロックアウト: Context.cs:505-509（API キーでの利用者の検索の条件）
 /// 4) 利用者・テナント・全体の API 禁止: Libraries/Settings/UserSettings.cs:102-108
 ///    （(!(全体の DisableApi || テナントの DisableApi) || Users.AllowApi) && UserSettings の DisableApi != true）
+/// 5) テナントの行がない利用者は拒否しない: Context.cs:600-647（行がなければ既定値のまま進む）。呼び出し側は、行がないとき
+///    TenantDisableApi=false・TenantContractSettings=null・ContractDeadline=null（契約なし・期限なし・DisableApi 偽）を渡す（#398）。
 /// 本体のパラメーター（Api.Enabled、User.json の DisableApi、特権利用者、保護テナント）はラッパーにないため、本体の既定値
 /// （API 有効、全体の禁止なし、特権利用者なし、保護テナントなし）で判定する。ログインの利用期限（LoginExpiration）は、本体が API キーの要求では見ないため、ここでは見ない。
 /// </summary>
@@ -50,11 +49,6 @@ public static class ApiAccessRule
     /// <param name="defaultTimeZone">利用者の時刻帯がない・読めないときの時刻帯（本体のサーバーの時刻帯。ラッパーでは DatabaseTimeZoneId）。</param>
     public static ApiAccessVerdict Evaluate(ApiAccessFacts facts, DateTime utcNow, TimeZoneInfo defaultTimeZone)
     {
-        if (!facts.TenantFound)
-        {
-            return ApiAccessVerdict.TenantNotFound;
-        }
-
         if (facts.ContractDeadline is { } deadline && deadline >= MinTime && deadline <= MaxTime
             && deadline < TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), UserTimeZone(facts.UserTimeZone, defaultTimeZone)))
         {

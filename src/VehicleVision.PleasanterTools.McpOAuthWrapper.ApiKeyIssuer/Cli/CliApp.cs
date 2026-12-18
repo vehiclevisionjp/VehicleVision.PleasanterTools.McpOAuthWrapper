@@ -413,7 +413,6 @@ internal sealed class CliApp(CliEnvironment env)
         ExclusionReason.LoginExpired => "loginExpired",
         ExclusionReason.ApiDisabled => "apiDisabled",
         ExclusionReason.RuleDenied => "ruleDenied",
-        ExclusionReason.TenantNotFound => "tenantNotFound",
         ExclusionReason.ContractExpired => "contractExpired",
         ExclusionReason.ContractApiDisabled => "contractApiDisabled",
         _ => "groupLimitExceeded"

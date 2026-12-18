@@ -241,11 +241,10 @@ public sealed partial class BridgeFlowTests
     // 本体と McpServer の判定: テナントの DisableApi は利用者の AllowApi で上書きでき、利用者の DisableApi・契約の期限と Api は上書きできない。
     [Theory]
     [InlineData("UPDATE Tenants SET DisableApi = 1")]
-    [InlineData("DELETE FROM Tenants")]
     [InlineData("UPDATE Tenants SET ContractDeadline = '2020-01-01 00:00:00'")]
     [InlineData("UPDATE Tenants SET ContractSettings = '{\"Api\":false}'")]
     [InlineData("UPDATE Users SET AllowApi = 1; UPDATE Tenants SET ContractSettings = '{\"Api\":false}'")]
-    public async Task 自動発行はテナントや契約でAPIが禁止か行がなければ発行しない(string sql)
+    public async Task 自動発行はテナントや契約でAPIが禁止なら発行しない(string sql)
     {
         var store = new SqliteKeyStore();
         using var factory = AutoIssueFactory(store);
@@ -260,9 +259,10 @@ public sealed partial class BridgeFlowTests
     }
 
     [Theory]
+    [InlineData("DELETE FROM Tenants")]
     [InlineData("UPDATE Users SET AllowApi = 1; UPDATE Tenants SET DisableApi = 1")]
     [InlineData("UPDATE Tenants SET ContractDeadline = '2099-01-01 00:00:00', ContractSettings = '{\"Api\":true}'")]
-    public async Task 自動発行はテナントの禁止を利用者のAllowApiで上書きでき期限内の契約では発行する(string sql)
+    public async Task 自動発行はテナントの行がなくても本体と同じく発行しテナントの禁止はAllowApiで上書きでき期限内の契約でも発行する(string sql)
     {
         var store = new SqliteKeyStore();
         using var factory = AutoIssueFactory(store);

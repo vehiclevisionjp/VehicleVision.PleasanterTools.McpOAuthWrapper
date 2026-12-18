@@ -237,7 +237,7 @@ public sealed class CliTests
             Assert.Equal(1, json.RootElement.GetProperty("excluded").GetProperty("apiDisabled").GetInt32());
         }
 
-        foreach (var (tenant, name) in new[] { (null, "tenantNotFound"), (new TenantRow(false, "{\"Api\":false}", null), "contractApiDisabled"),
+        foreach (var (tenant, name) in new[] { (new TenantRow(false, "{\"Api\":false}", null), "contractApiDisabled"),
             (new TenantRow(false, null, new DateTime(2026, 1, 1)), "contractExpired") })
         {
             using var other = new CliHarness(users);
@@ -247,6 +247,17 @@ public sealed class CliTests
             Assert.Empty(json.RootElement.GetProperty("targetUserIds").EnumerateArray());
             Assert.Equal(2, json.RootElement.GetProperty("excluded").GetProperty(name).GetInt32());
         }
+    }
+
+    [Fact]
+    public async Task テナントの行がない既定テナントの利用者も発行の対象になる()
+    {
+        using var h = new CliHarness([User(1), User(2, allowApi: true)]);
+        h.Directory.Tenant = null;
+        Assert.Equal(0, await h.RunAsync(h.Issue("--json")));
+        using var json = JsonDocument.Parse(h.Stdout.ToString());
+        Assert.Equal([1, 2], json.RootElement.GetProperty("targetUserIds").EnumerateArray().Select(e => e.GetInt32()));
+        Assert.False(json.RootElement.GetProperty("excluded").TryGetProperty("tenantNotFound", out _));
     }
 
     [Fact]
@@ -489,7 +500,7 @@ public sealed class CliTests
     [InlineData("[1]", false)]
     public void 利用者のAPI禁止を判定する(string? settings, bool expected)
     {
-        var facts = new ApiAccessFacts(false, false, false, settings, null, true, false, null, null);
+        var facts = new ApiAccessFacts(false, false, false, settings, null, false, null, null);
         Assert.Equal(expected ? ApiAccessVerdict.ApiDisabled : ApiAccessVerdict.Allowed, ApiAccessRule.Evaluate(facts, DateTime.UtcNow, TimeZoneInfo.Utc));
     }
 
@@ -506,7 +517,7 @@ public sealed class CliTests
     public void テナントと契約と利用者のAPI可否を本体と同じ順に判定する(bool tenantDisableApi, bool allowApi, string? userSettings,
         string? contractSettings, string? deadline, ApiAccessVerdict expected)
     {
-        var facts = new ApiAccessFacts(false, false, allowApi, userSettings, null, true, tenantDisableApi, contractSettings,
+        var facts = new ApiAccessFacts(false, false, allowApi, userSettings, null, tenantDisableApi, contractSettings,
             deadline is null ? null : DateTime.Parse(deadline, System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(expected, ApiAccessRule.Evaluate(facts, CliHarness.Now, TimeZoneInfo.Utc));
     }
@@ -516,7 +527,7 @@ public sealed class CliTests
     {
         // 期限は時刻帯の現地時刻で、UTC の 12:00 は東京では 21:00。期限 20:00 は過ぎている。
         var tokyo = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo");
-        var facts = new ApiAccessFacts(false, false, false, null, "Asia/Tokyo", true, false, null, new DateTime(2026, 11, 30, 20, 0, 0));
+        var facts = new ApiAccessFacts(false, false, false, null, "Asia/Tokyo", false, null, new DateTime(2026, 11, 30, 20, 0, 0));
         Assert.Equal(ApiAccessVerdict.ContractExpired, ApiAccessRule.Evaluate(facts, CliHarness.Now, TimeZoneInfo.Utc));
         Assert.Equal(ApiAccessVerdict.Allowed, ApiAccessRule.Evaluate(facts with { UserTimeZone = null }, CliHarness.Now, TimeZoneInfo.Utc));
         Assert.Equal(ApiAccessVerdict.ContractExpired, ApiAccessRule.Evaluate(facts with { UserTimeZone = null }, CliHarness.Now, tokyo));

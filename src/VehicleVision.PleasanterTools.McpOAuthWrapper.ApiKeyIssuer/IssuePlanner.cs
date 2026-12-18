@@ -13,7 +13,6 @@ public enum ExclusionReason
     ApiDisabled,
     RuleDenied,
     GroupLimitExceeded,
-    TenantNotFound,
     ContractExpired,
     ContractApiDisabled
 }
@@ -33,7 +32,7 @@ public static class IssuePlanner
 {
     private static readonly DateTime Epoch = new(1900, 1, 1);
 
-    /// <param name="tenant">Tenants の行（なければ null で、全員を外す）。</param>
+    /// <param name="tenant">Tenants の行（なければ null。本体と同じく、契約なし・期限なし・DisableApi 偽として判定する）。</param>
     /// <param name="utcNow">現在（UTC）。</param>
     /// <param name="databaseTimeZone">DB の時刻帯（ログインの利用期限の比較と、利用者の時刻帯がないときの契約の期限の比較に使う）。</param>
     public static IssuePlan Plan(int tenantId, IReadOnlyList<UserRow> users, TenantRow? tenant, GroupDirectory groups,
@@ -100,11 +99,9 @@ public static class IssuePlanner
         }
 
         var facts = new ApiAccessFacts(user.Disabled, user.Lockout, user.AllowApi, user.UserSettings, user.TimeZone,
-            tenant is not null, tenant?.DisableApi ?? false, tenant?.ContractSettings, tenant?.ContractDeadline);
+            tenant?.DisableApi ?? false, tenant?.ContractSettings, tenant?.ContractDeadline);
         switch (ApiAccessRule.Evaluate(facts, utcNow, databaseTimeZone))
         {
-            case ApiAccessVerdict.TenantNotFound:
-                return ExclusionReason.TenantNotFound;
             case ApiAccessVerdict.ContractExpired:
                 return ExclusionReason.ContractExpired;
             case ApiAccessVerdict.ContractApiDisabled:
