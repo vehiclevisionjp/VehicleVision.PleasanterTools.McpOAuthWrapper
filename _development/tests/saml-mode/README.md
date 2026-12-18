@@ -26,6 +26,12 @@ VV=vv255 BASE=http://localhost:18255 PLAYWRIGHT_CORE=$W/browser/node_modules/pla
 export PLAYWRIGHT_CORE=$W/browser/node_modules/playwright-core
 node _development/tests/saml-mode/e2e.cjs $W flow                # 通し確認
 node _development/tests/saml-mode/e2e.cjs $W unsigned            # アサーションの署名なしを拒否すること
+node _development/tests/saml-mode/e2e.cjs $W bind                # 完了の票の Cookie 結び付け（#330）
+node _development/tests/saml-mode/e2e.cjs $W recent-off          # 認証の新しさ（#332）が無効（既定）のとき、再認証されないこと
+
+# 認証の新しさ（Saml:ForceReauthentication と RequireRecentAuthentication を有効にして起動し直す）
+SAML_EXTRA_JSON=',"ForceReauthentication":true,"RequireRecentAuthentication":true' bash _development/tests/saml-mode/up.sh $W wrapper
+node _development/tests/saml-mode/e2e.cjs $W recent-on           # ForceAuthn で再認証され、AuthnInstant の検証を通ること
 
 # 鍵のローテーション（最小の間隔を 1 分にして起動し直す。約 3 分）
 SAML_EXTRA_JSON=',"MinimumRefreshMinutes":1' bash _development/tests/saml-mode/up.sh $W wrapper
@@ -49,3 +55,8 @@ bash _development/tests/saml-mode/up.sh $W down
 
 `idp-mode` と同じく、Keycloak はラッパーと同じネットワークの名前空間を共有します。ブラウザーとラッパーの両方から、同じ URL（`http://localhost:18256/realms/vv255`）で IdP に届くため、IdP の EntityID と SSO の URL を 1 つにできます。
 SAML クライアントは Keycloak に 2 つ（ルート用とサブパス用）作ります。EntityID は `{Issuer}account/saml/metadata`（ラッパーの既定）です。
+
+## 注意
+
+- `bind` は、ACS の応答（302）を受けて完了の URL を控え、ブラウザーには無害な転送先を返します。HTTP の構成では Cookie の SameSite は常に Lax で、SAML が使う `SameSite=None` は HTTPS のときだけ付くため、ここでは確かめられません
+- `recent-on` は Keycloak が `ForceAuthn` に従うことに依存します（Keycloak 26.4 で確認）。古い `AuthnInstant` の拒否は Docker では作れず、単体試験だけで確かめます

@@ -97,3 +97,7 @@ API キーモード（上記）と同じ検証部を、ID／パスワードモ�
 - **Pleasanter 本体の実機（パスワードのログイン → 本体の登録の画面を通した `SecretKey` での照合）では確認していません。** LDAP の実サーバーとの組み合わせ、各 DBMS・Redis も同じです
 - 本体の `DisableSecondaryAuthentication`・`EnableSecondaryAuthentication` などの利用者ごとのフラグ、`Mode` は読みません。運用で `AllowUnregistered` と合わせる必要があります
 - 同意の確定の時点で登録状況を読み直していません（票の短い有効期間に依存します）
+
+## Docker の通し確認への追加（Issue #372 段階2、2026-12-18）
+
+ID／パスワードモードの `Enabled`・`AllowUnregistered` を、実機の Pleasanter（PostgreSQL）の `Users` を使う Docker の通し確認（`run.sh password-mode` の `totp`）に加えました。結果と、確かめていないことは [パスワードモードの検証記録](パスワードモードの検証記録.md) の同日の節にあります。上の「未確認（ID／パスワードモード）」のうち、Pleasanter 本体の登録の画面を通した `SecretKey` での照合は、引き続き未確認です（種を SQL で直接入れています）。

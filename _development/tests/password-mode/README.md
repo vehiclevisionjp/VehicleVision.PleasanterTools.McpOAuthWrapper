@@ -33,6 +33,8 @@ node _development/tests/password-mode/e2e.cjs $W pg local     # ローカルの�
 node _development/tests/password-mode/e2e.cjs $W pg limit     # 試行制限
 node _development/tests/password-mode/e2e.cjs $W pg apikey    # API キーモード（#238）。Trace ログ・状態に API キーが残らないこと
 node _development/tests/password-mode/e2e.cjs $W pg ldap      # LDAP・LDAP+Local・StartTLS・証明書の検証・LDAP の停止中（ldap-up.sh の後。LDAP コンテナの停止と起動を伴う）
+node _development/tests/password-mode/e2e.cjs $W pg totp      # PasswordLogin:Totp の Enabled・AllowUnregistered（#239）。TOTP 用の最小権限のロール（vv216_totp）を使う
+node _development/tests/password-mode/e2e.cjs $W pg config    # 起動時の設定の検査（#352）。綴りの違うキー・型違いで起動を拒否し、正しい設定なら起動する（ラッパーのコンテナを起動し直す）
 
 # 6. LDAP への接続の自動試験（実機の OpenLDAP。LDAP コンテナを再起動したら、$W/ldap-ports.env の公開ポートを直す）
 MCP_TEST_LDAP_DIR=$(pwd)/$W dotnet test -c Release tests/VehicleVision.PleasanterTools.McpOAuthWrapper.Tests --filter "FullyQualifiedName~LdapIntegrationTests"
@@ -46,4 +48,6 @@ bash _development/tests/password-mode/down.sh
 - 試験用の環境にだけ実行します。利用者の作成・権限の付与を行うため、既存・本番の DB へ向けてはいけません
 - `e2e.cjs` は、ラッパーの OAuth の入口の制限（接続元ごとに 1 分 30 回）に当たったとき、待ってやり直します
 - SQL Server のコンテナには Full-Text Search が入っておらず、CodeDefiner が全文検索の設定でエラーを 1 件出しますが、この試験には影響しません
+- `totp` の TOTP の種は乱数で作り、コードは試験側で計算します（種・コードは出力しません）。実際の認証アプリでのコードは確かめません
+- `config` は、設定の誤りで起動を拒否するとき、終了コードが 0 以外であることと、ログに項目名の分類が残ることを確かめます。型違い（`Enabled` に真偽値でない値）は、設定のバインダーの例外が検査より先に出て、メッセージに値が含まれるため、値が出ないことは確かめません（製品側の課題。検証記録に残しました）
 - 出力・記録にパスワード・ハッシュ・キーの値は含めません（検証は、ログ・OAuth の状態・トークンの応答を grep して 0 件を確認します）
