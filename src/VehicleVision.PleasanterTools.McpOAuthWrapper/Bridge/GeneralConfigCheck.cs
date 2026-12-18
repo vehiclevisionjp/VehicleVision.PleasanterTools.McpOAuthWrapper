@@ -28,7 +28,7 @@ public static class GeneralConfigCheck
         ("PreviousSigningCertificateCloud", ConfigKind.Section), ("PreviousEncryptionCertificateCloud", ConfigKind.Section),
         ("CertificatePassword", ConfigKind.Text), ("AllowDevelopmentHttp", ConfigKind.Bool),
         ("TrustedProxyAddresses", ConfigKind.List), ("TrustedProxyNetworks", ConfigKind.List), ("ForwardLimit", ConfigKind.Int),
-        ("AllowedOrigins", ConfigKind.List), ("Clients", ConfigKind.Section), ("AllowedRedirectUris", ConfigKind.List),
+        ("AllowedOrigins", ConfigKind.List), ("EnableCors", ConfigKind.Bool), ("Clients", ConfigKind.Section), ("AllowedRedirectUris", ConfigKind.List),
         ("AllowDynamicClientRegistration", ConfigKind.Bool), ("MaxDynamicClients", ConfigKind.Int),
         ("LoginModes", ConfigKind.List), ("PleasanterSession", ConfigKind.Section), ("PasswordLogin", ConfigKind.Section),
         ("ConnectionAccess", ConfigKind.Section), ("Oidc", ConfigKind.Section), ("Windows", ConfigKind.Section),
