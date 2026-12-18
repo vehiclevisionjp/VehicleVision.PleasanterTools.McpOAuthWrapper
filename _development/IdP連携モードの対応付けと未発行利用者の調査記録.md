@@ -158,10 +158,12 @@ Pleasanter の `Users.ScimExternalId` は、管理者が Users の編集画面�
 | 条件付き更新（`UPDATE Users SET ApiKey = @apiKey WHERE TenantId = @tenant AND UserId = @userId AND (ApiKey IS NULL OR ApiKey = '')`、更新 1 行なら成功。キーはパラメーターで渡す） | `Data/AdoDatabase.cs` の `AdoApiKeyStore.TrySetAsync`（L144-L162）、インターフェース `IApiKeyStore`（`Data/Models.cs` L85-L90） | 型は `public` で、サービスと同じ DB ドライバーの版を使う。ただし**プロジェクトが `Exe`（`apikey-issuer`）で、クラスライブラリーに分かれていない**。サービスから参照するには、共通部分を別のライブラリーへ切り出す必要がある（`ApiKeyIssuer.csproj`） |
 | キーの生成（暗号用の乱数、128 文字の小文字の 16 進） | `ApiKeyGenerator.cs`（L9-L13） | そのまま呼べる |
 | 書き込み用の資格情報 | `IssuerConfig.cs`（ツール専用の設定ファイル。サービスの設定に入れない前提） | **サービスの環境に置くことになる**（案 2 の本質）。別の資格情報（`ApiKey` 列の `UPDATE` と、条件に使う `TenantId`・`UserId`・`ApiKey` の `SELECT` だけ。検証記録の「権限の最小化で分かったこと」）にしても、サービスのプロセスが持つ |
-| 書く列 | `Users.ApiKey` だけ（`UpdatedTime`・`Updator`・`Ver`・履歴・`Statuses` は変えない） | 本体の `createapikey` と副作用が違う（3-4） |
+| 書く列 | `Users.ApiKey` だけ（`UpdatedTime`・`Updator`・`Ver`・履歴・`Statuses` は変えない）。※ 調査の時点の記述。#388 で McpServer と同じく `UpdatedTime` も書くことにした | 本体の `createapikey` と副作用が違う（3-4） |
 | 証左のログ（`issued`・`skipped`・`failed`、誰の・いつ・どの方式で。キーを残さない） | `AuditLog.cs`（L15-L90）、`IssueRunner.cs`（L19-L62） | `AuditLog` はファイルへの追記で、書けなければ実行を止める（`AuditWriteException`）。サービスでは、同じ保証（書けなければ発行しない）を持つ出力先を決める必要がある。`IssueRunner` は計画（`IssuePlan`）に基づく一括処理で、1 人分の発行には向かない（`TrySetAsync` と監査の書き込みを組み替える必要がある） |
 
 つまり**呼べるのは条件付き更新・キー生成までで、そのまま呼べる形ではない**。切り出し（ライブラリー化）、1 人分の発行の入口、監査の出力先の決定が要る。切り出しは大きな作業ではないが、規約を変えるほうが本題である。
+
+（追記 2026-12-18: #388 で、規約 7 の特例 2(c) を足し、共通部分をクラスライブラリー `...ApiKeyIssuance` へ切り出して、1 人分の発行の入口（`ApiKeyIssueCore`）と証左の書き込みを置いた。この節の記述は、調査時点の状態のまま残す。）
 
 ### 3-3. 規約をどう変えることになるか
 

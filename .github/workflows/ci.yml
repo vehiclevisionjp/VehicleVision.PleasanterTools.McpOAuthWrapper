@@ -300,6 +300,7 @@ jobs:
     env:
       SMOKE_ADMIN_PASSWORD: Vv1!ci0dummy0admin0password
       SMOKE_READER_PASSWORD: Vv2!ci0dummy0reader0password
+      SMOKE_ISSUER_PASSWORD: Vv3!ci0dummy0issuer0password
       SMOKE_PORT: ${{ matrix.port }}
     steps:
       - uses: actions/checkout@v7

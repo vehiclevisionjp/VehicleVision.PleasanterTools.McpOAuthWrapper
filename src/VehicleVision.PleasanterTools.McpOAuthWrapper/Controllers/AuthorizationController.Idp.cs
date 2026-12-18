@@ -113,7 +113,7 @@ public sealed partial class AuthorizationController
             return View("Consent", ViewFor(info, text[failedKey].Value));
         }
 
-        if (string.IsNullOrWhiteSpace(user.ApiKey))
+        if (string.IsNullOrWhiteSpace(user.ApiKey) && !options.AutoIssueApiKey.Enabled)
         {
             logger.LogInformation("{Route} のログインを確認しましたが、API キーが未発行です（ID {ProviderId}、UserId {UserId}）。", label, providerId, user.UserId);
             return View("Consent", ViewFor(info, text[missingKeyKey].Value));

@@ -80,9 +80,9 @@ public sealed partial class AuthorizationController
         }
 
         var user = result.User!;
-        if (string.IsNullOrWhiteSpace(user.ApiKey))
+        if (string.IsNullOrWhiteSpace(user.ApiKey) && !options.AutoIssueApiKey.Enabled)
         {
-            // この経路には Pleasanter の Cookie がなく、createapikey は使えない。
+            // この経路には Pleasanter の Cookie がなく、createapikey は使えない（自動発行が有効なら ConsentViewAsync で発行する）。
             logger.LogInformation("Windows ログインを確認しましたが、API キーが未発行です（UserId {UserId}）。", user.UserId);
             return View("Consent", ViewFor(info, text["MissingKeyWindows"].Value));
         }

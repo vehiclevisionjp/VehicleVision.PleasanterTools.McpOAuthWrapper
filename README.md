@@ -30,7 +30,7 @@ OAuth の署名用・暗号化用証明書は、未指定の場合に有効期�
 3. 接続する AI アプリと使用するアカウントを確認し、利用を許可します。
 4. AI アプリへ戻ると、Pleasanter の MCP 機能を利用できます。
 
-API キーは接続時の認証に使い、ラッパーには保存しません。MCP 通信のたびに Pleasanter の Users テーブルから読み取ります。キーが未発行のアカウントはログインできません。先に Pleasanter で発行してください。多くの利用者へまとめて発行したい管理者は、別プロセスの [API キーの一括発行ツール](_documents/APIキーの一括発行ツール.md)（`apikey-issuer`）を使えます。キーの削除・再発行後は古い OAuth トークンを利用できないため、新しいキーで再接続します。
+API キーは接続時の認証に使い、ラッパーには保存しません。MCP 通信のたびに Pleasanter の Users テーブルから読み取ります。キーが未発行のアカウントはログインできません。先に Pleasanter で発行してください。Windows・ID／パスワード・OIDC・SAML のログインでは、管理者が設定で有効にすると、キーのない利用者にログイン中に自動で発行できます（既定は無効。[導入手順 第 20 節](_documents/導入手順.md#20-ログイン中の-api-キーの自動発行autoissueapikey388)）。多くの利用者へまとめて発行したい管理者は、別プロセスの [API キーの一括発行ツール](_documents/APIキーの一括発行ツール.md)（`apikey-issuer`）を使えます。キーの削除・再発行後は古い OAuth トークンを利用できないため、新しいキーで再接続します。
 
 入力した API キーの持ち主を、本人として識別します。共通のアカウントで接続したい場合は、Pleasanter に共通用のアカウントを作り、その API キーで接続します（識別・操作の主体はそのアカウントになり、利用者個人は識別できません。手順は [導入手順](_documents/導入手順.md)）。
 
@@ -46,7 +46,7 @@ MCP の「Pleasanter ログイン再利用」でも本人確認は Cookie で行
 
 ## API キーの一括発行ツール（管理者向け）
 
-キーが未発行の利用者へ、管理者が許可・拒否リストに沿って一括で発行する CLI です（`src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer`）。ラッパーのサービスとは別のプロセスで、ラッパーの動作中は DB を読み取り専用のままにします。既定は予行（対象の件数と利用者 ID を出すだけ）で、実行には `--execute` と件数の確認（`--expect-count`）が要ります。書き込み用の資格情報は、`Users.ApiKey` の更新だけを許す専用のものを、実行のときだけ環境変数または標準入力で渡します。リリース ZIP には含まれず、NuGet などでも公開していません。手順・権限の例・監査ログは [API キーの一括発行ツール](_documents/APIキーの一括発行ツール.md)、ビルドとテストは [開発者向けガイド](_documents/開発ガイド.md) を参照してください。
+キーが未発行の利用者へ、管理者が許可・拒否リストに沿って一括で発行する CLI です（`src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer`）。ラッパーのサービスとは別のプロセスで、ラッパーの動作中は DB を読み取り専用のままにします。既定は予行（対象の件数と利用者 ID を出すだけ）で、実行には `--execute` と件数の確認（`--expect-count`）が要ります。書き込み用の資格情報は、`Users` の `ApiKey` と `UpdatedTime` の更新だけを許す専用のものを、実行のときだけ環境変数または標準入力で渡します。リリース ZIP には含まれず、NuGet などでも公開していません。手順・権限の例・監査ログは [API キーの一括発行ツール](_documents/APIキーの一括発行ツール.md)、ビルドとテストは [開発者向けガイド](_documents/開発ガイド.md) を参照してください。
 
 ```text
 dotnet build src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer -c Release

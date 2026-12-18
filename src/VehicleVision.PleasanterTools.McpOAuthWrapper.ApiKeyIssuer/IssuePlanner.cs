@@ -1,4 +1,3 @@
-using System.Text.Json;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer.Data;
 
@@ -13,7 +12,10 @@ public enum ExclusionReason
     LoginExpired,
     ApiDisabled,
     RuleDenied,
-    GroupLimitExceeded
+    GroupLimitExceeded,
+    TenantNotFound,
+    ContractExpired,
+    ContractApiDisabled
 }
 
 /// <summary>予行の結果。利用者 ID だけを持ち、キーの値は持たない。</summary>
@@ -23,13 +25,19 @@ public sealed record IssuePlan(
     IReadOnlyList<int> TargetUserIds,
     IReadOnlyDictionary<ExclusionReason, int> Excluded);
 
-/// <summary>対象の決定。ラッパーの CanUseApi と同じ判定（無効・ロックアウト・利用期限）に、API 禁止と許可・拒否リストを加える。</summary>
+/// <summary>
+/// 対象の決定。ログイン中の自動発行（McpServer と同じ順）と同じく、許可・拒否リスト → 利用者の有効性と API の可否
+/// （本体と同じ判定、ApiAccessRule）→ ラッパーのログインの利用期限 → キーが空か、の順に判定する。
+/// </summary>
 public static class IssuePlanner
 {
     private static readonly DateTime Epoch = new(1900, 1, 1);
 
-    public static IssuePlan Plan(int tenantId, IReadOnlyList<UserRow> users, GroupDirectory groups,
-        AccessRulesOptions rules, DateTime databaseNow)
+    /// <param name="tenant">Tenants の行（なければ null で、全員を外す）。</param>
+    /// <param name="utcNow">現在（UTC）。</param>
+    /// <param name="databaseTimeZone">DB の時刻帯（ログインの利用期限の比較と、利用者の時刻帯がないときの契約の期限の比較に使う）。</param>
+    public static IssuePlan Plan(int tenantId, IReadOnlyList<UserRow> users, TenantRow? tenant, GroupDirectory groups,
+        AccessRulesOptions rules, DateTime utcNow, TimeZoneInfo databaseTimeZone)
     {
         var hierarchy = new GroupHierarchy(groups.Edges, groups.DisabledGroupIds);
         var evaluator = new AccessEvaluator(rules, hierarchy);
@@ -50,11 +58,12 @@ public static class IssuePlanner
             }
         }
 
+        var databaseNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), databaseTimeZone);
         var excluded = new Dictionary<ExclusionReason, int>();
         var targets = new List<int>();
         foreach (var user in users)
         {
-            var reason = Classify(user, databaseNow, evaluator, byUser, byDept);
+            var reason = Classify(user, tenant, utcNow, databaseNow, databaseTimeZone, evaluator, byUser, byDept);
             if (reason is { } value)
             {
                 excluded[value] = excluded.GetValueOrDefault(value) + 1;
@@ -68,34 +77,9 @@ public static class IssuePlanner
         return new IssuePlan(tenantId, users.Count, targets, excluded);
     }
 
-    private static ExclusionReason? Classify(UserRow user, DateTime now, AccessEvaluator evaluator,
-        Dictionary<int, List<int>> byUser, Dictionary<int, List<int>> byDept)
+    private static ExclusionReason? Classify(UserRow user, TenantRow? tenant, DateTime utcNow, DateTime databaseNow, TimeZoneInfo databaseTimeZone,
+        AccessEvaluator evaluator, Dictionary<int, List<int>> byUser, Dictionary<int, List<int>> byDept)
     {
-        if (user.HasApiKey)
-        {
-            return ExclusionReason.HasApiKey;
-        }
-
-        if (user.Disabled)
-        {
-            return ExclusionReason.Disabled;
-        }
-
-        if (user.Lockout)
-        {
-            return ExclusionReason.Lockout;
-        }
-
-        if (IsExpired(user, now))
-        {
-            return ExclusionReason.LoginExpired;
-        }
-
-        if (IsApiDisabled(user.UserSettings))
-        {
-            return ExclusionReason.ApiDisabled;
-        }
-
         var direct = new HashSet<int>();
         if (byUser.TryGetValue(user.UserId, out var userGroups))
         {
@@ -108,55 +92,44 @@ public static class IssuePlanner
         }
 
         var decision = evaluator.Evaluate(new AccessSubject(user.TenantId, user.UserId, user.DeptId, direct));
-        if (decision.IsAllowed)
+        if (!decision.IsAllowed)
         {
-            return null;
+            return decision.Reason == AccessReason.GroupLimitExceeded
+                ? ExclusionReason.GroupLimitExceeded
+                : ExclusionReason.RuleDenied;
         }
 
-        return decision.Reason == AccessReason.GroupLimitExceeded
-            ? ExclusionReason.GroupLimitExceeded
-            : ExclusionReason.RuleDenied;
+        var facts = new ApiAccessFacts(user.Disabled, user.Lockout, user.AllowApi, user.UserSettings, user.TimeZone,
+            tenant is not null, tenant?.DisableApi ?? false, tenant?.ContractSettings, tenant?.ContractDeadline);
+        switch (ApiAccessRule.Evaluate(facts, utcNow, databaseTimeZone))
+        {
+            case ApiAccessVerdict.TenantNotFound:
+                return ExclusionReason.TenantNotFound;
+            case ApiAccessVerdict.ContractExpired:
+                return ExclusionReason.ContractExpired;
+            case ApiAccessVerdict.ContractApiDisabled:
+                return ExclusionReason.ContractApiDisabled;
+            case ApiAccessVerdict.Disabled:
+                return ExclusionReason.Disabled;
+            case ApiAccessVerdict.Lockout:
+                return ExclusionReason.Lockout;
+            case ApiAccessVerdict.ApiDisabled:
+                return ExclusionReason.ApiDisabled;
+        }
+
+        // ラッパーのログイン（CanUseApi）の利用期限。本体は API キーの要求では見ないが、ラッパーはこの利用者のログインを通さないため外す。
+        if (IsExpired(user, databaseNow))
+        {
+            return ExclusionReason.LoginExpired;
+        }
+
+        return user.HasApiKey ? ExclusionReason.HasApiKey : null;
     }
 
     private static bool IsExpired(UserRow user, DateTime now)
         => (user.LoginExpirationLimit is { } limit && limit > Epoch && limit <= now)
             || (user.LoginExpirationPeriod > 0 && user.LastLoginTime is { } last && last > Epoch
                 && last.AddDays(user.LoginExpirationPeriod) <= now);
-
-    /// <summary>
-    /// 利用者ごとの API 禁止（Users.UserSettings の JSON の DisableApi）。読めない設定は、安全側で禁止として扱う。
-    /// </summary>
-    internal static bool IsApiDisabled(string? userSettings)
-    {
-        if (string.IsNullOrWhiteSpace(userSettings))
-        {
-            return false;
-        }
-
-        try
-        {
-            using var document = JsonDocument.Parse(userSettings);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                return true;
-            }
-
-            foreach (var property in document.RootElement.EnumerateObject())
-            {
-                if (property.NameEquals("DisableApi") || string.Equals(property.Name, "DisableApi", StringComparison.OrdinalIgnoreCase))
-                {
-                    return property.Value.ValueKind == JsonValueKind.True;
-                }
-            }
-
-            return false;
-        }
-        catch (JsonException)
-        {
-            return true;
-        }
-    }
-
     private static void Add(Dictionary<int, List<int>> map, int key, int value)
     {
         if (!map.TryGetValue(key, out var list))

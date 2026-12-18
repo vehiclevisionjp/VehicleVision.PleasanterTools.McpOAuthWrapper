@@ -315,7 +315,8 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
 
         var user = result.User!;
-        if (string.IsNullOrWhiteSpace(user.ApiKey))
+        // 自動発行（特例 2(c)）が有効なら、2 段階目と許可の判定のあと（ConsentViewAsync）で発行する。
+        if (string.IsNullOrWhiteSpace(user.ApiKey) && !options.AutoIssueApiKey.Enabled)
         {
             logger.LogInformation("パスワードログインを確認しましたが、API キーが未発行です（UserId {UserId}）。", user.UserId);
             return View("Consent", ViewFor(info, text["MissingKeyPassword"].Value));
@@ -325,14 +326,24 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         // TOTP の 2 段階目が有効なら、同意の前にコードの入力を挟む（AuthorizationController.Totp.cs）。
         if (options.PasswordTotpEnabled)
         {
-            return await PasswordTotpStepAsync(info, user, cancellationToken);
+            return await PasswordTotpStepAsync(info, user, result.Route, cancellationToken);
         }
 
-        return await ConsentViewAsync(info, user, BridgeOptions.IdPassMode, cancellationToken);
+        return await ConsentViewAsync(info, user, BridgeOptions.IdPassMode, cancellationToken, idPassRoute: result.Route);
     }
 
+    // 自動発行の証左の経路（McpServer と同じ名前）。パスワードは、LDAP とローカルのどちらで通ったかで分ける。
+    private string IdPassIssueRoute(string? route) => route switch
+    {
+        "LDAP" => "login_ldap",
+        "Local" => "login_local",
+        _ => options.PasswordLogin.UsesLdap && !options.PasswordLogin.FallsBackToLocal ? "login_ldap" : "login_local"
+    };
+
+    // idPassRoute は ID／パスワードモードで通った経路（PasswordLoginResult.Route の LDAP・Local）。
     private async Task<IActionResult> ConsentViewAsync(AuthorizationInfo info, PleasanterUser user,
-        string mode, CancellationToken cancellationToken, bool totpVerified = false, string provider = "", bool totpWaived = false)
+        string mode, CancellationToken cancellationToken, bool totpVerified = false, string provider = "", bool totpWaived = false,
+        string idPassRoute = "")
     {
         // 2 段階目を通っていない API キー・ID／パスワードのログインは、同意へ進ませない。
         if (!TotpSatisfied(mode, totpVerified, totpWaived))
@@ -347,6 +358,19 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
             logger.LogInformation("許可・拒否リストにより接続を拒否しました（地点 consent、モード {Mode}、分類 {Reason}、UserId {UserId}）。",
                 mode, verdict.Reason, user.UserId);
             return View("Consent", ViewFor(info, text["AccessDenied"].Value));
+        }
+
+        if (string.IsNullOrWhiteSpace(user.ApiKey))
+        {
+            // キーのない利用者は、自動発行（規約 7 の特例 2(c)、#388）が使える経路でだけ、ここで発行してから進む。
+            var issued = await AutoIssueApiKeyAsync(user, mode, provider, idPassRoute,
+                Hash(new Uri("http://localhost" + info.AuthorizationUrl).Query)[..16], cancellationToken);
+            if (issued.User is null)
+            {
+                return View("Consent", ViewFor(info, issued.Error));
+            }
+
+            user = issued.User;
         }
 
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -510,6 +534,37 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
     private bool HasKey(PleasanterUser user, int ownerId, string expectedStamp)
         => ownerId == user.UserId && user.CanUseApi(options.DatabaseNow) && !string.IsNullOrWhiteSpace(user.ApiKey)
             && McpProxy.Stamp(user.ApiKey) == expectedStamp;
+    // ログイン中の API キーの自動発行（規約 7 の特例 2(c)、#388）。本人確認・2 段階目・許可の判定が済んだあとでだけ呼ぶ。
+    // 利用者の共有 Cookie の経路（PleasanterSession）は特例 2(b) のまま、API キーの入力の経路は対象外。
+    private async Task<(PleasanterUser? User, string Error)> AutoIssueApiKeyAsync(PleasanterUser user, string mode, string provider,
+        string idPassRoute, string correlationId, CancellationToken cancellationToken)
+    {
+        var (route, missingKey) = mode switch
+        {
+            BridgeOptions.IdPassMode => (IdPassIssueRoute(idPassRoute), "MissingKeyPassword"),
+            BridgeOptions.OidcMode => ("login_idp_oidc", "MissingKeyOidc"),
+            BridgeOptions.SamlMode => ("login_idp_saml", "MissingKeySaml"),
+            BridgeOptions.WindowsMode => ("login_windows", "MissingKeyWindows"),
+            _ => ("", "MissingKey")
+        };
+        var issuer = options.AutoIssueApiKey.Enabled && route.Length > 0
+            ? HttpContext.RequestServices.GetService<LoginApiKeyIssuer>() : null;
+        if (issuer is null)
+        {
+            logger.LogInformation("API キーが未発行のため、同意へ進めません（モード {Mode}、UserId {UserId}）。", mode, user.UserId);
+            return (null, text[missingKey].Value);
+        }
+
+        var result = await issuer.IssueAsync(user, route, provider, correlationId, cancellationToken);
+        return result.Status switch
+        {
+            _ when result.HasKey && result.User is not null => (result.User, ""),
+            AutoIssueStatus.Denied => (null, text["AccessDenied"].Value),
+            AutoIssueStatus.Refused => (null, text[missingKey].Value),
+            _ => (null, text["CreateKeyFailed"].Value)
+        };
+    }
+
     private ConsentView ViewFor(AuthorizationInfo info, string? error = null)
     {
         // ブラウザーはフォームのリダイレクト先にも form-action を適用する。

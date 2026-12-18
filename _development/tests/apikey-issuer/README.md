@@ -23,7 +23,7 @@ dotnet build -c Release
 # 3. 本体の「API キーの作成」と直接 UPDATE の比較（結果は JSON）
 node _development/tests/apikey-issuer/behavior.cjs $W pg
 
-# 4. CLI の結合試験（37 項目。新しい環境で 1 回だけ実行できる）
+# 4. CLI の結合試験（39 項目。新しい環境で 1 回だけ実行できる）
 dotnet _development/tests/apikey-issuer/IntegrationTests/bin/Release/net10.0/IntegrationTests.dll $W pg \
   src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer/bin/Release/net10.0/apikey-issuer.dll
 
