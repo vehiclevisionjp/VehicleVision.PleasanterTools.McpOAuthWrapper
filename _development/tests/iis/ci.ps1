@@ -181,6 +181,9 @@ function Show-IisDiagnostics {
     # IIS の要求ログ。404 などの原因（サブステータス・Win32 ステータス）を見る。クエリ文字列（票を含む）・Cookie・利用者名は出さない。
     Write-Host '::group::IIS の要求ログ（メソッド・パス・ステータス・サブステータス・Win32）'
     try {
+        # HTTP.sys のログは一定時間ごとにしか書き出されないので、先に書き出させる。
+        & netsh.exe http flush logbuffer | Out-Null
+        Start-Sleep -Seconds 2
         foreach ($file in Get-ChildItem -Path 'C:\inetpub\logs\LogFiles\W3SVC*\*.log' -ErrorAction Stop) {
             $fields = @()
             foreach ($line in Get-Content -LiteralPath $file.FullName) {
@@ -192,7 +195,7 @@ function Show-IisDiagnostics {
                 Write-Host "$($row['time']) $($row['s-port']) $($row['cs-method']) $($row['cs-uri-stem']) $($row['sc-status']).$($row['sc-substatus']) win32=$($row['sc-win32-status'])"
             }
         }
-    } catch { Write-Host '要求ログを取得できませんでした。' }
+    } catch { Write-Host "要求ログを取得できませんでした（$($_.Exception.GetType().Name)）。"; Get-ChildItem -Path 'C:\inetpub\logs' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 10 | ForEach-Object { Write-Host $_.FullName } }
     Write-Host '::endgroup::'
 }
 
