@@ -329,21 +329,21 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
             return await PasswordTotpStepAsync(info, user, result.Route, cancellationToken);
         }
 
-        return await ConsentViewAsync(info, user, BridgeOptions.IdPassMode, cancellationToken, passwordRoute: result.Route);
+        return await ConsentViewAsync(info, user, BridgeOptions.IdPassMode, cancellationToken, idPassRoute: result.Route);
     }
 
     // 自動発行の証左の経路（McpServer と同じ名前）。パスワードは、LDAP とローカルのどちらで通ったかで分ける。
-    private string PasswordIssueRoute(string? route) => route switch
+    private string IdPassIssueRoute(string? route) => route switch
     {
         "LDAP" => "login_ldap",
         "Local" => "login_local",
         _ => options.PasswordLogin.UsesLdap && !options.PasswordLogin.FallsBackToLocal ? "login_ldap" : "login_local"
     };
 
-    // passwordRoute は ID／パスワードモードで通った経路（PasswordLoginResult.Route の LDAP・Local）。
+    // idPassRoute は ID／パスワードモードで通った経路（PasswordLoginResult.Route の LDAP・Local）。
     private async Task<IActionResult> ConsentViewAsync(AuthorizationInfo info, PleasanterUser user,
         string mode, CancellationToken cancellationToken, bool totpVerified = false, string provider = "", bool totpWaived = false,
-        string passwordRoute = "")
+        string idPassRoute = "")
     {
         // 2 段階目を通っていない API キー・ID／パスワードのログインは、同意へ進ませない。
         if (!TotpSatisfied(mode, totpVerified, totpWaived))
@@ -363,7 +363,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         if (string.IsNullOrWhiteSpace(user.ApiKey))
         {
             // キーのない利用者は、自動発行（規約 7 の特例 2(c)、#388）が使える経路でだけ、ここで発行してから進む。
-            var issued = await AutoIssueApiKeyAsync(user, mode, provider, passwordRoute,
+            var issued = await AutoIssueApiKeyAsync(user, mode, provider, idPassRoute,
                 Hash(new Uri("http://localhost" + info.AuthorizationUrl).Query)[..16], cancellationToken);
             if (issued.User is null)
             {
@@ -537,11 +537,11 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
     // ログイン中の API キーの自動発行（規約 7 の特例 2(c)、#388）。本人確認・2 段階目・許可の判定が済んだあとでだけ呼ぶ。
     // 利用者の共有 Cookie の経路（PleasanterSession）は特例 2(b) のまま、API キーの入力の経路は対象外。
     private async Task<(PleasanterUser? User, string Error)> AutoIssueApiKeyAsync(PleasanterUser user, string mode, string provider,
-        string passwordRoute, string correlationId, CancellationToken cancellationToken)
+        string idPassRoute, string correlationId, CancellationToken cancellationToken)
     {
         var (route, missingKey) = mode switch
         {
-            BridgeOptions.IdPassMode => (PasswordIssueRoute(passwordRoute), "MissingKeyPassword"),
+            BridgeOptions.IdPassMode => (IdPassIssueRoute(idPassRoute), "MissingKeyPassword"),
             BridgeOptions.OidcMode => ("login_idp_oidc", "MissingKeyOidc"),
             BridgeOptions.SamlMode => ("login_idp_saml", "MissingKeySaml"),
             BridgeOptions.WindowsMode => ("login_windows", "MissingKeyWindows"),

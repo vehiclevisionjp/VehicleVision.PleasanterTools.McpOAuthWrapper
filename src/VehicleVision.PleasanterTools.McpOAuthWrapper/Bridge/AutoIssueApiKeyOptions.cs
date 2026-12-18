@@ -167,9 +167,27 @@ public static class AutoIssueApiKeySetup
         }
     }
 
+    // 接続は作らず、キーワードだけを読む（SqlConnectionStringBuilder を使うと、接続の設定として扱われるため使わない）。
     private static string SqlServerLogin(string connectionString)
     {
-        var builder = new SqlConnectionStringBuilder(connectionString);
-        return builder.IntegratedSecurity ? "(integrated)" : builder.UserID.Trim();
+        var builder = new System.Data.Common.DbConnectionStringBuilder { ConnectionString = connectionString };
+        string Read(params string[] keys)
+        {
+            foreach (var key in keys)
+            {
+                if (builder.TryGetValue(key, out var value) && value is not null)
+                {
+                    return Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)?.Trim() ?? "";
+                }
+            }
+
+            return "";
+        }
+
+        var integrated = Read("Integrated Security", "Trusted_Connection");
+        return integrated.Equals("true", StringComparison.OrdinalIgnoreCase) || integrated.Equals("sspi", StringComparison.OrdinalIgnoreCase)
+            || integrated.Equals("yes", StringComparison.OrdinalIgnoreCase)
+            ? "(integrated)"
+            : Read("User ID", "UID", "User");
     }
 }

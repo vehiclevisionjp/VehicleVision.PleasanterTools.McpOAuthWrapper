@@ -12,8 +12,8 @@ public sealed partial class AuthorizationController
 {
     // 1 段階目（API キー、または ID とパスワード）の確認が済んだことを示す短命の票。コードの入力を別の利用者・別のキー・別のログインモードへ使い回させない。
     // ID とパスワードは入れない（照合の直後に破棄する）。Mode の既定は、旧形式（API キーモード）の票との互換。
-    // PasswordRoute は ID／パスワードモードで通った経路（LDAP・Local）。自動発行の証左の経路に使う。
-    private sealed record TotpChallenge(int TenantId, int UserId, string ApiKeyStamp, string Mode = BridgeOptions.ApiKeyMode, string PasswordRoute = "");
+    // IdPassRoute は ID／パスワードモードで通った経路（LDAP・Local）。自動発行の証左の経路に使う。
+    private sealed record TotpChallenge(int TenantId, int UserId, string ApiKeyStamp, string Mode = BridgeOptions.ApiKeyMode, string IdPassRoute = "");
 
     // 2 段階目が掛かるログインモードか。
     private bool TotpApplies(string mode) => mode == BridgeOptions.ApiKeyMode
@@ -25,16 +25,16 @@ public sealed partial class AuthorizationController
         => !TotpApplies(mode) || verified || (waived && mode == BridgeOptions.IdPassMode && options.PasswordLogin.Totp.AllowUnregistered);
 
     private IActionResult TotpPrompt(AuthorizationInfo info, PleasanterUser user, string? error = null, string mode = BridgeOptions.ApiKeyMode,
-        string passwordRoute = "")
+        string idPassRoute = "")
     {
         var view = ViewFor(info);
         return View("Totp", new TotpView(view.ClientName, view.RedirectUri, CultureUrl("/account/totp"), view.PleasanterUrl,
-            view.RequestTicket, Protect(new TotpChallenge(user.TenantId, user.UserId, McpProxy.Stamp(user.ApiKey), mode, passwordRoute)), user.LoginId, error,
+            view.RequestTicket, Protect(new TotpChallenge(user.TenantId, user.UserId, McpProxy.Stamp(user.ApiKey), mode, idPassRoute)), user.LoginId, error,
             mode == BridgeOptions.IdPassMode));
     }
 
     // ID／パスワードモードで、パスワードの確認が済んだ利用者に 2 段階目を挟む。未登録は設定に従い、登録状況を読めないときは通さない。
-    private async Task<IActionResult> PasswordTotpStepAsync(AuthorizationInfo info, PleasanterUser user, string passwordRoute,
+    private async Task<IActionResult> PasswordTotpStepAsync(AuthorizationInfo info, PleasanterUser user, string idPassRoute,
         CancellationToken cancellationToken)
     {
         if (totp is null)
@@ -45,10 +45,10 @@ public sealed partial class AuthorizationController
         switch (await totp.CheckRegistrationAsync(user.TenantId, user.UserId, cancellationToken))
         {
             case TotpRegistration.Registered:
-                return TotpPrompt(info, user, mode: BridgeOptions.IdPassMode, passwordRoute: passwordRoute);
+                return TotpPrompt(info, user, mode: BridgeOptions.IdPassMode, idPassRoute: idPassRoute);
             case TotpRegistration.NotRegistered when options.PasswordLogin.Totp.AllowUnregistered:
                 logger.LogInformation("TOTP が未登録の利用者のため、設定により 2 段階目なしで進めます（UserId {UserId}）。", user.UserId);
-                return await ConsentViewAsync(info, user, BridgeOptions.IdPassMode, cancellationToken, totpWaived: true, passwordRoute: passwordRoute);
+                return await ConsentViewAsync(info, user, BridgeOptions.IdPassMode, cancellationToken, totpWaived: true, idPassRoute: idPassRoute);
             case TotpRegistration.NotRegistered:
                 logger.LogWarning("TOTP が未登録の利用者のため、パスワードログインを拒否しました（UserId {UserId}）。", user.UserId);
                 return View("Consent", ViewFor(info, text["TotpNotRegistered"].Value));
@@ -105,7 +105,7 @@ public sealed partial class AuthorizationController
         {
             await guard.ReleaseKeyAsync(ipKey, cancellationToken);
             logger.LogInformation("TOTP を確認しました（UserId {UserId}）。", user.UserId);
-            return await ConsentViewAsync(info, user, ticket.Mode, cancellationToken, totpVerified: true, passwordRoute: ticket.PasswordRoute);
+            return await ConsentViewAsync(info, user, ticket.Mode, cancellationToken, totpVerified: true, idPassRoute: ticket.IdPassRoute);
         }
 
         // 監査には分類と数値の UserId だけ残す。コード・秘密は残さない。
