@@ -389,7 +389,7 @@ GRANT SELECT ($readColumns) ON "Implem.Pleasanter"."Users" TO mcp_reader;
     Check 'Users に行がない Windows 利用者は同意に進まず案内が出る' ($r.ReturnStatus -eq 200 -and -not $r.ConsentReached -and $r.Alert -like 'Unable to confirm your Windows sign-in*') "status=$($r.ReturnStatus) alert=$($r.Alert) $(if ($r.ReturnStatus -ne 200) { "body=" + $r.BodyHead })"
 
     $token = Get-Http "http://localhost:$sitePort/wrapper/connect/token" 'POST' @{ grant_type = 'authorization_code'; code = 'x'; client_id = 'test-client'; redirect_uri = 'http://127.0.0.1:9/cb'; code_verifier = ('a' * 64) }
-    Check 'Windows 認証は return だけに掛かり、/connect/token には IIS の Negotiate の挑戦が掛からない' `
+    Check '資格情報のない /connect/token には IIS の Negotiate の挑戦が掛からない' `
     ($token.StatusCode -lt 500 -and (Get-HeaderText $token 'WWW-Authenticate') -notmatch 'Negotiate|NTLM') "status=$($token.StatusCode)"
 
     # --- 3. URL Rewrite + ARR（別のサイトで、/wrapper/* をラッパーへ、/mcp などをバックエンドへ）---
