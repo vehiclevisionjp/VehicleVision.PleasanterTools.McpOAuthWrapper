@@ -50,6 +50,13 @@ public static class BridgeSetup
         ValidateMcpRateLimit(options);
         TrustedProxySettings.Validate(options);
         ValidateMcpPath(options);
+        AutoIssueApiKeySetup.Validate(options, rds);
+        if (options.AutoIssueApiKey.Enabled)
+        {
+            // 証左のファイルは ContentRoot からの相対で解決し、置き場を起動時に作る（作れなければ起動しない）。
+            options.AutoIssueApiKey.EvidenceLogPath = Path.GetFullPath(options.AutoIssueApiKey.EvidenceLogPath, root);
+            Directory.CreateDirectory(Path.GetDirectoryName(options.AutoIssueApiKey.EvidenceLogPath)!);
+        }
         _ = TimeZoneInfo.FindSystemTimeZoneById(options.DatabaseTimeZoneId);
         var allowHttp = options.AllowDevelopmentHttp && builder.Environment.IsDevelopment();
         if (options.AllowDevelopmentHttp && !builder.Environment.IsDevelopment())
@@ -151,6 +158,17 @@ public static class BridgeSetup
                 provider.GetRequiredService<IPleasanterCredentialStore>(), provider.GetRequiredService<IPleasanterUserStore>(),
                 provider.GetService<ILdapAuthenticator>(), provider.GetService<ILogger<PasswordLoginService>>()));
         }
+
+        if (options.AutoIssueApiKey.Enabled)
+        {
+            // 書き込みは発行の中核（ApiKeyIssuance）の条件付き UPDATE だけ。読み取りの接続とは別の資格情報を使う。
+            ApiKeyIssuance.DbmsNames.TryParse(rds.Dbms, out var issueDbms);
+            builder.Services.AddSingleton<ApiKeyIssuance.IApiKeyStore>(_ => new ApiKeyIssuance.AdoApiKeyStore(issueDbms,
+                options.AutoIssueApiKey.ConnectionString, options.AutoIssueApiKey.CommandTimeoutSeconds));
+            builder.Services.AddSingleton<IApiPermissionStore, PleasanterApiPermissionStore>();
+            builder.Services.AddScoped<LoginApiKeyIssuer>();
+        }
+
         var redis = options.StateStore.Equals("Redis", StringComparison.OrdinalIgnoreCase);
         if (!redis && !options.StateStore.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
         {

@@ -55,6 +55,8 @@
   <ItemGroup>
     <!-- 許可・拒否リストの評価部品（依存は Core.Security だけ。一括発行ツールと共有）。 -->
     <ProjectReference Include="..\VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules\VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules.csproj" />
+    <!-- API キーの発行の中核（条件付き UPDATE と証左。一括発行ツールと共有）。ログイン中の自動発行（規約 7 の特例 2(c)、#388）だけが使う。 -->
+    <ProjectReference Include="..\VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuance\VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuance.csproj" />
   </ItemGroup>
 
 </Project>

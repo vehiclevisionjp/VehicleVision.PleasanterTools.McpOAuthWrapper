@@ -75,6 +75,8 @@ public sealed class BridgeOptions
     // MCP 通信の流量制限（#250）。既定は無効。
     public McpRateLimitOptions McpRateLimit { get; set; } = new();
     public BridgeAdminOptions Admin { get; set; } = new();
+    // ログイン中の API キーの自動発行（規約 7 の特例 2(c)、#388）。既定は無効。
+    public AutoIssueApiKeyOptions AutoIssueApiKey { get; set; } = new();
     public List<McpToolSetOptions> ToolSets { get; set; } = [];
 
     public const string ApiKeyMode = "ApiKey";

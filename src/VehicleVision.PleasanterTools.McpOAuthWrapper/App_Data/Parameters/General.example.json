@@ -9,6 +9,11 @@
       "Deny": { "TenantIds": [], "TenantManagers": false, "DeptIds": [], "GroupIds": [], "GroupManagerIds": [], "UserIds": [] }
     }
   },
+  "AutoIssueApiKey": {
+    "Enabled": false,
+    "EvidenceLogPath": "App_Data/Wrapper/apikey-auto-issue.jsonl",
+    "CommandTimeoutSeconds": 15
+  },
   "ToolSets": [],
   "Issuer": "https://localhost:7042/",
   "PleasanterUrl": "https://localhost/",
