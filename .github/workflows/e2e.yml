@@ -67,6 +67,7 @@ jobs:
         env:
           E2E_BROWSER: chromium
         run: |
+          export E2E_WRAPPER_USER="$(id -u):$(id -g)"
           mkdir -p "$RUNNER_TEMP/e2e-diagnostics"
           set -o pipefail
           bash _development/tests/ci/run.sh "${{ matrix.mode }}" "$RUNNER_TEMP/e2e" 2>&1 \

@@ -73,7 +73,7 @@ start_wrapper() {
  "LoginModes":["PleasanterSession"],"PleasanterSession":{"AllowInternalHttp":true},
  "Clients":[{"ClientId":"vv231","DisplayName":"rig","RedirectUris":["http://localhost:18299/cb"]}]$1}
 EOF
-  docker run -d --name ${VV}-wrapper --network $NET --ip $WIP -v "$WORK/wrapper:/app" -w /app \
+  docker run -d ${E2E_WRAPPER_USER:+--user $E2E_WRAPPER_USER -e HOME=/tmp} --name ${VV}-wrapper --network $NET --ip $WIP -v "$WORK/wrapper:/app" -w /app \
     -e ASPNETCORE_ENVIRONMENT=Development -e ASPNETCORE_URLS="${2:-http://0.0.0.0:8080}" -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     mcr.microsoft.com/dotnet/sdk:10.0 dotnet VehicleVision.PleasanterTools.McpOAuthWrapper.dll >/dev/null
   for i in $(seq 1 40); do

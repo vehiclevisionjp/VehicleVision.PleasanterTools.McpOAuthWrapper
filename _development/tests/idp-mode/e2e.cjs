@@ -134,7 +134,7 @@ async function flow(b, clientId) {
 
   // F3 API キー未発行
   const r3 = await run(b, clientId, 'vvuser2');
-  check('F3 API キー未発行の利用者には発行の案内を出す（createapikey の確認画面は出ない。モード D 専用）', !r3.approve && r3.text.includes('API キーが未発行です') && !(await r3.page.content()).includes('createapikey'), '');
+  check('F3 API キー未発行の利用者には発行の案内を出す（createapikey の確認画面は出ない。モード D 専用）', !r3.approve && r3.text.includes('API キーが未発行です') && !(await r3.page.content()).includes('createapikey'), r3.text.replace(/\s+/g, ' ').slice(0, 160));
   await r3.ctx.close();
 
   // F4 無効・ロック・API 禁止・期限切れ（Users の状態を毎回確認する）
@@ -148,7 +148,7 @@ async function flow(b, clientId) {
   for (const [name, set, restore] of cases) {
     psql(`UPDATE ${T} SET ${set} WHERE "LoginId"='vvuser1'`);
     const r = await run(b, clientId, 'vvuser1');
-    check(`F4 ${name}の利用者は同意に進めず、同じ案内になる`, failedPage(r), '');
+    check(`F4 ${name}の利用者は同意に進めず、同じ案内になる`, failedPage(r), r.text.replace(/\s+/g, ' ').slice(0, 160));
     await r.ctx.close();
     psql(`UPDATE ${T} SET ${restore} WHERE "LoginId"='vvuser1'`);
   }

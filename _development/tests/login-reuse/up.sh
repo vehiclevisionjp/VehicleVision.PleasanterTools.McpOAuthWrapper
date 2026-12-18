@@ -59,7 +59,7 @@ start_wrapper() {
   mkdir -p "$WORK/wrapper/App_Data/Parameters"
   cp "$WORK/wrapper-config/General.json" "$WORK/wrapper-config/Rds.json" "$WORK/wrapper/App_Data/Parameters/"
   docker rm -f ${VV}-wrapper >/dev/null 2>&1 || true
-  docker run -d --name ${VV}-wrapper --network ${VV}-net -v "$WORK/wrapper:/app" -w /app \
+  docker run -d ${E2E_WRAPPER_USER:+--user $E2E_WRAPPER_USER -e HOME=/tmp} --name ${VV}-wrapper --network ${VV}-net -v "$WORK/wrapper:/app" -w /app \
     ${WRAPPER_ENV:-} -e ASPNETCORE_ENVIRONMENT=Development -e ASPNETCORE_URLS=http://0.0.0.0:8080 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     mcr.microsoft.com/dotnet/sdk:10.0 dotnet VehicleVision.PleasanterTools.McpOAuthWrapper.dll >/dev/null
 }

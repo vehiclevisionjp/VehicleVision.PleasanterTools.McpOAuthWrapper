@@ -85,7 +85,7 @@ JSON
 JSON
   docker rm -f ${VV}-wrapper >/dev/null 2>&1 || true
   # クライアントシークレットは環境変数で渡す（設定ファイルに書かない）。
-  docker run -d --name ${VV}-wrapper --network container:${VV}-keycloak -v "$WORK/wrapper:/app" -w /app \
+  docker run -d ${E2E_WRAPPER_USER:+--user $E2E_WRAPPER_USER -e HOME=/tmp} --name ${VV}-wrapper --network container:${VV}-keycloak -v "$WORK/wrapper:/app" -w /app \
     -e MCP_GENERAL_Oidc__ClientSecret="$KC_CLIENT_SECRET" ${WRAPPER_ENV:-} \
     -e ASPNETCORE_ENVIRONMENT=Development -e ASPNETCORE_URLS=http://0.0.0.0:8080 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     mcr.microsoft.com/dotnet/sdk:10.0 dotnet VehicleVision.PleasanterTools.McpOAuthWrapper.dll >/dev/null
