@@ -128,13 +128,13 @@ async function flow(b, clientId) {
 
   // F2 未登録（Keycloak にはいるが Users にない）
   const r2 = await run(b, clientId, 'vvunknown');
-  check('F2 未登録の利用者は同意に進まず、理由を区別しない案内になる', failedPage(r2), r2.text.split('\n').find(l => l.includes(FAILED)) || r2.text.slice(0, 80));
+  check('F2 未登録の利用者は同意に進まず、理由を区別しない案内になる', failedPage(r2), r2.text.replace(/\s+/g, ' ').slice(0, 700));
   check('F2 利用者を作らない（Users の件数が変わらない）', psql(`SELECT count(*) FROM ${T}`) === usersBefore);
   await r2.ctx.close();
 
   // F3 API キー未発行
   const r3 = await run(b, clientId, 'vvuser2');
-  check('F3 API キー未発行の利用者には発行の案内を出す（createapikey の確認画面は出ない。モード D 専用）', !r3.approve && r3.text.includes('API キーが未発行です') && !(await r3.page.content()).includes('createapikey'), r3.text.replace(/\s+/g, ' ').slice(0, 160));
+  check('F3 API キー未発行の利用者には発行の案内を出す（createapikey の確認画面は出ない。モード D 専用）', !r3.approve && r3.text.includes('API キーが未発行です') && !(await r3.page.content()).includes('createapikey'), r3.text.replace(/\s+/g, ' ').slice(0, 700));
   await r3.ctx.close();
 
   // F4 無効・ロック・API 禁止・期限切れ（Users の状態を毎回確認する）
@@ -148,7 +148,7 @@ async function flow(b, clientId) {
   for (const [name, set, restore] of cases) {
     psql(`UPDATE ${T} SET ${set} WHERE "LoginId"='vvuser1'`);
     const r = await run(b, clientId, 'vvuser1');
-    check(`F4 ${name}の利用者は同意に進めず、同じ案内になる`, failedPage(r), r.text.replace(/\s+/g, ' ').slice(0, 160));
+    check(`F4 ${name}の利用者は同意に進めず、同じ案内になる`, failedPage(r), r.text.replace(/\s+/g, ' ').slice(0, 700));
     await r.ctx.close();
     psql(`UPDATE ${T} SET ${restore} WHERE "LoginId"='vvuser1'`);
   }
