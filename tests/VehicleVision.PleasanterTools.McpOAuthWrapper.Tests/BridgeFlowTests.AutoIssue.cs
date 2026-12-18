@@ -11,7 +11,7 @@ using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
 
 // ログイン中の API キーの自動発行（規約 7 の特例 2(c)、#388）の通しの試験。
-// 書き込みは本番と同じ条件付き UPDATE を SQLite の Users へ行う差し替えのストアで代用し、実際の DBMS では _development/tests で確かめる。
+// 書き込みは本番と同じ条件付き UPDATE（ApiKey と UpdatedTime）を SQLite の Users へ行う差し替えのストアで代用し、実際の DBMS では _development/tests で確かめる。
 public sealed partial class BridgeFlowTests
 {
     // 試験専用の値（秘密ではない）。環境変数は Enabled のときだけ読まれるため、ほかの試験に影響しない。
@@ -41,25 +41,25 @@ public sealed partial class BridgeFlowTests
 
             services?.Invoke(s);
         });
+        AddIssueColumns(factory);
         store.Connect = factory.UsersConnection;
         factory.ChangeUser("ApiKey", "");
         return factory;
     }
 
+    // 判定（本体と同じ API 可否）と書き込み（UpdatedTime）に使う列を、試験の Users・Tenants へ足す。
+    private static void AddIssueColumns(BridgeFactory factory) => factory.Sql("""
+        ALTER TABLE Users ADD COLUMN AllowApi INTEGER DEFAULT 0;
+        ALTER TABLE Users ADD COLUMN TimeZone TEXT NULL;
+        ALTER TABLE Users ADD COLUMN UpdatedTime TEXT NULL;
+        ALTER TABLE Tenants ADD COLUMN ContractSettings TEXT NULL;
+        ALTER TABLE Tenants ADD COLUMN ContractDeadline TEXT NULL;
+        """);
+
     private static string EvidencePath(BridgeFactory factory) => Path.Combine(factory.Root, "App_Data", "Wrapper", "apikey-auto-issue.jsonl");
 
     private static List<JsonElement> EvidenceLines(BridgeFactory factory)
-    {
-        var path = EvidencePath(factory);
-        if (!File.Exists(path))
-        {
-            return [];
-        }
-
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => JsonDocument.Parse(line).RootElement.Clone()).ToList();
-    }
+        => EvidenceText(factory).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => JsonDocument.Parse(line).RootElement.Clone()).ToList();
 
     private static string EvidenceText(BridgeFactory factory)
     {
@@ -74,6 +74,8 @@ public sealed partial class BridgeFlowTests
         return reader.ReadToEnd();
     }
 
+    private static string? Outcome(JsonElement line) => line.GetProperty("outcome").GetString();
+
     private static async Task<(string Payload, string Access)> ApproveToTokenAsync(HttpClient browser, string consent)
     {
         var approval = await PostAsync(browser, AuthorizationUrl(), consent, new() { ["decision"] = "approve", ["ticket"] = Hidden(consent, "ticket") });
@@ -83,6 +85,15 @@ public sealed partial class BridgeFlowTests
         var token = await ExchangeAsync(browser, values["code"].ToString(), Verifier);
         var payload = await token.Content.ReadAsStringAsync();
         return (payload, JsonDocument.Parse(payload).RootElement.GetProperty("access_token").GetString()!);
+    }
+
+    private static string? UserValue(BridgeFactory factory, string column, int userId = 1)
+    {
+        using var connection = factory.UsersConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT {column} FROM Users WHERE UserId = {userId}";
+        return command.ExecuteScalar() is { } value and not DBNull ? value.ToString() : null;
     }
 
     [Fact]
@@ -97,24 +108,32 @@ public sealed partial class BridgeFlowTests
         var key = factory.ReadApiKey(1);
         Assert.Matches("^[0-9a-f]{128}$", key);
         Assert.Equal(1, store.Updated);
+        // 書くのは ApiKey と UpdatedTime（DB の現在時刻）だけ（McpServer と同じ）。
+        Assert.False(string.IsNullOrEmpty(UserValue(factory, "UpdatedTime")));
 
         var (payload, access) = await ApproveToTokenAsync(browser, consent);
         using var mcp = await browser.SendAsync(McpRequest(access));
         Assert.Equal(HttpStatusCode.OK, mcp.StatusCode);
         Assert.Equal([key], factory.Upstream.Keys);
 
-        // 証左: attempt を先に書き、issued にはフィンガープリントだけを残す。
+        // 証左: 発行の前に attempt、後に result の 2 行。行ごとに seq・prev・mac で連鎖し、キーはフィンガープリントだけを残す。
         var lines = EvidenceLines(factory);
-        Assert.Equal(["attempt", "issued"], lines.Select(line => line.GetProperty("event").GetString()));
+        Assert.Equal(["attempt", "result"], lines.Select(line => line.GetProperty("phase").GetString()));
         Assert.All(lines, line =>
         {
-            Assert.Equal(AuditLog.LoginAutoIssueMethod, line.GetProperty("method").GetString());
-            Assert.Equal("login_password", line.GetProperty("route").GetString());
+            Assert.Equal("login_local", line.GetProperty("route").GetString());
+            Assert.Equal("self:1/1", line.GetProperty("actor").GetString());
             Assert.Equal(1, line.GetProperty("tenantId").GetInt32());
             Assert.Equal(1, line.GetProperty("userId").GetInt32());
+            Assert.Equal(16, line.GetProperty("correlationId").GetString()!.Length);
         });
-        Assert.Equal(KeyFingerprint.Compute(KeyFingerprint.ParseSecret(AutoIssueSecretHex)!, key),
-            lines[1].GetProperty("keyFingerprint").GetString());
+        Assert.Equal([1L, 2L], lines.Select(line => line.GetProperty("seq").GetInt64()));
+        Assert.Equal(EvidenceLog.Genesis, lines[0].GetProperty("prev").GetString());
+        Assert.Equal("Issued", Outcome(lines[1]));
+        Assert.Equal(["ApiKey", "UpdatedTime"], lines[1].GetProperty("columns").EnumerateArray().Select(c => c.GetString()));
+        var secret = KeyFingerprint.ParseSecret(AutoIssueSecretHex)!;
+        Assert.Equal(KeyFingerprint.Compute(secret, key), lines[1].GetProperty("fingerprint").GetString());
+        Assert.Null(EvidenceLog.Verify(EvidencePath(factory), secret));
 
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("API キーの自動発行", logText);
@@ -153,7 +172,8 @@ public sealed partial class BridgeFlowTests
         var pages = await Task.WhenAll(PasswordPostAsync(first, "alice", GoodPassword), PasswordPostAsync(second, "alice", GoodPassword));
         Assert.All(pages, page => Assert.Contains("name=\"ticket\"", page));
         Assert.Equal(1, store.Updated);
-        Assert.Single(EvidenceLines(factory), line => line.GetProperty("event").GetString() == "issued");
+        Assert.Single(EvidenceLines(factory), line => Outcome(line) == "Issued");
+        Assert.Null(EvidenceLog.Verify(EvidencePath(factory), KeyFingerprint.ParseSecret(AutoIssueSecretHex)!));
         var key = factory.ReadApiKey(1);
         foreach (var (browser, page) in new[] { (first, pages[0]), (second, pages[1]) })
         {
@@ -177,7 +197,10 @@ public sealed partial class BridgeFlowTests
         Assert.Contains("name=\"ticket\"", consent);
         Assert.Equal("other-route-key", factory.ReadApiKey(1));
         Assert.Equal(0, store.Updated);
-        Assert.Equal(["attempt", "skipped"], EvidenceLines(factory).Select(line => line.GetProperty("event").GetString()));
+        var lines = EvidenceLines(factory);
+        Assert.Equal(["attempt", "result"], lines.Select(line => line.GetProperty("phase").GetString()));
+        Assert.Equal("AlreadyIssued", Outcome(lines[1]));
+        Assert.Equal(0, lines[1].GetProperty("rows").GetInt32());
         var (_, access) = await ApproveToTokenAsync(browser, consent);
         using var mcp = await browser.SendAsync(McpRequest(access));
         Assert.Equal(["other-route-key"], factory.Upstream.Keys);
@@ -215,10 +238,14 @@ public sealed partial class BridgeFlowTests
         Assert.Empty(EvidenceLines(factory));
     }
 
+    // 本体と McpServer の判定: テナントの DisableApi は利用者の AllowApi で上書きでき、利用者の DisableApi・契約の期限と Api は上書きできない。
     [Theory]
     [InlineData("UPDATE Tenants SET DisableApi = 1")]
     [InlineData("DELETE FROM Tenants")]
-    public async Task 自動発行はテナントでAPIが禁止か行がなければ発行しない(string sql)
+    [InlineData("UPDATE Tenants SET ContractDeadline = '2020-01-01 00:00:00'")]
+    [InlineData("UPDATE Tenants SET ContractSettings = '{\"Api\":false}'")]
+    [InlineData("UPDATE Users SET AllowApi = 1; UPDATE Tenants SET ContractSettings = '{\"Api\":false}'")]
+    public async Task 自動発行はテナントや契約でAPIが禁止か行がなければ発行しない(string sql)
     {
         var store = new SqliteKeyStore();
         using var factory = AutoIssueFactory(store);
@@ -230,6 +257,21 @@ public sealed partial class BridgeFlowTests
         Assert.Equal("", factory.ReadApiKey(1));
         Assert.Equal(0, store.Calls);
         Assert.Empty(EvidenceLines(factory));
+    }
+
+    [Theory]
+    [InlineData("UPDATE Users SET AllowApi = 1; UPDATE Tenants SET DisableApi = 1")]
+    [InlineData("UPDATE Tenants SET ContractDeadline = '2099-01-01 00:00:00', ContractSettings = '{\"Api\":true}'")]
+    public async Task 自動発行はテナントの禁止を利用者のAllowApiで上書きでき期限内の契約では発行する(string sql)
+    {
+        var store = new SqliteKeyStore();
+        using var factory = AutoIssueFactory(store);
+        factory.Sql(sql);
+        using var browser = factory.Browser();
+        var page = await PasswordPostAsync(browser, "alice", GoodPassword);
+        Assert.Contains("name=\"ticket\"", page);
+        Assert.Matches("^[0-9a-f]{128}$", factory.ReadApiKey(1));
+        Assert.Equal(1, store.Updated);
     }
 
     [Fact]
@@ -269,15 +311,16 @@ public sealed partial class BridgeFlowTests
     public async Task 自動発行はDBの更新に失敗すると発行の失敗を出し例外の内容を残さない()
     {
         var logs = new CapturingLogs();
-        var store = new SqliteKeyStore { BeforeUpdate = () => throw new InvalidOperationException("Password=leaked-in-message") };
+        var store = new SqliteKeyStore { BeforeUpdate = () => throw new SqliteException("Password=leaked-in-message", 1) };
         using var factory = AutoIssueFactory(store, logs: logs);
         using var browser = factory.Browser();
         var page = await PasswordPostAsync(browser, "alice", GoodPassword);
         Assert.Contains("API キーを発行できなかったか", page);
         Assert.Equal("", factory.ReadApiKey(1));
         var lines = EvidenceLines(factory);
-        Assert.Equal(["attempt", "failed"], lines.Select(line => line.GetProperty("event").GetString()));
-        Assert.Equal(nameof(InvalidOperationException), lines[1].GetProperty("errorType").GetString());
+        Assert.Equal(["attempt", "error"], lines.Select(line => line.GetProperty("phase").GetString()));
+        Assert.Equal("DatabaseError", Outcome(lines[1]));
+        Assert.Equal(nameof(SqliteException), lines[1].GetProperty("reason").GetString());
         Assert.DoesNotContain("leaked-in-message", EvidenceText(factory));
         Assert.DoesNotContain("leaked-in-message", string.Join("\n", logs.Messages));
     }
@@ -298,9 +341,35 @@ public sealed partial class BridgeFlowTests
         var consent = await TotpPostAsync(browser, totpPage, CurrentTotp());
         Assert.Contains("name=\"ticket\"", consent);
         Assert.Equal(1, store.Updated);
+        Assert.All(EvidenceLines(factory), line => Assert.Equal("login_local", line.GetProperty("route").GetString()));
         var (_, access) = await ApproveToTokenAsync(browser, consent);
         using var mcp = await browser.SendAsync(McpRequest(access));
         Assert.Equal([factory.ReadApiKey(1)], factory.Upstream.Keys);
+    }
+
+    [Theory]
+    [InlineData(LdapOutcome.Authenticated, "any-ldap-password", "login_ldap")]
+    [InlineData(LdapOutcome.Failed, GoodPassword, "login_local")]
+    public async Task 自動発行はパスワードのモードでLDAPとローカルのどちらで通ったかを経路に残す(LdapOutcome outcome, string password, string route)
+    {
+        var store = new SqliteKeyStore();
+        var ldap = new FakeLdap { Outcome = outcome };
+        using var factory = AutoIssueFactory(store, o =>
+        {
+            o.PasswordLogin.Provider = "LDAP+Local";
+            o.PasswordLogin.Ldap.LdapSearchRoot = "ldaps://ldap.test/dc=example,dc=com";
+        }, services: s =>
+        {
+            s.RemoveAll<ILdapAuthenticator>();
+            s.AddSingleton<ILdapAuthenticator>(ldap);
+        });
+        using var browser = factory.Browser();
+        Assert.Contains("name=\"ticket\"", await PasswordPostAsync(browser, "alice", password));
+        Assert.Equal(1, store.Updated);
+        var lines = EvidenceLines(factory);
+        Assert.Equal(2, lines.Count);
+        Assert.All(lines, line => Assert.Equal(route, line.GetProperty("route").GetString()));
+        Assert.DoesNotContain(password, EvidenceText(factory));
     }
 
     [Fact]
@@ -312,7 +381,8 @@ public sealed partial class BridgeFlowTests
             o.LoginModes = ["Windows"];
             o.Windows.Provider = WindowsLoginProvider.Iis;
         }, services: s => s.AddAuthentication().AddScheme<AuthenticationSchemeOptions, FakeWindowsHandler>(WindowsLoginOptions.IisScheme, _ => { }));
-        factory.Sql(@"INSERT INTO Users VALUES (1, 10, 'CORP\user-a', NULL, '', 0, 0, NULL, NULL, 0, NULL, 1, NULL, 0);");
+        factory.Sql(@"INSERT INTO Users (TenantId, UserId, LoginId, Password, ApiKey, Disabled, Lockout, LoginExpirationPeriod, EnableSecretKey, DeptId)
+            VALUES (1, 10, 'CORP\user-a', NULL, '', 0, 0, 0, 1, 0);");
         using var browser = factory.Browser();
         var (response, _) = await WindowsRunAsync(browser, @"Negotiate|CORP\user-a");
         var body = await BodyAsync(response);
@@ -320,13 +390,13 @@ public sealed partial class BridgeFlowTests
         var key = factory.ReadApiKey(10);
         Assert.Matches("^[0-9a-f]{128}$", key);
         Assert.DoesNotContain(key, body);
-        var issued = Assert.Single(EvidenceLines(factory), line => line.GetProperty("event").GetString() == "issued");
+        var issued = Assert.Single(EvidenceLines(factory), line => Outcome(line) == "Issued");
         Assert.Equal("login_windows", issued.GetProperty("route").GetString());
         Assert.Equal(10, issued.GetProperty("userId").GetInt32());
     }
 
     [Fact]
-    public async Task 自動発行はOIDCのログインでも発行しIdPのIDを証左に残す()
+    public async Task 自動発行はOIDCのログインでも発行しIdPの経路を証左に残す()
     {
         await using var idp = await FakeIdp.StartAsync();
         idp.Subject = "bob";
@@ -342,6 +412,7 @@ public sealed partial class BridgeFlowTests
             s.RemoveAll<IApiKeyStore>();
             s.AddSingleton<IApiKeyStore>(store);
         });
+        AddIssueColumns(factory);
         store.Connect = factory.UsersConnection;
         factory.ChangeUser("ApiKey", "", 3);
         using var browser = factory.Browser();
@@ -349,14 +420,13 @@ public sealed partial class BridgeFlowTests
         Assert.True(result.ReachedConsent);
         var key = factory.ReadApiKey(3);
         Assert.Matches("^[0-9a-f]{128}$", key);
-        var issued = Assert.Single(EvidenceLines(factory), line => line.GetProperty("event").GetString() == "issued");
-        Assert.Equal("login_oidc", issued.GetProperty("route").GetString());
-        Assert.False(string.IsNullOrEmpty(issued.GetProperty("provider").GetString()));
+        var issued = Assert.Single(EvidenceLines(factory), line => Outcome(line) == "Issued");
+        Assert.Equal("login_idp_oidc", issued.GetProperty("route").GetString());
         await OidcMcpAsync(factory, browser, result.Body);
         Assert.Equal([key], factory.Upstream.Keys);
     }
 
-    // 本番の AdoApiKeyStore と同じ条件付き UPDATE（キーが空のときだけ）を、試験の SQLite の Users へ行う。
+    // 本番の AdoApiKeyStore と同じ手順（キーが空かの確認、同じ値の有無、キーが空のときだけの条件付き UPDATE）を、試験の SQLite の Users へ行う。
     private sealed class SqliteKeyStore : IApiKeyStore
     {
         private int _calls;
@@ -367,7 +437,34 @@ public sealed partial class BridgeFlowTests
         public int Calls => _calls;
         public int Updated => _updated;
 
-        public async Task<bool> TrySetAsync(int tenantId, int userId, string apiKey, CancellationToken cancellationToken)
+        public async Task<KeyState> ProbeAsync(int tenantId, int userId, CancellationToken cancellationToken)
+        {
+            using var connection = Connect!();
+            await connection.OpenAsync(cancellationToken);
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT ApiKey FROM Users WHERE TenantId = @tenant AND UserId = @userId";
+            command.Parameters.AddWithValue("@tenant", tenantId);
+            command.Parameters.AddWithValue("@userId", userId);
+            using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                return KeyState.NotFound;
+            }
+
+            return reader.IsDBNull(0) || string.IsNullOrEmpty(reader.GetString(0)) ? KeyState.Empty : KeyState.Present;
+        }
+
+        public async Task<bool> KeyExistsAsync(string apiKey, CancellationToken cancellationToken)
+        {
+            using var connection = Connect!();
+            await connection.OpenAsync(cancellationToken);
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM Users WHERE ApiKey = @apiKey";
+            command.Parameters.AddWithValue("@apiKey", apiKey);
+            return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) > 0;
+        }
+
+        public async Task<int> TrySetAsync(int tenantId, int userId, string apiKey, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _calls);
             if (Delay > TimeSpan.Zero)
@@ -379,7 +476,8 @@ public sealed partial class BridgeFlowTests
             using var connection = Connect!();
             await connection.OpenAsync(cancellationToken);
             using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE Users SET ApiKey = @apiKey WHERE TenantId = @tenant AND UserId = @userId AND (ApiKey IS NULL OR ApiKey = '')";
+            command.CommandText = "UPDATE Users SET ApiKey = @apiKey, UpdatedTime = CURRENT_TIMESTAMP "
+                + "WHERE TenantId = @tenant AND UserId = @userId AND (ApiKey IS NULL OR ApiKey = '')";
             command.Parameters.AddWithValue("@apiKey", apiKey);
             command.Parameters.AddWithValue("@tenant", tenantId);
             command.Parameters.AddWithValue("@userId", userId);
@@ -389,7 +487,7 @@ public sealed partial class BridgeFlowTests
                 Interlocked.Increment(ref _updated);
             }
 
-            return rows == 1;
+            return rows;
         }
     }
 }

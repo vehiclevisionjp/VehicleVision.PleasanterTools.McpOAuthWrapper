@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer.Cli;
+using VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuance;
+using VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuance;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer.Data;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer.Tests;
@@ -12,6 +14,10 @@ internal sealed class FixedClock(DateTimeOffset now) : TimeProvider
 internal sealed class FakeDirectory(IReadOnlyList<UserRow> users, GroupDirectory? groups = null) : IUserDirectory
 {
     public int GroupReads { get; private set; }
+
+    public TenantRow? Tenant { get; set; } = new(false, null, null);
+
+    public Task<TenantRow?> ReadTenantAsync(int tenantId, CancellationToken cancellationToken) => Task.FromResult(Tenant);
 
     public Task<IReadOnlyList<UserRow>> ReadUsersAsync(int tenantId, CancellationToken cancellationToken)
         => Task.FromResult<IReadOnlyList<UserRow>>(users.Where(u => u.TenantId == tenantId).ToList());
@@ -31,7 +37,13 @@ internal sealed class FakeStore(IEnumerable<int> alreadyHaveKey, IEnumerable<int
     public List<(int UserId, string Key)> Written { get; } = [];
     public int Calls { get; private set; }
 
-    public Task<bool> TrySetAsync(int tenantId, int userId, string apiKey, CancellationToken cancellationToken)
+    public Task<KeyState> ProbeAsync(int tenantId, int userId, CancellationToken cancellationToken)
+        => Task.FromResult(hasKey.Contains(userId) ? KeyState.Present : KeyState.Empty);
+
+    public Task<bool> KeyExistsAsync(string apiKey, CancellationToken cancellationToken)
+        => Task.FromResult(Written.Any(w => w.Key == apiKey));
+
+    public Task<int> TrySetAsync(int tenantId, int userId, string apiKey, CancellationToken cancellationToken)
     {
         Calls++;
         if (failing.Contains(userId))
@@ -41,11 +53,11 @@ internal sealed class FakeStore(IEnumerable<int> alreadyHaveKey, IEnumerable<int
 
         if (!hasKey.Add(userId))
         {
-            return Task.FromResult(false);
+            return Task.FromResult(0);
         }
 
         Written.Add((userId, apiKey));
-        return Task.FromResult(true);
+        return Task.FromResult(1);
     }
 }
 
@@ -53,11 +65,16 @@ internal sealed class CliHarness : IDisposable
 {
     public static readonly DateTime Now = new(2026, 11, 30, 12, 0, 0);
 
+    public const string HmacSecretHex = "00112233445566778899aabbccddeeff";
+
+    public static byte[] HmacSecret => Convert.FromHexString(HmacSecretHex);
+
     public StringWriter Stdout { get; } = new();
     public StringWriter Stderr { get; } = new();
     public Dictionary<string, string> Variables { get; } = new()
     {
-        ["APIKEY_ISSUER_READ_CONNECTION_STRING"] = "Server=read-secret-host;Password=READ-SECRET"
+        ["APIKEY_ISSUER_READ_CONNECTION_STRING"] = "Server=read-secret-host;Password=READ-SECRET",
+        ["APIKEY_ISSUER_HMAC_SECRET_HEX"] = HmacSecretHex
     };
     public string Stdin { get; set; } = "";
     public bool StdoutIsTerminal { get; set; }
@@ -76,8 +93,9 @@ internal sealed class CliHarness : IDisposable
     }
 
     public static UserRow User(int id, int tenant = 1, int dept = 0, bool hasKey = false, bool disabled = false,
-        bool lockout = false, DateTime? expiry = null, int period = 0, DateTime? last = null, string? settings = null)
-        => new(tenant, id, dept, hasKey, disabled, lockout, expiry, period, last, settings);
+        bool lockout = false, DateTime? expiry = null, int period = 0, DateTime? last = null, string? settings = null,
+        bool allowApi = false, string? timeZone = null)
+        => new(tenant, id, dept, hasKey, disabled, lockout, expiry, period, last, settings, allowApi, timeZone);
 
     public async Task<int> RunAsync(string[] args, CancellationToken cancellationToken = default)
     {

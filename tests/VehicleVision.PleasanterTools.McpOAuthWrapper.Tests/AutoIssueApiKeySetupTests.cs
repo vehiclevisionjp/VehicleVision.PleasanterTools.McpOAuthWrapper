@@ -60,6 +60,27 @@ public class AutoIssueApiKeySetupTests
     }
 
     [Fact]
+    public void DbmsとSchemaNameとタイムアウトを検査する()
+    {
+        var (options, rds) = Good();
+        options.AutoIssueApiKey.Dbms = "postgresql";
+        options.AutoIssueApiKey.SchemaName = "Implem.Pleasanter";
+        options.AutoIssueApiKey.CommandTimeoutSeconds = 300;
+        AutoIssueApiKeySetup.Validate(options, rds);
+
+        options.AutoIssueApiKey.Dbms = "MySQL";
+        Assert.Contains("AutoIssueApiKey:Dbms", Rejected(options, rds));
+
+        (options, rds) = Good();
+        options.AutoIssueApiKey.SchemaName = "x\"; DROP TABLE Users; --";
+        Assert.Contains("AutoIssueApiKey:SchemaName", Rejected(options, rds));
+
+        (options, rds) = Good();
+        options.AutoIssueApiKey.CommandTimeoutSeconds = 301;
+        Assert.Contains("CommandTimeoutSeconds", Rejected(options, rds));
+    }
+
+    [Fact]
     public void 必要な値が欠けるか条件に合わなければ起動しない()
     {
         var (options, rds) = Good();

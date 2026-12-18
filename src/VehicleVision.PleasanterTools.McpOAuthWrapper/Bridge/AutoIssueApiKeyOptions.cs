@@ -11,7 +11,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 /// ログイン中の API キーの自動発行（規約 7 の特例 2(c)、#388）の設定。既定は無効。
 /// 書き込み用の接続文字列と HMAC の秘密は、環境変数（MCP_GENERAL_AutoIssueApiKey__ConnectionString、
 /// MCP_GENERAL_AutoIssueApiKey__HmacSecretHex）だけで渡す。General.json に書くと起動しない。
-/// DBMS は Rds.json の Dbms を使う（読み取りと同じ DB）。
+/// DBMS は Rds.json の Dbms を使う（読み取りと同じ DB）。Dbms を書くときは Rds.json と同じ値にする（McpServer の設定名に合わせる）。
 /// </summary>
 public sealed class AutoIssueApiKeyOptions
 {
@@ -20,7 +20,7 @@ public sealed class AutoIssueApiKeyOptions
 
     public bool Enabled { get; set; }
 
-    // 環境変数だけ。Users.ApiKey の UPDATE と、条件に使う列の SELECT だけを許した、読み取りとは別の資格情報。
+    // 環境変数だけ。Users の ApiKey・UpdatedTime の UPDATE と、条件に使う列の SELECT だけを許した、読み取りとは別の資格情報。
     [JsonIgnore]
     public string ConnectionString { get; set; } = "";
 
@@ -30,6 +30,12 @@ public sealed class AutoIssueApiKeyOptions
     // 環境変数だけ。証左に残すキーの HMAC-SHA256 の秘密（16 進、32 文字以上）。
     [JsonIgnore]
     public string HmacSecretHex { get; set; } = "";
+
+    // 任意。省略すると Rds.json の Dbms。書くなら Rds.json と同じ値（PostgreSQL、SQLServer、MySQL）。
+    public string Dbms { get; set; } = "";
+
+    // 任意。Users・Tenants を既定のスキーマ以外に置くときのスキーマ名（英数字・_・.・- だけ）。
+    public string SchemaName { get; set; } = "";
 
     public int CommandTimeoutSeconds { get; set; } = 15;
 }
@@ -44,7 +50,8 @@ public static class AutoIssueApiKeyConfigCheck
 
     internal static readonly IReadOnlyDictionary<string, ConfigKind> Keys = ConfigShape.Keys(
         ("Enabled", ConfigKind.Bool), ("ConnectionString", ConfigKind.Text), ("EvidenceLogPath", ConfigKind.Text),
-        ("HmacSecretHex", ConfigKind.Text), ("CommandTimeoutSeconds", ConfigKind.Int));
+        ("HmacSecretHex", ConfigKind.Text), ("Dbms", ConfigKind.Text), ("SchemaName", ConfigKind.Text),
+        ("CommandTimeoutSeconds", ConfigKind.Int));
 
     /// <param name="general">General.json と環境変数を合わせた設定。</param>
     /// <param name="fileOnly">General.json だけの設定（秘密がファイルにないことを確かめる）。</param>
@@ -80,6 +87,16 @@ public static class AutoIssueApiKeySetup
             throw new InvalidOperationException("AutoIssueApiKey には、Rds.json の Dbms（PostgreSQL、SQLServer、MySQL）が必要です。");
         }
 
+        if (!string.IsNullOrWhiteSpace(auto.Dbms) && (!DbmsNames.TryParse(auto.Dbms, out var own) || own != dbms))
+        {
+            throw new InvalidOperationException("AutoIssueApiKey:Dbms は、Rds.json の Dbms と同じ値にしてください（省略すると Rds.json の値を使います）。");
+        }
+
+        if (!string.IsNullOrWhiteSpace(auto.SchemaName) && !DbmsNames.IsValidSchemaName(auto.SchemaName))
+        {
+            throw new InvalidOperationException("AutoIssueApiKey:SchemaName には、英数字・_・.・- だけの 128 文字以内の名前を指定してください。");
+        }
+
         if (string.IsNullOrWhiteSpace(auto.ConnectionString))
         {
             throw new InvalidOperationException(
@@ -97,9 +114,9 @@ public static class AutoIssueApiKeySetup
             throw new InvalidOperationException("AutoIssueApiKey:Enabled には、証左のファイル（EvidenceLogPath）が必要です。");
         }
 
-        if (auto.CommandTimeoutSeconds is < 1 or > 120)
+        if (auto.CommandTimeoutSeconds is < 1 or > 300)
         {
-            throw new InvalidOperationException("AutoIssueApiKey:CommandTimeoutSeconds は 1～120 で設定してください。");
+            throw new InvalidOperationException("AutoIssueApiKey:CommandTimeoutSeconds は 1～300 で設定してください。");
         }
 
         if (!options.UsesPasswordLogin && !options.UsesOidcLogin && !options.UsesSamlLogin && !options.UsesWindowsLogin)

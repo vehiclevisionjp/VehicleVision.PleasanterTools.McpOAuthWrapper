@@ -16,7 +16,7 @@ public sealed class ManagerRulesTests
     private static IssuePlan Plan(string connectionAccess)
     {
         var config = IssuerConfig.Parse("{\"ConnectionAccess\":" + connectionAccess + "}");
-        return IssuePlanner.Plan(1, Users, GroupDirectory.None, config.ConnectionAccess, new DateTime(2026, 1, 1));
+        return IssuePlanner.Plan(1, Users, new TenantRow(false, null, null), GroupDirectory.None, config.ConnectionAccess, new DateTime(2026, 1, 1), TimeZoneInfo.Utc);
     }
 
     [Theory]

@@ -162,10 +162,20 @@ public static class BridgeSetup
         if (options.AutoIssueApiKey.Enabled)
         {
             // 書き込みは発行の中核（ApiKeyIssuance）の条件付き UPDATE だけ。読み取りの接続とは別の資格情報を使う。
+            var auto = options.AutoIssueApiKey;
             ApiKeyIssuance.DbmsNames.TryParse(rds.Dbms, out var issueDbms);
             builder.Services.AddSingleton<ApiKeyIssuance.IApiKeyStore>(_ => new ApiKeyIssuance.AdoApiKeyStore(issueDbms,
-                options.AutoIssueApiKey.ConnectionString, options.AutoIssueApiKey.CommandTimeoutSeconds));
-            builder.Services.AddSingleton<IApiPermissionStore, PleasanterApiPermissionStore>();
+                auto.ConnectionString, auto.CommandTimeoutSeconds, string.IsNullOrWhiteSpace(auto.SchemaName) ? null : auto.SchemaName));
+            builder.Services.AddSingleton(provider =>
+            {
+                var secret = ApiKeyIssuance.KeyFingerprint.ParseSecret(auto.HmacSecretHex)!;
+                var version = typeof(LoginApiKeyIssuer).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+                return new ApiKeyIssuance.ApiKeyIssueCore(provider.GetRequiredService<ApiKeyIssuance.IApiKeyStore>(),
+                    new ApiKeyIssuance.EvidenceLog(auto.EvidenceLogPath, secret), secret,
+                    ApiKeyIssuance.ConnectionFactory.Target(issueDbms, auto.ConnectionString), $"wrapper-login/{version}",
+                    provider.GetService<TimeProvider>());
+            });
+            builder.Services.AddSingleton<IApiAccessStore, PleasanterApiAccessStore>();
             builder.Services.AddScoped<LoginApiKeyIssuer>();
         }
 
