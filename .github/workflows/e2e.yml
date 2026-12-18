@@ -3,7 +3,7 @@
 name: E2E
 on:
   pull_request:
-    branches: [master]
+    branches: [master, develop] # TEMP-372
   workflow_dispatch:
   workflow_call:
 permissions:
