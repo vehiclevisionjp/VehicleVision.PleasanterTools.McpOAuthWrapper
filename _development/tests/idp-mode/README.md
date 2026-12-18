@@ -1,7 +1,7 @@
 # IdP 連携（OIDC）の実機試験（#214）
 
 Docker の Pleasanter 1.5.10.0（PostgreSQL 17）・Keycloak 26.4・nginx と、Docker 上のラッパー（Release の publish 出力）で、IdP 連携モード（OIDC）を通します。
-結果は [検証記録](../../IdP連携モード（OIDC）の検証記録.md) です。CI では実行しません。
+結果は [検証記録](../../IdP連携モード（OIDC）の検証記録.md) です。CI では、Keycloak のログイン画面を使う一部の確認だけを `keycloak-tests` で実行します（[keycloak-ci](../keycloak-ci/README.md)）。この通しは実行しません。
 
 ## 前提
 
