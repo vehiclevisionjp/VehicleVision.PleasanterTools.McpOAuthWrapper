@@ -426,6 +426,109 @@ public sealed partial class BridgeFlowTests
         Assert.Equal([key], factory.Upstream.Keys);
     }
 
+    // SAML のログイン（#397）。NameID の alice（UserId 1）を本人として、同じ表（発行する・発行済み・拒否・API 禁止）を確かめる。
+    private static BridgeFactory SamlAutoIssueFactory(FakeSamlIdp idp, SqliteKeyStore store, Action<BridgeOptions>? configure = null)
+    {
+        Environment.SetEnvironmentVariable(AutoIssueApiKeyOptions.ConnectionStringVariable, "Host=test-only;Username=wrapper_writer");
+        Environment.SetEnvironmentVariable(AutoIssueApiKeyOptions.HmacSecretVariable, AutoIssueSecretHex);
+        var factory = SamlFactory(idp, o =>
+        {
+            o.AutoIssueApiKey.Enabled = true;
+            o.AutoIssueApiKey.EvidenceLogPath = AutoIssueEvidence;
+            configure?.Invoke(o);
+        }, services: s =>
+        {
+            s.RemoveAll<IApiKeyStore>();
+            s.AddSingleton<IApiKeyStore>(store);
+        });
+        AddIssueColumns(factory);
+        store.Connect = factory.UsersConnection;
+        factory.ChangeUser("ApiKey", "");
+        return factory;
+    }
+
+    [Fact]
+    public async Task 自動発行はSAMLのログインでも発行し経路を証左にlogin_idp_samlと残す()
+    {
+        using var idp = new FakeSamlIdp();
+        var store = new SqliteKeyStore();
+        using var factory = SamlAutoIssueFactory(idp, store);
+        using var browser = factory.Browser();
+        var (_, body) = await SamlRunAsync(browser, request => idp.Response(request.Id));
+        Assert.True(ReachedSamlConsent(body), body);
+        var key = factory.ReadApiKey(1);
+        Assert.Matches("^[0-9a-f]{128}$", key);
+        Assert.DoesNotContain(key, body);
+        var issued = Assert.Single(EvidenceLines(factory), line => Outcome(line) == "Issued");
+        Assert.Equal("login_idp_saml", issued.GetProperty("route").GetString());
+        Assert.Equal(1, issued.GetProperty("userId").GetInt32());
+        await OidcMcpAsync(factory, browser, body);
+        Assert.Equal([key], factory.Upstream.Keys);
+    }
+
+    [Fact]
+    public async Task 自動発行はSAMLでもキーがある利用者には発行せず既存のキーを使う()
+    {
+        using var idp = new FakeSamlIdp();
+        var store = new SqliteKeyStore();
+        using var factory = SamlAutoIssueFactory(idp, store);
+        factory.ChangeUser("ApiKey", "original-key");
+        using var browser = factory.Browser();
+        var (_, body) = await SamlRunAsync(browser, request => idp.Response(request.Id));
+        Assert.True(ReachedSamlConsent(body), body);
+        await OidcMcpAsync(factory, browser, body);
+        Assert.Equal(["original-key"], factory.Upstream.Keys);
+        Assert.Equal("original-key", factory.ReadApiKey(1));
+        Assert.Equal(0, store.Calls);
+        Assert.Empty(EvidenceLines(factory));
+    }
+
+    [Fact]
+    public async Task 自動発行はSAMLでも既定では無効で未発行の利用者は同意へ進めない()
+    {
+        using var idp = new FakeSamlIdp();
+        var store = new SqliteKeyStore();
+        using var factory = SamlAutoIssueFactory(idp, store, o => o.AutoIssueApiKey.Enabled = false);
+        using var browser = factory.Browser();
+        var (_, body) = await SamlRunAsync(browser, request => idp.Response(request.Id));
+        Assert.False(ReachedSamlConsent(body), body);
+        Assert.Equal("", factory.ReadApiKey(1));
+        Assert.Equal(0, store.Calls);
+    }
+
+    [Theory]
+    [InlineData("UPDATE Users SET Disabled = 1")]
+    [InlineData("UPDATE Users SET Lockout = 1")]
+    [InlineData("UPDATE Users SET UserSettings = '{\"DisableApi\":true}'")]
+    [InlineData("UPDATE Tenants SET DisableApi = 1")]
+    public async Task 自動発行はSAMLでも無効ロックAPI禁止の利用者に発行しない(string sql)
+    {
+        using var idp = new FakeSamlIdp();
+        var store = new SqliteKeyStore();
+        using var factory = SamlAutoIssueFactory(idp, store);
+        factory.Sql(sql);
+        using var browser = factory.Browser();
+        var (_, body) = await SamlRunAsync(browser, request => idp.Response(request.Id));
+        Assert.False(ReachedSamlConsent(body), body);
+        Assert.Equal("", factory.ReadApiKey(1));
+        Assert.Equal(0, store.Calls);
+        Assert.Empty(EvidenceLines(factory));
+    }
+
+    [Fact]
+    public async Task 自動発行はSAMLでも許可拒否リストで拒否された利用者に発行しない()
+    {
+        using var idp = new FakeSamlIdp();
+        var store = new SqliteKeyStore();
+        using var factory = SamlAutoIssueFactory(idp, store, o => o.ConnectionAccess.Deny.UserIds = [1]);
+        using var browser = factory.Browser();
+        var (_, body) = await SamlRunAsync(browser, request => idp.Response(request.Id));
+        Assert.False(ReachedSamlConsent(body), body);
+        Assert.Equal("", factory.ReadApiKey(1));
+        Assert.Equal(0, store.Calls);
+        Assert.Empty(EvidenceLines(factory));
+    }
+
     // 本番の AdoApiKeyStore と同じ手順（キーが空かの確認、同じ値の有無、キーが空のときだけの条件付き UPDATE）を、試験の SQLite の Users へ行う。
     private sealed class SqliteKeyStore : IApiKeyStore
     {
