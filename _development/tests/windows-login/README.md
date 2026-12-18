@@ -1,6 +1,6 @@
 # Windows ログインモードの実機試験（#314）
 
-Kestrel + Negotiate で、ラッパーの Windows ログインモードを、実際の Windows の資格情報で通す手順です。IIS とドメイン参加環境の試験は含みません（未確認）。
+Kestrel + Negotiate で、ラッパーの Windows ログインモードを、実際の Windows の資格情報で通す手順です。IIS が認証する構成は [../iis/README.md](../iis/README.md) で扱います。ドメイン参加環境の試験は含みません（未確認）。
 
 ## 構成
 
