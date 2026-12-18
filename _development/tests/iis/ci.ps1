@@ -181,7 +181,12 @@ function Show-IisDiagnostics {
     Write-Host '::group::アプリの標準出力（秘密を含み得る行は除外）'
     try {
         foreach ($file in Get-ChildItem -Path "$($script:stdoutPrefix)*" -ErrorAction Stop) {
-            Get-Content -LiteralPath $file.FullName | Where-Object { $_ -notmatch $secretLine } | Select-Object -Last 60 | ForEach-Object { Write-Host "  $_" }
+            # EF の SQL（info の Microsoft.EntityFrameworkCore）のブロックは除き、それ以外の info・warn・fail を出す。
+            $skip = $false
+            Get-Content -LiteralPath $file.FullName | ForEach-Object {
+                if ($_ -match '^\s*(info|warn|fail|crit|dbug|trce): (\S+)\[') { $skip = $Matches[2] -like 'Microsoft.EntityFrameworkCore*' }
+                if (-not $skip -and $_ -notmatch $secretLine) { "  $_" }
+            } | Select-Object -Last 80 | ForEach-Object { Write-Host $_ }
         }
     } catch { Write-Host '標準出力を取得できませんでした。' }
     Write-Host '::endgroup::'
