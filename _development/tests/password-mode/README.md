@@ -35,6 +35,7 @@ node _development/tests/password-mode/e2e.cjs $W pg apikey    # API キーモー
 node _development/tests/password-mode/e2e.cjs $W pg ldap      # LDAP・LDAP+Local・StartTLS・証明書の検証・LDAP の停止中（ldap-up.sh の後。LDAP コンテナの停止と起動を伴う）
 node _development/tests/password-mode/e2e.cjs $W pg totp      # PasswordLogin:Totp の Enabled・AllowUnregistered（#239）。TOTP 用の最小権限のロール（vv216_totp）を使う
 node _development/tests/password-mode/e2e.cjs $W pg config    # 起動時の設定の検査（#352）。綴りの違うキー・型違いで起動を拒否し、正しい設定なら起動する（ラッパーのコンテナを起動し直す）
+node _development/tests/password-mode/e2e.cjs $W pg autoissue # ログイン中の API キーの自動発行（#388、#396）。setup の直後に 1 回（発行済みの利用者は再現できないため、やり直すときは up.sh から）。書き込み用（vv216_issuer）と読み取り用（vv216_autoread）の別のロールを使う。CI は `run.sh auto-issue`
 
 # 6. LDAP への接続の自動試験（実機の OpenLDAP。LDAP コンテナを再起動したら、$W/ldap-ports.env の公開ポートを直す）
 MCP_TEST_LDAP_DIR=$(pwd)/$W dotnet test -c Release tests/VehicleVision.PleasanterTools.McpOAuthWrapper.Tests --filter "FullyQualifiedName~LdapIntegrationTests"
