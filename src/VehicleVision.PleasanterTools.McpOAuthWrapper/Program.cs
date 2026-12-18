@@ -32,9 +32,11 @@ if (bridge.Enabled)
     PasswordLoginConfigCheck.Validate(general);
     PleasanterSessionConfigCheck.Validate(general);
     AdminConfigCheck.Validate(general);
-    // 自動発行の秘密（書き込み用の接続文字列・HMAC の秘密）が General.json に書かれていないかを、ファイルだけの設定で確かめる。
-    AutoIssueApiKeyConfigCheck.Validate(general, new ConfigurationBuilder().SetBasePath(builder.Environment.ContentRootPath)
-        .AddJsonFile("App_Data/Parameters/General.json", optional: true).Build());
+    // 秘密（自動発行の書き込み用の接続文字列・HMAC の秘密、クライアントシークレット）が General.json に書かれていないかを、ファイルだけの設定で確かめる。
+    var fileOnly = new ConfigurationBuilder().SetBasePath(builder.Environment.ContentRootPath)
+        .AddJsonFile("App_Data/Parameters/General.json", optional: true).Build();
+    AutoIssueApiKeyConfigCheck.Validate(general, fileOnly);
+    GeneralConfigCheck.ValidateSecretsNotInFile(fileOnly);
     builder.AddBridge(bridge);
 }
 

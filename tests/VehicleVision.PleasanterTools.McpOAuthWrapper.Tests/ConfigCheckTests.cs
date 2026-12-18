@@ -15,7 +15,7 @@ public class ConfigCheckTests
 
     private static readonly (string Name, Action<IConfiguration> Validate, string Prefix, (string Key, string Value)[] Good)[] Sections =
     [
-        ("最上位", GeneralConfigCheck.Validate, "", [("Enabled", "true"), ("TenantId", "2"), ("LoginModes:0", "ApiKey"), ("Clients:0:ClientId", "c"), ("Clients:0:RedirectUris:0", "https://a.example/cb"),
+        ("最上位", GeneralConfigCheck.Validate, "", [("Enabled", "true"), ("TenantId", "2"), ("LoginModes:0", "ApiKey"), ("Clients:0:ClientId", "c"), ("Clients:0:RedirectUris:0", "https://a.example/cb"), ("Clients:0:ClientType", "confidential"),
             ("SigningCertificateCloud:Provider", "AzureKeyVault"), ("TrustedProxyNetworks:0", "10.0.0.0/8"), ("ForwardLimit", "1"), ("SharedApiKeyUserId", "")]),
         ("PasswordLogin", PasswordLoginConfigCheck.Validate, "PasswordLogin:", [("Provider", "LDAP"), ("MaxAttemptsPerIp", "20"), ("Ldap:LdapSearchRoot", "ldaps://h/dc=x"), ("Ldap:TimeoutSeconds", "10"), ("Totp:Enabled", "true")]),
         ("PleasanterSession", PleasanterSessionConfigCheck.Validate, "PleasanterSession:", [("CookieName", ".c"), ("AllowInternalHttp", "true"), ("TimeoutSeconds", "10"), ("AllowCreateApiKey", "false")]),

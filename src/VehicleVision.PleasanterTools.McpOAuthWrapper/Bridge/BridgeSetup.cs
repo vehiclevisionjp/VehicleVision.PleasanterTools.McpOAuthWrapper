@@ -113,6 +113,8 @@ public static class BridgeSetup
             ValidateRedirect(uri, allowHttp);
         }
 
+        ValidateClients(options);
+
         foreach (var origin in options.AllowedOrigins)
         {
             ValidateUrl(origin.TrimEnd('/') + "/", allowHttp);
@@ -397,7 +399,8 @@ public static class BridgeSetup
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
         foreach (var client in options.Clients)
         {
-            var descriptor = DescribeClient(client.ClientId, client.DisplayName, client.RedirectUris, options.Resource);
+            var descriptor = DescribeClient(client.ClientId, client.DisplayName, client.RedirectUris, options.Resource,
+                client.IsConfidential ? client.ClientSecret : null);
             for (int retry = 0; retry < 3; retry++)
             {
                 try
@@ -460,10 +463,18 @@ public static class BridgeSetup
         }
     }
 
-    public static OpenIddictApplicationDescriptor DescribeClient(string id, string name, IEnumerable<string> redirects, string resource)
+    // secret を渡すと機密クライアント（トークン・失効エンドポイントで client_secret_basic／client_secret_post の認証が必要）。
+    // OpenIddict の CreateAsync／UpdateAsync は、シークレットをハッシュにしてから保存する（平文は保存しない）。PKCE はどちらも必須。
+    // 動的登録（/connect/register）は secret を渡さず、常に公開クライアント。
+    public static OpenIddictApplicationDescriptor DescribeClient(string id, string name, IEnumerable<string> redirects, string resource,
+        string? secret = null)
     {
+        var confidential = !string.IsNullOrEmpty(secret);
         var result = new OpenIddictApplicationDescriptor
-        { ClientId = id, DisplayName = name, ClientType = ClientTypes.Public, ConsentType = ConsentTypes.Explicit };
+        {
+            ClientId = id, DisplayName = name, ClientType = confidential ? ClientTypes.Confidential : ClientTypes.Public,
+            ClientSecret = confidential ? secret : null, ConsentType = ConsentTypes.Explicit
+        };
         foreach (var uri in redirects)
         {
             result.RedirectUris.Add(new Uri(uri));
@@ -474,6 +485,38 @@ public static class BridgeSetup
             Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "mcp", Permissions.Prefixes.Resource + resource]);
         result.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
         return result;
+    }
+
+    // 事前登録クライアントの種類とシークレット。メッセージにシークレットの値を含めない。
+    internal static void ValidateClients(BridgeOptions options)
+    {
+        for (var i = 0; i < options.Clients.Count; i++)
+        {
+            var client = options.Clients[i];
+            var type = (client.ClientType ?? "").Trim();
+            if (type.Length == 0)
+            {
+                client.ClientType = type = OAuthClient.PublicType;
+            }
+
+            if (!type.Equals(OAuthClient.PublicType, StringComparison.OrdinalIgnoreCase)
+                && !type.Equals(OAuthClient.ConfidentialType, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"Clients:{i}:ClientType は public か confidential を指定してください（省略すると public）。");
+            }
+
+            if (client.IsConfidential && string.IsNullOrWhiteSpace(client.ClientSecret))
+            {
+                throw new InvalidOperationException(
+                    $"Clients:{i}:ClientType が confidential のときは、クライアントシークレットを環境変数 MCP_GENERAL_Clients__{i}__ClientSecret で指定してください。");
+            }
+
+            if (!client.IsConfidential && !string.IsNullOrEmpty(client.ClientSecret))
+            {
+                throw new InvalidOperationException(
+                    $"Clients:{i}:ClientSecret は ClientType が confidential のときだけ指定できます（public はシークレットを使いません）。");
+            }
+        }
     }
 
     private static void EnsureDistinct(X509Certificate2 current, X509Certificate2? previous, string purpose)

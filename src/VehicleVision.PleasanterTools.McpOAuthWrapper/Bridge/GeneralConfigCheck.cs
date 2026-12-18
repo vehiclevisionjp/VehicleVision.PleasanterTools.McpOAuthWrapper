@@ -41,7 +41,25 @@ public static class GeneralConfigCheck
         ("OciAuthentication", ConfigKind.Text), ("OciConfigProfile", ConfigKind.Text));
 
     internal static readonly IReadOnlyDictionary<string, ConfigKind> ClientKeys = ConfigShape.Keys(
-        ("ClientId", ConfigKind.Text), ("DisplayName", ConfigKind.Text), ("RedirectUris", ConfigKind.List));
+        ("ClientId", ConfigKind.Text), ("DisplayName", ConfigKind.Text), ("RedirectUris", ConfigKind.List),
+        ("ClientType", ConfigKind.Text), ("ClientSecret", ConfigKind.Text));
+
+    /// <summary>
+    /// クライアントシークレットが General.json に書かれていないかを、ファイルだけの設定で確かめる。値はメッセージに含めない。
+    /// </summary>
+    public static void ValidateSecretsNotInFile(IConfiguration fileOnly)
+    {
+        var problems = new List<string>();
+        foreach (var client in fileOnly.GetSection("Clients").GetChildren())
+        {
+            if (!string.IsNullOrEmpty(client["ClientSecret"]))
+            {
+                problems.Add($"Clients:{client.Key}:ClientSecret は General.json に書かず、環境変数 MCP_GENERAL_Clients__{client.Key}__ClientSecret で指定してください。");
+            }
+        }
+
+        ConfigShape.Throw("最上位", problems);
+    }
 
     public static void Validate(IConfiguration general)
     {

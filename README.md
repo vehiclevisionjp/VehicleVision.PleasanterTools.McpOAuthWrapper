@@ -19,6 +19,8 @@ Pleasanter の MCP サーバーを、Claude などの AI アプリから OAuth �
 
 4. 停止して [導入手順](_documents/導入手順.md) に従い、データベースの読み取り専用接続、OAuth クライアント、証明書と公開 HTTPS URL を設定します。設定完了後に `App_Data/Parameters/General.json` の `Enabled` を `true` にして起動し、AI アプリへ公開 URL の `/mcp` を登録します。
 
+事前登録する OAuth クライアントは、既定では公開クライアント（PKCE だけ）です。クライアントシークレットを必須とする AI アプリには、`Clients` の `ClientType` を `confidential` にし、シークレットを環境変数 `MCP_GENERAL_Clients__{番号}__ClientSecret` で渡します（設定ファイルには書きません。[導入手順 第 4 節](_documents/導入手順.md#機密クライアントclienttype-confidential)）。
+
 初期設定は接続を無効にしており、起動確認だけでは MCP を利用できません。API キーは先に Pleasanter で発行しておきます。
 
 OAuth の署名用・暗号化用証明書は、未指定の場合に有効期限10年で自動生成し、再起動後も同じものを使います。自分で用意した PFX のファイル／Base64、Windows 証明書ストア、Azure・AWS・GCP・OCI のシークレット管理からの取得も選べます。設定方法と証明書を削除した場合の影響は [OAuth 証明書の設定](_documents/OAuth証明書の設定.md)を参照してください。
