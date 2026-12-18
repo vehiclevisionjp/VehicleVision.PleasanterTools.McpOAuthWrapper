@@ -153,13 +153,13 @@
       },
       "VehicleVision.PleasanterTools.Core.Security": {
         "type": "Transitive",
-        "resolved": "0.7.0",
-        "contentHash": "UjGgSGApbhLu7Q3a1AaszkzH1+EIkbmvJQwoHgjYGLPUL7xoIWaWyFw1wQSsz822baAa2peUSZRjDsu5rZ+B3g=="
+        "resolved": "0.8.0",
+        "contentHash": "WHL99gBycjHCW3T6zmTP4sDy5gsfEkDzQ8F/RsYsukZCLLprvhDKNrfu2sT+UHdAfeBM8UeyV07NkuEB2tImbw=="
       },
       "vehiclevision.pleasantertools.mcpoauthwrapper.accessrules": {
         "type": "Project",
         "dependencies": {
-          "VehicleVision.PleasanterTools.Core.Security": "[0.7.0, )"
+          "VehicleVision.PleasanterTools.Core.Security": "[0.8.0, )"
         }
       }
     }

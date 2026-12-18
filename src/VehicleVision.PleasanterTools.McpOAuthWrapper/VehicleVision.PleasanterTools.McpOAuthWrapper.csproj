@@ -40,9 +40,9 @@
     <!-- OpenIdConnect の推移的な下限（8.0.1）を、同じ系列の 8.23.0 に揃える。 -->
     <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.23.0" />
     <!-- ログイン再利用モード（PleasanterSession）の Cookie の選別と本人確認（#283）。当社の共通部品で、ラッパーと一体として扱う。 -->
-    <PackageReference Include="VehicleVision.PleasanterTools.SessionLink" Version="0.6.0" />
+    <PackageReference Include="VehicleVision.PleasanterTools.SessionLink" Version="0.7.0" />
     <!-- 許可・拒否リストの評価（#315）と Windows ログイン名の規則（#316）。当社の共通部品で、ラッパーと一体として扱う。 -->
-    <PackageReference Include="VehicleVision.PleasanterTools.Core.Security" Version="0.7.0" />
+    <PackageReference Include="VehicleVision.PleasanterTools.Core.Security" Version="0.8.0" />
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
     <!-- 推移的な依存の固定（Issue #286）。Microsoft.Data.SqlClient 8.0.0 と Microsoft.IdentityModel.Tokens が
          Microsoft.Bcl.Cryptography 10.0.15 を引き込み、GHSA-jhxf-6qff-p2jg（影響 10.0.0〜10.0.15、修正 10.0.16）に当たる。
