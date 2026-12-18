@@ -534,7 +534,14 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         // createapikey へ渡す Cookie も、本人確認と同じ選別で組み立てる。
         _sessionCookie = sso.GetForwardingCookie(headers);
         _sessionClientIp = clientIp?.ToString();
-        return (await sso.VerifyAsync(headers, clientIp, cancellationToken), _sessionCookie is not null);
+        var session = await sso.VerifyAsync(headers, clientIp, cancellationToken);
+        if (session.Status == SessionCheck.Verified
+            && !await PleasanterSessionPolicy.AllowsAsync(options, sso, headers, session, clientIp, cancellationToken))
+        {
+            session = session with { Status = SessionCheck.Failed };
+        }
+
+        return (session, _sessionCookie is not null);
     }
 
     // 応答のテナントと ID、ログイン ID を Users と突き合わせる。一致しなければ null。

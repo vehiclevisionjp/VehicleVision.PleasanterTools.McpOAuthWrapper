@@ -27,11 +27,13 @@ internal sealed class AdminAuthenticationHandler(IOptionsMonitor<AuthenticationS
         }
         // Cookie の選別（認証 Cookie だけ）と本人確認は SessionLink。認証 Cookie がなければ Pleasanter を呼ばずに未ログインを返す。
         var cancellationToken = Context.RequestAborted;
-        var session = await sso.VerifyAsync(Request.Headers.Cookie.Select(value => value ?? ""),
-            BridgeSetup.TrustedClientIp(bridge, Context), cancellationToken);
+        var cookies = Request.Headers.Cookie.Select(value => value ?? "").ToArray();
+        var trustedIp = BridgeSetup.TrustedClientIp(bridge, Context);
+        var session = await sso.VerifyAsync(cookies, trustedIp, cancellationToken);
         _notLoggedIn = session.Status == SessionCheck.NotLoggedIn;
         if (session.Status != SessionCheck.Verified
-            || session.TenantId is { } tenantId && tenantId != bridge.TenantId)
+            || session.TenantId is { } tenantId && tenantId != bridge.TenantId
+            || !await PleasanterSessionPolicy.AllowsAsync(bridge, sso, cookies, session, trustedIp, cancellationToken))
         {
             return AuthenticateResult.NoResult();
         }

@@ -1,4 +1,5 @@
 using VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules;
+using VehicleVision.PleasanterTools.SessionLink;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
@@ -209,6 +210,11 @@ public sealed class PleasanterSessionOptions
     // 規約 7 の特例 2(b)（#221）。API キーが未発行の利用者が、確認画面で明示して実行したときだけ、本体の createapikey を
     // 利用者の Cookie で呼ぶ。既定は無効。既存のキーがある利用者には呼ばない。
     public bool AllowCreateApiKey { get; set; }
+    public LoginPolicyRules? LoginPolicy { get; set; }
+    public bool RequireTenantManager { get; set; }
+    public bool TenantManagerOrLoginPolicy { get; set; }
+    public int PrivilegedTenantId { get; set; }
+    public List<string> PrivilegedUsers { get; set; } = [];
 }
 
 public sealed class CloudCertificateOptions
