@@ -50,7 +50,7 @@ public class ConfigCheckTests
     [Fact]
     public void 型の誤りは拒否し値は出さない()
     {
-        foreach (var (key, value) in new[] { ("Enabled", "yes"), ("EnableSse", "1"), ("TenantId", "one"), ("MaxDynamicClients", "1.5"), ("Clients", "x"),
+        foreach (var (key, value) in new[] { ("Enabled", "yes"), ("EnableSse", "1"), ("TenantId", "one"), ("MaxDynamicClients", "1.5"), ("AccessTokenMinutes", "15m"), ("RefreshTokenDays", "1.5"), ("Clients", "x"),
             ("Clients:0:RedirectUris", "https://a.example/cb"), ("LoginModes", "ApiKey"), ("AllowedOrigins", "https://a.example"), ("TrustedProxyAddresses", "10.0.0.1"), ("Oidc", "x"), ("Admin", "x"), ("Issuer:a", "b") })
         {
             Assert.NotEmpty(Rejected(GeneralConfigCheck.Validate, (key, value)));

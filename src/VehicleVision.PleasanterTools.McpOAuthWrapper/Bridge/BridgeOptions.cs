@@ -51,6 +51,10 @@ public sealed class BridgeOptions
     public bool AllowDynamicClientRegistration { get; set; }
     // 動的登録で作るクライアントの上限。同じ名前と redirect URI は同じクライアントを返す。
     public int MaxDynamicClients { get; set; } = 100;
+    // アクセストークンの有効分数（1～1440）。失効・無効化は有効期間によらず次の MCP リクエストで効く。
+    public int AccessTokenMinutes { get; set; } = 15;
+    // リフレッシュトークンの有効日数（1～90）。
+    public int RefreshTokenDays { get; set; } = 1;
 
     // 有効にするログインモード（ApiKey／PleasanterSession）。未指定は ApiKey だけ。
     // 設定の結合は既定値へ追記されるため、既定を持たせず、読み取り側で補う。
