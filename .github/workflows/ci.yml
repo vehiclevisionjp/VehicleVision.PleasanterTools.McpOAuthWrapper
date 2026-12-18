@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [develop, master]
   workflow_dispatch:
+    inputs:
+      heavy:
+        description: 実際の Windows 認証を通す重い試験（windows-login-tests。使い捨ての Windows ランナーにローカル利用者を作る）も実行する
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -141,6 +146,45 @@ jobs:
       - name: コンテナの状態を残す
         if: failure()
         run: docker logs --tail 50 vv216-ldap 2>&1 | grep -v -i 'password' || true
+  windows-login-tests:
+    # 手動起動（heavy=true）のときだけ。使い捨ての Windows ランナーにローカル利用者を作り、実際の Windows 認証（NTLM／Negotiate）を通す。
+    name: windows-login-tests
+    if: github.event_name == 'workflow_dispatch' && inputs.heavy
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      EXPECTED_CHECKS: '15'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: ロック済み依存を復元する
+        run: dotnet restore --locked-mode
+      - name: Windows ログインを実際の Windows 認証で試験する（利用者は終了時に必ず削除する）
+        shell: pwsh
+        run: ./_development/tests/windows-login/ci.ps1 -ResultsFile "$env:RUNNER_TEMP/windows-login-results.txt"
+      - name: ローカル利用者を後始末する（途中で失敗しても必ず実行する）
+        if: always()
+        shell: pwsh
+        run: ./_development/tests/windows-login/ci.ps1 -CleanupOnly
+      - name: スキップされず期待した件数が成功したことを確かめる
+        if: always()
+        shell: pwsh
+        run: |
+          $path = Join-Path $env:RUNNER_TEMP 'windows-login-results.txt'
+          if (-not (Test-Path $path)) { throw '結果のファイルがありません。試験が実行されていません。' }
+          $lines = @(Get-Content $path | Where-Object { $_ })
+          $passed = @($lines | Where-Object { $_ -like 'PASS|*' }).Count
+          $failed = @($lines | Where-Object { $_ -like 'FAIL|*' }).Count
+          Write-Host "total=$($lines.Count) passed=$passed failed=$failed expected=$env:EXPECTED_CHECKS"
+          if ($failed -ne 0 -or $passed -ne [int]$env:EXPECTED_CHECKS -or $lines.Count -ne [int]$env:EXPECTED_CHECKS) {
+            Write-Host "::error::Windows ログインの試験の件数が期待と異なります（成功 $passed、失敗 $failed、期待 $env:EXPECTED_CHECKS）。"
+            exit 1
+          }
   keycloak-tests:
     name: keycloak-tests
     runs-on: ubuntu-latest
