@@ -6,8 +6,9 @@
 #   user   : 環境変数 WINLOGIN_USER（COMPUTER\user）と WINLOGIN_PASSWORD の資格情報（CI の使い捨てのローカル利用者）
 # -PassThru を付けると、表示の代わりに結果（StartStatus・ReturnStatus・WwwAuthenticate・ConsentReached・UserShown・Alert）を返す（CI の ci.ps1 が使う）。
 # -Language は Accept-Language に付ける（画面の文言を固定する）。
+# -PathBase は Issuer のサブパス（例 /wrapper。サブアプリ配置）。Base の後ろに付けて、認可の要求と resource を組み立てる。
 param([ValidateSet('default', 'none', 'wrong', 'user')][string]$Mode = 'default', [string]$Base = 'http://localhost:18314', [string]$WrongUser = "$env:COMPUTERNAME\nosuchuser",
-    [ValidateSet('Negotiate')][string]$Scheme = 'Negotiate', [switch]$PassThru, [string]$Language = '')
+    [ValidateSet('Negotiate')][string]$Scheme = 'Negotiate', [switch]$PassThru, [string]$Language = '', [string]$PathBase = '')
 $ErrorActionPreference = 'Stop'
 $handler = [System.Net.Http.HttpClientHandler]::new()
 $handler.AllowAutoRedirect = $false
@@ -28,7 +29,7 @@ function Say($text) { if (-not $PassThru) { $text } }
 $verifier = 'a' * 64
 $challenge = [Convert]::ToBase64String([System.Security.Cryptography.SHA256]::HashData([Text.Encoding]::ASCII.GetBytes($verifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_')
 $redirect = [uri]::EscapeDataString('http://127.0.0.1:9/cb')
-$url = "$Base/connect/authorize?client_id=test-client&response_type=code&scope=mcp%20offline_access&redirect_uri=$redirect&state=s&resource=$([uri]::EscapeDataString("$Base/mcp"))&code_challenge_method=S256&code_challenge=$challenge"
+$url = "$Base$PathBase/connect/authorize?client_id=test-client&response_type=code&scope=mcp%20offline_access&redirect_uri=$redirect&state=s&resource=$([uri]::EscapeDataString("$Base$PathBase/mcp"))&code_challenge_method=S256&code_challenge=$challenge"
 $page = $http.GetAsync($url).GetAwaiter().GetResult().Content.ReadAsStringAsync().GetAwaiter().GetResult()
 function Hidden($html, $name) { [System.Net.WebUtility]::HtmlDecode(([regex]::Match($html, "name=`"$name`"[^>]*value=`"([^`"]*)`"")).Groups[1].Value) }
 $action = [System.Net.WebUtility]::HtmlDecode(([regex]::Match($page, '<form[^>]*action="([^"]*windows/start[^"]*)"')).Groups[1].Value)
