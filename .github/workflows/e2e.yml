@@ -26,6 +26,7 @@ jobs:
           - { mode: idp-mode, browser: true, timeout: 45 }
           - { mode: saml-mode, browser: true, timeout: 45 }
           - { mode: password-mode, browser: false, timeout: 30 }
+          - { mode: auto-issue, browser: false, timeout: 30 }
           - { mode: access-rules, browser: false, timeout: 30 }
           - { mode: rate-limit, browser: false, timeout: 30 }
           - { mode: apikey-issuer, browser: false, timeout: 30 }

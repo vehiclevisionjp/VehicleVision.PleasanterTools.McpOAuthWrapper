@@ -7,6 +7,7 @@
 //   node e2e.cjs <workdir> <pg|mssql|mysql> apikey    API キーモードのログインと、Trace ログ・状態に API キーが残らないこと（#238）
 //   node e2e.cjs <workdir> pg totp                    PasswordLogin:Totp の Enabled・AllowUnregistered（#239）。登録済み・未登録・登録状況を読めない場合
 //   node e2e.cjs <workdir> pg config                  起動時の設定の検査（#352）。綴りの違うキー・型違いで起動を拒否し、正しい設定なら起動する
+//   node e2e.cjs <workdir> pg autoissue               ログイン中の API キーの自動発行（#388、#396）。発行・拒否リスト・API 禁止・既存のキーの不変・キーの非露出・証左
 // 前提: up.sh（DB・Pleasanter）、ldap-up.sh（OpenLDAP。ldap のとき）、dotnet publish -c Release -o <workdir>/wrapper を済ませる。
 // 出力にパスワード・ハッシュ・キーの値は含めない。
 const fs = require('fs');
@@ -27,12 +28,13 @@ const check = (name, ok, detail = '') => { checks.push([name, ok]); console.log(
 // 試験用の秘密（利用者のパスワード・ロールのパスワード）。初回に乱数で作り、workdir の users.env に置く。
 const usersEnvFile = path.join(W, 'users.env');
 function userSecrets() {
-  const keys = ['LOCAL_PW', 'LDAPLOCAL_PW', 'ROLE_READER_PW', 'ROLE_PW_PW', 'ROLE_TOTP_PW'];
+  const keys = ['LOCAL_PW', 'LDAPLOCAL_PW', 'ROLE_READER_PW', 'ROLE_PW_PW', 'ROLE_TOTP_PW', 'ROLE_AUTOREAD_PW', 'ROLE_ISSUER_PW'];
   const r = () => 'Aa1!' + crypto.randomBytes(12).toString('hex');
   // TOTP の種（Base32 の 32 文字。本体と同じ形式）。既存の users.env に無い値だけを足す。
   const seed = () => Array.from(crypto.randomBytes(32), x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[x % 32]).join('');
   const current = fs.existsSync(usersEnvFile) ? L.readEnv(usersEnvFile) : {};
-  const missing = [...keys.filter(k => !current[k]).map(k => `${k}=${r()}`), ...(current.TOTP_SEED ? [] : [`TOTP_SEED=${seed()}`])];
+  const missing = [...keys.filter(k => !current[k]).map(k => `${k}=${r()}`), ...(current.TOTP_SEED ? [] : [`TOTP_SEED=${seed()}`]),
+    ...(current.AUTO_HMAC_HEX ? [] : [`AUTO_HMAC_HEX=${crypto.randomBytes(32).toString('hex')}`])];
   if (missing.length) {
     const prefix = fs.existsSync(usersEnvFile) && !fs.readFileSync(usersEnvFile, 'utf8').endsWith('\n') ? '\n' : '';
     fs.appendFileSync(usersEnvFile, prefix + missing.join('\n') + '\n');
@@ -49,7 +51,9 @@ const users = {
   vvlocal6: { key: true, blank: true }, vvlocal7: { key: true, settings: '{"DisableApi":true}' },
   vvlocal8: { key: true, set: 'PasswordExpirationTime', value: "'2000-01-01'" }, vvlocal9: { key: true },
   ldapuser1: { key: true, blank: true }, ldapuser22: { key: true, ldapLocal: true }, ['dom\\ldapuser3']: { key: true, blank: true },
-  vvtotp1: { key: true }, vvtotp2: { key: true }
+  vvtotp1: { key: true }, vvtotp2: { key: true },
+  // 自動発行の試験（autoissue）。キーは未発行。vvauto2 は拒否リスト、vvauto3 は API 禁止（UserSettings）の対象。
+  vvauto1: { key: false }, vvauto2: { key: false }, vvauto3: { key: false, settings: '{"DisableApi":true}' }
 };
 
 async function setup() {
@@ -88,6 +92,21 @@ function roles() {
   roleSql('vv216_pw', S.ROLE_PW_PW, pw);
   // 2 段階目（PasswordLogin:Totp）の登録状況・種の読み取り専用。TotpConnectionString で渡し、ほかの読み取りと資格情報を分ける。
   roleSql('vv216_totp', S.ROLE_TOTP_PW, ['TenantId', 'UserId', 'SecretKey', 'EnableSecretKey']);
+  autoIssueRoles();
+}
+
+// 自動発行（autoissue）用。PostgreSQL だけ。読み取り（UserConnectionString）は、発行の判定に使う列（Users・Tenants・Groups 系）だけを SELECT でき、
+// 書き込み用（vv216_issuer）は Users の TenantId・UserId・ApiKey の SELECT と、ApiKey・UpdatedTime の UPDATE だけ。2 つは別の DB ユーザー。
+function autoIssueRoles() {
+  if (L.kind !== 'pg') { return; }
+  roleSql('vv216_autoread', S.ROLE_AUTOREAD_PW, ['TenantId', 'UserId', 'DeptId', 'LoginId', 'ApiKey', 'Disabled', 'Lockout', 'LoginExpirationLimit', 'LoginExpirationPeriod', 'LastLoginTime', 'UserSettings', 'AllowApi', 'TimeZone']);
+  const grant = (table, cols) => L.sql(`GRANT SELECT (${cols.map(L.C).join(', ')}) ON ${L.T(table)} TO vv216_autoread`);
+  grant('Tenants', ['TenantId', 'DisableApi', 'ContractSettings', 'ContractDeadline']);
+  grant('Groups', ['GroupId', 'TenantId', 'Disabled']);
+  grant('GroupChildren', ['GroupId', 'ChildId']);
+  grant('GroupMembers', ['GroupId', 'DeptId', 'UserId', 'ChildGroup']);
+  roleSql('vv216_issuer', S.ROLE_ISSUER_PW, ['TenantId', 'UserId', 'ApiKey']);
+  L.sql(`GRANT UPDATE (${['ApiKey', 'UpdatedTime'].map(L.C).join(', ')}) ON ${L.T('Users')} TO vv216_issuer`);
 }
 
 function roleSql(name, password, columns) {
@@ -127,7 +146,7 @@ function certificate() {
   return certB64;
 }
 
-function startWrapper(general, { separatePasswordRole = true, logLevel = 'Information', totpRole = false } = {}) {
+function startWrapper(general, { separatePasswordRole = true, logLevel = 'Information', totpRole = false, readerRole = ['vv216_reader', S.ROLE_READER_PW], extraEnv = {} } = {}) {
   const dir = path.join(W, 'wrapper');
   fs.rmSync(path.join(dir, 'App_Data', 'Wrapper'), { recursive: true, force: true });
   fs.mkdirSync(path.join(dir, 'App_Data', 'Parameters'), { recursive: true });
@@ -138,7 +157,7 @@ function startWrapper(general, { separatePasswordRole = true, logLevel = 'Inform
     PleasanterSession: { AllowInternalHttp: true }, LoginModes: ['Password'], ...general
   };
   fs.writeFileSync(path.join(dir, 'App_Data', 'Parameters', 'General.json'), JSON.stringify(g));
-  const rds = { Dbms: { pg: 'PostgreSQL', mssql: 'SQLServer', mysql: 'MySQL' }[L.kind], Provider: 'Local', UserConnectionString: connString('vv216_reader', S.ROLE_READER_PW), SqlCommandTimeOut: 30 };
+  const rds = { Dbms: { pg: 'PostgreSQL', mssql: 'SQLServer', mysql: 'MySQL' }[L.kind], Provider: 'Local', UserConnectionString: connString(...readerRole), SqlCommandTimeOut: 30 };
   if (separatePasswordRole) { rds.PasswordConnectionString = connString('vv216_pw', S.ROLE_PW_PW); }
   if (totpRole) { rds.TotpConnectionString = connString('vv216_totp', S.ROLE_TOTP_PW); }
   fs.writeFileSync(path.join(dir, 'App_Data', 'Parameters', 'Rds.json'), JSON.stringify(rds));
@@ -146,7 +165,10 @@ function startWrapper(general, { separatePasswordRole = true, logLevel = 'Inform
   const args = ['run', '-d', '--name', 'vv216-wrapper', '--network', 'vv216-net', '-p', `127.0.0.1:${PORT}:8080`, '-v', `${dir}:/app`, '-v', `${path.join(W, 'ldap-certs')}:/certs:ro`, '-w', '/app', ...(process.env.E2E_WRAPPER_USER ? ['--user', process.env.E2E_WRAPPER_USER, '-e', 'HOME=/tmp'] : []),
     '-e', 'ASPNETCORE_ENVIRONMENT=Development', '-e', 'ASPNETCORE_URLS=http://0.0.0.0:8080', '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1',
     '-e', `Logging__LogLevel__Default=${logLevel}`, '-e', `Logging__LogLevel__Microsoft.AspNetCore=${logLevel}`, 'mcr.microsoft.com/dotnet/sdk:10.0', 'dotnet', 'VehicleVision.PleasanterTools.McpOAuthWrapper.dll'];
-  docker(...args);
+  // 追加の環境変数は、値を引数へ出さず、クライアントの環境（-e 名前）で渡す。
+  const extraNames = Object.keys(extraEnv).flatMap(k => ['-e', k]);
+  args.splice(args.indexOf('mcr.microsoft.com/dotnet/sdk:10.0'), 0, ...extraNames);
+  execFileSync('docker', args, { encoding: 'utf8', env: { ...ENV, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 async function waitWrapper() {
   for (let i = 0; i < 60; i++) {
@@ -570,6 +592,83 @@ async function config() {
   check('[起動] 正しい設定なら起動し、設定の検査のエラーを出さない', !/は未知の項目|が不正です/.test(logs) && (await fetch(ISSUER + 'health/live')).ok);
 }
 
+// ログイン中の API キーの自動発行（#388、#396）。Password モード（Provider=Local）で、Pleasanter 本体（実機）が受け付けるキーを発行できること。
+async function autoissue() {
+  const anyKey = /[0-9a-f]{128}/;
+  const userId = loginId => Number(L.sql(`SELECT ${L.C('UserId')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = '${loginId}'`));
+  const keyOf = loginId => L.sql(`SELECT ${L.C('ApiKey')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = '${loginId}'`);
+  const apiStatus = async key => (await L.apiPost('/api/users/get', { ApiKey: key, View: { ColumnFilterHash: { UserId: '["Own"]' } } })).json?.StatusCode;
+  const evidenceDir = path.join(W, 'wrapper', 'App_Data', 'evidence');
+  fs.rmSync(evidenceDir, { recursive: true, force: true });
+  fs.mkdirSync(evidenceDir, { recursive: true });
+  const [id1, id2, id3] = ['vvauto1', 'vvauto2', 'vvauto3'].map(userId);
+  startWrapper({
+    PasswordLogin: { Provider: 'Local', MaxAttemptsPerIp: 500, MaxAttemptsPerLoginId: 500, MaxAttemptsPerLoginIdAndIp: 100 },
+    ConnectionAccess: { Deny: { UserIds: [id2] } },
+    AutoIssueApiKey: { Enabled: true, EvidenceLogPath: '/app/App_Data/evidence/auto.jsonl' }
+  }, {
+    logLevel: 'Trace', readerRole: ['vv216_autoread', S.ROLE_AUTOREAD_PW],
+    extraEnv: { MCP_GENERAL_AutoIssueApiKey__ConnectionString: connString('vv216_issuer', S.ROLE_ISSUER_PW), MCP_GENERAL_AutoIssueApiKey__HmacSecretHex: S.AUTO_HMAC_HEX }
+  });
+  await waitWrapper();
+  const keep = keyOf('vvlocal1');
+  check('[前提] 試験用の利用者 3 名は、キーが未発行', ['vvauto1', 'vvauto2', 'vvauto3'].every(i => keyOf(i) === ''));
+  check('[前提] vvlocal1 は、キーが発行済み', /^[0-9a-f]{128}$/.test(keep));
+
+  // 1. 発行 → 同意 → トークン → MCP
+  const { r, b } = await ok('vvauto1', S.LOCAL_PW);
+  check('1. キー未発行の利用者がログインすると、自動発行して同意画面へ進む', r.consent, r.alert);
+  const key = keyOf('vvauto1');
+  check('1. Users の ApiKey に 128 桁の 16 進が書かれた', /^[0-9a-f]{128}$/.test(key));
+  const used = await approveAndUse(b, r);
+  check('1. トークンを取得でき、MCP の initialize が 200 で tools/list が 20 件', used.mcp === 200 && used.tools === 20, `mcp=${used.mcp} tools=${used.tools}`);
+  check('1. 発行されたキーで、本体の API が StatusCode 200 を返す', await apiStatus(key) === 200, `status=${await apiStatus(key)}`);
+  check('1. 別のキーは本体の API が拒否する（確認の対照）', await apiStatus('f'.repeat(128)) !== 200);
+
+  // 2. 拒否リスト
+  const denied = (await ok('vvauto2', S.LOCAL_PW)).r;
+  check('2. 拒否リストの利用者は同意へ進めない', !denied.consent && denied.alert.length > 0, denied.alert.slice(0, 40));
+  check('2. 拒否リストの利用者のキーは空のまま', keyOf('vvauto2') === '');
+
+  // 3. API 禁止
+  const noApi = (await ok('vvauto3', S.LOCAL_PW)).r;
+  check('3. API 禁止の利用者は同意へ進めない', !noApi.consent && noApi.alert.length > 0, noApi.alert.slice(0, 40));
+  check('3. API 禁止の利用者のキーは空のまま', keyOf('vvauto3') === '');
+
+  // 4. 既存のキー
+  const existing = await ok('vvlocal1', S.LOCAL_PW);
+  check('4. キーのある利用者は、同意画面へ進む', existing.r.consent, existing.r.alert);
+  await approveAndUse(existing.b, existing.r);
+  check('4. 既存のキーは変わらない', keyOf('vvlocal1') === keep);
+
+  // 2 回目のログインでも、発行済みのキーは変わらない
+  const again = await ok('vvauto1', S.LOCAL_PW);
+  check('1. 発行後の再ログインでも、キーは変わらない', again.r.consent && keyOf('vvauto1') === key);
+
+  // 5. 証左とキーの非露出
+  const evidencePath = path.join(evidenceDir, 'auto.jsonl');
+  const evidenceText = fs.existsSync(evidencePath) ? fs.readFileSync(evidencePath, 'utf8') : '';
+  const rows = evidenceText.split('\n').filter(Boolean).map(l => JSON.parse(l));
+  const mine = rows.filter(x => x.userId === id1);
+  const issued = mine.find(x => x.phase === 'result' && x.outcome === 'Issued');
+  check('5. 証左に、vvauto1 の login_local の経路と Issued が残る', !!issued && issued.route === 'login_local' && issued.tenantId === 1 && mine.some(x => x.phase === 'attempt'), `${rows.length} 行`);
+  const fingerprint = crypto.createHmac('sha256', Buffer.from(S.AUTO_HMAC_HEX, 'hex')).update('apikey-issue|' + key).digest('hex').slice(0, 32);
+  check('5. 証左のフィンガープリントが、キーの HMAC の先頭 32 文字と一致する', !!issued && issued.fingerprint === fingerprint);
+  check('5. 証左に、拒否・API 禁止・既存のキーの利用者の行がない', rows.every(x => [id1].includes(x.userId)), rows.map(x => x.userId).join(','));
+  check('5. 証左にキーの値（128 桁の 16 進）がない', !anyKey.test(evidenceText) && !evidenceText.includes(key));
+  const logs = wrapperLogsAll();
+  check('5. Trace のログが取れている（MVC の実行ログがある）', /Executing action method/.test(logs) && logs.length > 5000, `${logs.length} 文字`);
+  check('5. ラッパーのログ（Trace）に、発行されたキーと 128 桁の 16 進が 0 件', !logs.includes(key) && !anyKey.test(logs) && !logs.includes(keep));
+  check('5. ラッパーのログに、監査（EventId 2211）が残る', /ApiKeyAutoIssueAudit|2211/.test(logs) && /login_local/.test(logs));
+  check('5. トークンの応答に、キーがない', !used.tokenText.includes(key) && !anyKey.test(used.tokenText));
+  const files = [];
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const q = path.join(d, e.name); e.isDirectory() ? walk(q) : files.push(q); } };
+  walk(path.join(W, 'wrapper', 'App_Data', 'Wrapper'));
+  const stateLeaks = files.filter(f => fs.readFileSync(f).toString('latin1').includes(key));
+  check('5. OAuth の状態（SQLite・鍵）に、キーが 0 件', files.length > 0 && stateLeaks.length === 0, `${files.length} ファイル`);
+  check('[権限] 書き込み用（vv216_issuer）と読み取り用（vv216_autoread）は、別の DB ユーザー', L.sql(`SELECT count(*) FROM pg_roles WHERE rolname IN ('vv216_issuer','vv216_autoread')`) === '2');
+}
+
 (async () => {
   const cmd = process.argv[4];
   if (cmd === 'setup') { await setup(); }
@@ -580,6 +679,7 @@ async function config() {
   else if (cmd === 'ldap') { await ldap(); }
   else if (cmd === 'totp') { await totp(); }
   else if (cmd === 'config') { await config(); }
+  else if (cmd === 'autoissue') { await autoissue(); }
   else { console.log('unknown command'); process.exit(2); }
   const ng = checks.filter(c => !c[1]);
   if (checks.length) { console.log(`\n${checks.length - ng.length}/${checks.length} 項目 OK`); }

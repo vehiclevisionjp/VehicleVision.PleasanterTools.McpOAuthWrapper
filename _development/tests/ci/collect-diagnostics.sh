@@ -14,6 +14,7 @@ case "$MODE" in
   idp-mode) PFX=vv214 ;;
   saml-mode) PFX=vv255 ;;
   password-mode) PFX=vv216 ;;
+  auto-issue) PFX=vv216 ;;
   access-rules) PFX=vv213 ;;
   rate-limit) PFX=vv250 ;;
   apikey-issuer) PFX=vv215 ;;
