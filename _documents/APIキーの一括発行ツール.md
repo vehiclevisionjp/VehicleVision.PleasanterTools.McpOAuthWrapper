@@ -116,7 +116,6 @@ Excluded:
   apiDisabled: 1
   ruleDenied: 6
   groupLimitExceeded: 0
-  tenantNotFound: 0
   contractExpired: 0
   contractApiDisabled: 0
 Targets: 12
@@ -126,8 +125,8 @@ Targets: 12
 [OK] Dry run finished. To issue keys, run again with --execute --expect-count 12 --audit-log <file>.
 ```
 
-- 除外の内訳は、判定の順（許可・拒否リスト（`ruleDenied`・`groupLimitExceeded`）→ 利用者の有効性と API の可否（`tenantNotFound`・`contractExpired`・`contractApiDisabled`・`disabled`・`lockout`・`apiDisabled`）→ ラッパーのログインの利用期限（`loginExpired`）→ すでにキーがある（`hasApiKey`））で最初に当てはまったものを数えます。この順は、ラッパーのログイン中の自動発行と McpServer の自動発行と同じです（#388）
-- 利用者の有効性と API の可否は、**本体が API キーの要求を受け付けるかと同じ結果**にします（[アーキテクチャ方針](アーキテクチャ方針.md#規約-7-の特例) の出典）。テナント（`Tenants`）の行がない、契約の期限（`ContractDeadline`）切れ、契約の設定（`ContractSettings`）の `Api` が false、無効（`Disabled`）、ロックアウト（`Lockout`）の人を外します
+- 除外の内訳は、判定の順（許可・拒否リスト（`ruleDenied`・`groupLimitExceeded`）→ 利用者の有効性と API の可否（`contractExpired`・`contractApiDisabled`・`disabled`・`lockout`・`apiDisabled`）→ ラッパーのログインの利用期限（`loginExpired`）→ すでにキーがある（`hasApiKey`））で最初に当てはまったものを数えます。この順は、ラッパーのログイン中の自動発行と McpServer の自動発行と同じです（#388）
+- 利用者の有効性と API の可否は、**本体が API キーの要求を受け付けるかと同じ結果**にします（[アーキテクチャ方針](アーキテクチャ方針.md#規約-7-の特例) の出典）。テナント（`Tenants`）の行がない場合は外さず（本体は行がなければ契約なし・期限なし・`DisableApi` 偽の既定値で進む。`Libraries/Requests/Context.cs` 600-647 行、`Libraries/General/Validators.cs` 96-109 行、`Libraries/Settings/ContractSettings.cs` 72-76 行。Pleasanter `main` の `d54be4e20a404a2fea9a839b7649df2ff1c0f8c0`、参照日 2026-12-19。実機は 1.5.11.0・PostgreSQL で既定テナントの行を消しても `/api/users/get` が 200、McpServer の確認）、契約の期限（`ContractDeadline`）切れ、契約の設定（`ContractSettings`）の `Api` が false、無効（`Disabled`）、ロックアウト（`Lockout`）の人を外します。従来の `tenantNotFound` の内訳は廃止しました（#398）
 - **API の利用を禁止している人**は、`Users.UserSettings` の JSON の `DisableApi` が true の人と、テナントの `DisableApi` が true で `Users.AllowApi` が false の人を外します（本体と同じく、`AllowApi` はテナントの禁止だけを上書きします）。読み取れない設定の JSON は、本体と同じく「設定なし」（禁止しない）として扱います。サーバー全体（`User.json`）の API 禁止と本体の `Api.Enabled` は読まず、本体の既定値（禁止なし）とみなします
 - 利用期限切れ（`LoginExpirationLimit`、または `LoginExpirationPeriod` と `LastLoginTime`）の人は、本体の API キーの判定では見ませんが、ラッパーがこの人のログインを通さないため外します
 - 対象の利用者 ID を確かめます。意図しない人が入っていれば、設定ファイルの許可・拒否を直して、予行をやり直します

@@ -5,7 +5,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 public interface IApiAccessStore
 {
-    // 利用者の行がなければ null。テナントの行がないときは TenantFound = false（発行しない）。
+    // 利用者の行がなければ null。テナントの行がないときは、本体と同じく契約なし・期限なし・DisableApi 偽の値を返す。
     Task<ApiAccessFacts?> FindAsync(int tenantId, int userId, CancellationToken cancellationToken);
 }
 
@@ -42,7 +42,6 @@ public sealed class PleasanterApiAccessStore(IPleasanterConnectionFactory factor
             Flag(reader, 2),
             Text(reader, 3),
             Text(reader, 4),
-            !reader.IsDBNull(5),
             Flag(reader, 6),
             Text(reader, 7),
             reader.IsDBNull(8) ? null : Convert.ToDateTime(reader.GetValue(8), System.Globalization.CultureInfo.InvariantCulture));

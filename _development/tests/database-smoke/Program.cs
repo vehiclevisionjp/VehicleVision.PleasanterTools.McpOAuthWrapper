@@ -243,7 +243,7 @@ async Task AutoIssueSmoke()
         : null;
     ApiAccessVerdict?[] verdicts = [await Verdict(1, 43), await Verdict(1, 44), await Verdict(1, 47), await Verdict(2, 50), await Verdict(3, 51),
         await Verdict(3, 52), await Verdict(4, 53), await Verdict(5, 54), await Verdict(1, 99)];
-    ApiAccessVerdict?[] expected = [ApiAccessVerdict.Allowed, ApiAccessVerdict.ApiDisabled, ApiAccessVerdict.Disabled, ApiAccessVerdict.TenantNotFound,
+    ApiAccessVerdict?[] expected = [ApiAccessVerdict.Allowed, ApiAccessVerdict.ApiDisabled, ApiAccessVerdict.Disabled, ApiAccessVerdict.Allowed,
         ApiAccessVerdict.ApiDisabled, ApiAccessVerdict.Allowed, ApiAccessVerdict.ContractExpired, ApiAccessVerdict.ContractApiDisabled, null];
     if (!verdicts.SequenceEqual(expected))
     {

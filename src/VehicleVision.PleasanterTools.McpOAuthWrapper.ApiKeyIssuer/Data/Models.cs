@@ -39,7 +39,7 @@ public interface IUserDirectory
 {
     Task<IReadOnlyList<UserRow>> ReadUsersAsync(int tenantId, CancellationToken cancellationToken);
 
-    // テナントの行がなければ null（全員を対象から外す）。
+    // テナントの行がなければ null（本体と同じく契約なし・期限なし・DisableApi 偽として扱う）。
     Task<TenantRow?> ReadTenantAsync(int tenantId, CancellationToken cancellationToken);
 
     Task<GroupDirectory> ReadGroupsAsync(int tenantId, CancellationToken cancellationToken);
