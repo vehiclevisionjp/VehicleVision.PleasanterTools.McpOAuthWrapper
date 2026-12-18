@@ -57,7 +57,8 @@ function Remove-IisTestObjects {
 if ($CleanupOnly) {
     Remove-TestUsers
     Remove-IisTestObjects
-    return
+    # 削除対象が無いときの appcmd の終了コードを、ステップの終了コードにしない。
+    exit 0
 }
 
 New-Item -ItemType Directory -Path $work -Force | Out-Null
