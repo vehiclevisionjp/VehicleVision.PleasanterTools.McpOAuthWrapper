@@ -3,18 +3,23 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Unicode;
 
-namespace VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer;
+namespace VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuance;
 
 /// <summary>監査ファイルへ書けなかった。書けないときは DB を更新しない。</summary>
 public sealed class AuditWriteException(string message) : Exception(message);
 
 /// <summary>
-/// 監査ログ（追記、1 行 1 件の JSON、ASCII。UTF-8 の BOM なし）。
-/// 実行者（OS ユーザー名）・日時（UTC）・方式（bulk-issue-tool）を毎行に付ける。API キーは渡せない作りにし、記録しない。
+/// 監査ログ（証左。追記、1 行 1 件の JSON、ASCII。UTF-8 の BOM なし）。
+/// 実行者・日時（UTC）・方式（一括発行ツールは bulk-issue-tool、ログイン中の自動発行は login-auto-issue）を毎行に付ける。
+/// API キーは渡せない作りにし、記録しない（記録するのは HMAC のフィンガープリントだけ）。
 /// </summary>
 public sealed class AuditLog : IDisposable
 {
-    public const string Method = "bulk-issue-tool";
+    /// <summary>一括発行ツール（特例 2(a)）の方式名。</summary>
+    public const string BulkIssueMethod = "bulk-issue-tool";
+
+    /// <summary>ラッパーのログイン中の自動発行（特例 2(c)）の方式名。</summary>
+    public const string LoginAutoIssueMethod = "login-auto-issue";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -25,29 +30,33 @@ public sealed class AuditLog : IDisposable
     private readonly StreamWriter? writer;
     private readonly string operatorName;
     private readonly TimeProvider clock;
+    private readonly string method;
 
-    private AuditLog(StreamWriter? writer, string operatorName, TimeProvider clock)
+    private AuditLog(StreamWriter? writer, string operatorName, TimeProvider clock, string method)
     {
         this.writer = writer;
         this.operatorName = operatorName;
         this.clock = clock;
+        this.method = method;
     }
 
     public string OperatorName => operatorName;
 
+    public string Method => method;
+
     /// <summary>ファイルを開く（追記）。path が null ならファイルには書かない。</summary>
-    public static AuditLog Open(string? path, string operatorName, TimeProvider clock)
+    public static AuditLog Open(string? path, string operatorName, TimeProvider clock, string method)
     {
         if (path is null)
         {
-            return new AuditLog(null, operatorName, clock);
+            return new AuditLog(null, operatorName, clock, method);
         }
 
         try
         {
             var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read);
             var writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
-            return new AuditLog(writer, operatorName, clock);
+            return new AuditLog(writer, operatorName, clock, method);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -61,7 +70,7 @@ public sealed class AuditLog : IDisposable
         {
             ["time"] = clock.GetUtcNow().UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture),
             ["event"] = eventName,
-            ["method"] = Method,
+            ["method"] = method,
             ["operator"] = operatorName
         };
         if (fields is not null)

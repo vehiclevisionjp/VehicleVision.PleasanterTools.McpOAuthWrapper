@@ -38,6 +38,7 @@ internal sealed class CliApp(CliEnvironment env)
     public const string EnvConfig = "APIKEY_ISSUER_CONFIG";
     public const string EnvReadConnection = "APIKEY_ISSUER_READ_CONNECTION_STRING";
     public const string EnvWriteConnection = "APIKEY_ISSUER_WRITE_CONNECTION_STRING";
+    public const string EnvHmacSecret = "APIKEY_ISSUER_HMAC_SECRET_HEX";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -215,7 +216,15 @@ internal sealed class CliApp(CliEnvironment env)
         var timeZone = TimeZoneInfo.FindSystemTimeZoneById(config.DatabaseTimeZoneId);
         var operatorName = CliOutput.Ascii(env.OperatorName);
 
-        using var audit = AuditLog.Open(auditPath, operatorName, env.Clock);
+        // 任意。指定すると、発行したキーの HMAC フィンガープリントを監査へ残す（ラッパーのログイン中の自動発行と同じ形式、#388）。
+        byte[]? fingerprintSecret = null;
+        if (NullIfEmpty(env.GetVariable(EnvHmacSecret)) is { } secretHex)
+        {
+            fingerprintSecret = KeyFingerprint.ParseSecret(secretHex)
+                ?? throw new UsageException($"{EnvHmacSecret} must be at least {KeyFingerprint.MinimumSecretBytes * 2} hexadecimal characters.");
+        }
+
+        using var audit = AuditLog.Open(auditPath, operatorName, env.Clock, AuditLog.BulkIssueMethod);
 
         IReadOnlyList<UserRow> users;
         GroupDirectory groups = GroupDirectory.None;
@@ -282,7 +291,7 @@ internal sealed class CliApp(CliEnvironment env)
         }
 
         var store = env.CreateStore(dbms, writeConnection!);
-        var result = await IssueRunner.RunAsync(plan, store, audit, cancellationToken);
+        var result = await IssueRunner.RunAsync(plan, store, audit, cancellationToken, fingerprintSecret);
         audit.Write("run-end", [new("issuedCount", result.Issued.Count), new("skippedCount", result.Skipped.Count),
             new("failedCount", result.Failed.Count), new("notProcessed", result.NotProcessed), new("interrupted", result.Interrupted),
             new("issuedUserIds", result.Issued), new("skippedUserIds", result.Skipped), new("failedUserIds", result.Failed)]);
@@ -315,7 +324,7 @@ internal sealed class CliApp(CliEnvironment env)
             return exit;
         }
 
-        output.Info($"Executed by {operatorName}. Method: {AuditLog.Method}.");
+        output.Info($"Executed by {operatorName}. Method: {audit.Method}.");
         PrintPlan(output, plan, dbmsName);
         PrintIds(output, "Issued", result.Issued);
         PrintIds(output, "Skipped (already has a key)", result.Skipped);
@@ -457,6 +466,7 @@ internal sealed class CliApp(CliEnvironment env)
         builder.Append($"  {"--json",-32}Write the result as one JSON object to stdout.\n");
         builder.Append("\nOptions can also be written as -name or /name, and as name=value or name:value.\n");
         builder.Append("\nCredentials are never accepted on the command line. Use the environment variables or stdin.\n");
+        builder.Append($"Optional: set {EnvHmacSecret} (at least {KeyFingerprint.MinimumSecretBytes * 2} hex characters) to record an HMAC fingerprint of each issued key in the audit log.\n");
         builder.Append("\nExit codes:\n  0 success, 1 failure, 2 usage error, 130 interrupted.\n");
         return builder.ToString();
     }

@@ -109,6 +109,37 @@ public sealed class CliTests
     }
 
     [Fact]
+    public async Task 秘密を指定すると発行したキーのフィンガープリントを監査に残す()
+    {
+        using var h = Standard();
+        h.Variables[WriteVariable] = "Server=write-secret";
+        const string secretHex = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+        h.Variables["APIKEY_ISSUER_HMAC_SECRET_HEX"] = secretHex;
+        var exit = await h.RunAsync(h.Issue("--execute", "--expect-count", "2", "--audit-log", h.AuditPath));
+        Assert.Equal(0, exit);
+        var secret = Convert.FromHexString(secretHex);
+        foreach (var (userId, key) in ((FakeStore)h.Store).Written)
+        {
+            var line = h.AuditText.Split('\n').Single(l => l.Contains("\"event\":\"issued\"") && l.Contains($"\"userId\":{userId},"));
+            Assert.Contains($"\"keyFingerprint\":\"{KeyFingerprint.Compute(secret, key)}\"", line);
+            Assert.DoesNotContain(key, h.AuditText);
+        }
+
+        Assert.DoesNotContain(secretHex, h.Stdout + h.Stderr.ToString() + h.AuditText);
+    }
+
+    [Fact]
+    public async Task 短い秘密は使い方の誤りで何も書かない()
+    {
+        using var h = Standard();
+        h.Variables[WriteVariable] = "Server=write-secret";
+        h.Variables["APIKEY_ISSUER_HMAC_SECRET_HEX"] = "abcd";
+        Assert.Equal(2, await h.RunAsync(h.Issue("--execute", "--expect-count", "2", "--audit-log", h.AuditPath)));
+        Assert.Equal(0, h.Store.Calls);
+        Assert.DoesNotContain("abcd", h.Stderr.ToString());
+    }
+
+    [Fact]
     public async Task 失敗した利用者を記録し終了コード1で例外の文言を出さない()
     {
         using var h = Standard();
