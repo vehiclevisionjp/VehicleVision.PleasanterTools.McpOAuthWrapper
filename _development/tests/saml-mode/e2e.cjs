@@ -1,9 +1,12 @@
 // #255 SAML 連携の通し確認: Keycloak（SAML）でログイン → ラッパーが ACS で検証し Users と対応付け → 同意 → トークン → POST /mcp を、nginx の同一ホスト構成で通す。
-// 使い方: [SUB=/wrapper] PLAYWRIGHT_CORE=<playwright-core のパス> node e2e.cjs <workdir> <flow|rotate|unsigned>
+// 使い方: [SUB=/wrapper] PLAYWRIGHT_CORE=<playwright-core のパス> node e2e.cjs <workdir> <flow|rotate|unsigned|bind|recent-off|recent-on>
 //   前提: up.sh で環境を起動し、kc-setup.cjs setup と login-reuse/e2e.cjs setup（VV=vv255 BASE=http://localhost:18255）を実行済み。
 //   flow:     正常・未登録・キー未発行・無効/ロック/API 禁止/期限切れ・応答の再生・別ブラウザー・IdP 起点相当・SP メタデータ・秘密の混入がないこと
 //   rotate:   IdP の署名鍵のローテーション（メタデータ取得モードのとき。up.sh を SAML_EXTRA_JSON=',"MinimumRefreshMinutes":1' 付きで起動する）
 //   unsigned: アサーションの署名を外した応答を拒否すること（終了時に署名を戻す）
+//   bind:     完了の票の Cookie 結び付け（#330。ACS の応答での Cookie の付与・別のブラウザーの拒否）
+//   recent-off: 認証の新しさ（#332）が無効（既定）のとき、Keycloak のセッションがあれば再認証されないこと
+//   recent-on:  同、有効のとき（up.sh を SAML_EXTRA_JSON=',"ForceReauthentication":true,"RequireRecentAuthentication":true' 付きで起動し直してから）、ForceAuthn で再認証され、AuthnInstant の検証を通ること
 // 秘密は workdir の secrets.env から読む。画面・応答は要約だけを出力し、Cookie・キー・コード・トークン・SAML 応答の値は出さない。
 const fs = require('fs');
 const path = require('path');
@@ -47,14 +50,25 @@ function authUrl(clientId) {
 
 // 認可 → Keycloak のログイン → ACS（POST）→ 完了。結果（同意画面に着いたか・画面の文言・IdP への要求・ACS への POST）を返す。
 // ラッパーの OAuth の入口の制限（接続元ごとに 1 分 30 回）に当たらないよう、1 回の通しの間隔を空ける。
+// hold: 完了の受け口（/account/saml/complete）へ進ませず、その URL（票を含む）を heldUrl に控える（別のブラウザーへ渡す試験用）。
+// askedCredentials: IdP が資格情報の入力を求めたか（IdP のセッションがあれば、再認証を求めない限り求められない）。
 let lastRun = 0;
-async function run(browser, clientId, username, { ctx: given } = {}) {
+async function run(browser, clientId, username, { ctx: given, hold = false } = {}) {
   const wait = lastRun + 14000 - Date.now();
   if (wait > 0) { await new Promise(r => setTimeout(r, wait)); }
   lastRun = Date.now();
   const ctx = given || await browser.newContext();
   const page = await ctx.newPage();
-  const seen = { idpRequest: null, acsPost: null, acsStatus: null };
+  const seen = { idpRequest: null, acsPost: null, acsStatus: null, heldUrl: null, askedCredentials: false };
+  if (hold) {
+    // 転送（リダイレクト）先の要求は route で捕まえられないため、ACS の応答（302）を受けて Location を控え、ブラウザーには無害な転送先を返す。
+    // Set-Cookie はそのまま渡すので、ブラウザーは実際の応答の Cookie を保持する。
+    await page.route(/\/account\/saml\/acs(\?|$)/, async route => {
+      const res = await route.fetch({ maxRedirects: 0 });
+      seen.heldUrl = new URL(res.headers().location, ISSUER).href;
+      await route.fulfill({ response: res, headers: { ...res.headers(), location: ISSUER + 'health/live' } });
+    });
+  }
   page.on('response', r => {
     const loc = r.headers().location;
     if (loc && loc.startsWith(IDP + '?')) { seen.idpRequest = new URL(loc); }
@@ -64,14 +78,18 @@ async function run(browser, clientId, username, { ctx: given } = {}) {
   });
   const { url, verifier } = authUrl(clientId);
   await page.goto(url);
-  if (page.url().startsWith(KC)) {
-    await page.locator('#username').fill(username);
+  // IdP のセッションがあると、ログイン画面を出さずに ACS へ自動で進むため、転送が落ち着いてから入力欄の有無を見る。
+  await page.waitForLoadState('networkidle');
+  if (page.url().startsWith(KC) && await page.locator('#password').count() > 0) {
+    seen.askedCredentials = true;
+    // 再認証では、利用者名が入力済みで、入力欄がない形の画面になることがある。
+    if (await page.locator('#username').count() > 0) { await page.locator('#username').fill(username); }
     await page.locator('#password').fill(s.KC_USER_PASSWORD);
-    await page.locator('#kc-login').click();
+    await page.locator('#kc-login').click().catch(() => { /* 中断した要求の結果は、下の確認で見る */ });
     await page.waitForLoadState('networkidle');
   }
   const approve = await page.locator('button[value=approve]').count() === 1;
-  const text = await page.locator('body').innerText();
+  const text = await page.locator('body').innerText().catch(() => '');
   return { page, ctx, approve, text, verifier, ...seen };
 }
 async function approveAndExchange(r, clientId) {
@@ -213,6 +231,67 @@ async function rotate(b, clientId) {
   check('R4 旧鍵を廃止したあとも、新しい鍵で通る', r4.approve); await r4.ctx.close();
 }
 
+// 完了の票の Cookie 結び付け（#330）。ACS（IdP からのクロスサイトの POST）の応答で付いた Cookie が、完了の受け口の要求に付いて通ること、
+// 開始していない別のブラウザー（Cookie なし・値の違う Cookie）では拒否され、その拒否が本人の完了を妨げないこと。
+// HTTP の開発構成では、Cookie の SameSite は常に Lax（SAML の None は HTTPS のときだけ付く。ここでは確かめられない）。
+async function bind(b, clientId) {
+  // 直前の通しで使った入口の回数制限（接続元ごとに 1 分 30 回）が戻るのを待つ（429 を拒否と取り違えない）。
+  await new Promise(r => setTimeout(r, 65000));
+  const r = await run(b, clientId, 'vvuser1', { hold: true });
+  const url = r.heldUrl;
+  check('B1 ACS の処理のあと、完了の受け口の要求は票の URL（requestTicket・ticket）を伴う', !!url && /[?&]requestTicket=/.test(url) && /[?&]ticket=/.test(url) && !r.approve);
+  const cookie = (await r.ctx.cookies()).filter(c => c.name.includes('McpBridge.Bind.'));
+  const life = cookie[0] ? cookie[0].expires - Date.now() / 1000 : 0;
+  check('B1 ACS の応答で、完了の受け口のパス（PathBase を含む）に限った Cookie が付く（HttpOnly・SameSite=Lax（HTTP）・有効期間 2 分以内・値は 64 桁の 16 進）',
+    cookie.length === 1 && cookie[0].path === SUB + '/account/saml/complete' && cookie[0].httpOnly && cookie[0].sameSite === 'Lax' && life > 0 && life <= 125 && /^[0-9A-F]{64}$/.test(cookie[0].value),
+    cookie[0] ? `McpBridge.Bind.… path=${cookie[0].path} sameSite=${cookie[0].sameSite} 残り${Math.round(life)}秒` : 'なし');
+  const attempt = async ctx => {
+    const res = await ctx.request.get(url, { maxRedirects: 0 });
+    const text = (await res.text()).replace(/&#x([0-9A-F]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16)));
+    return { status: res.status(), approve: text.includes('value="approve"'), failed: (res.status() >= 400 && res.status() !== 429) || text.includes(FAILED) || text.includes('Unable to confirm your sign-in') };
+  };
+  const stranger = await b.newContext();
+  const noCookie = await attempt(stranger);
+  check('B2 開始していない別のブラウザー（Cookie なし）へ渡した完了の URL は、同意に進めず拒否される', !noCookie.approve && noCookie.failed, `status ${noCookie.status}`);
+  await stranger.addCookies([{ name: cookie[0].name, value: crypto.randomBytes(32).toString('hex').toUpperCase(), domain: 'localhost', path: cookie[0].path, httpOnly: true, sameSite: 'Lax' }]);
+  const wrong = await attempt(stranger);
+  check('B2 同じ名前で値の違う Cookie を持つ別のブラウザーも拒否される', !wrong.approve && wrong.failed, `status ${wrong.status}`);
+  await stranger.close();
+  // 拒否は使い捨ての印を消費しない: 本人のブラウザーは、そのあとでも完了できる。
+  const own = await r.ctx.newPage();
+  const [req] = await Promise.all([own.waitForRequest(/\/account\/saml\/complete(\?|$)/), own.goto(url)]);
+  const sentCookie = (await req.allHeaders()).cookie || '';
+  check('B3 結び付けた本人のブラウザーでは、完了の要求に Cookie が付き、拒否のあとでも同意に進める（第三者に完了を妨げさせない）',
+    /McpBridge\.Bind\./.test(sentCookie) && await own.locator('button[value=approve]').count() === 1);
+  check('B3 完了のあと、Cookie は削除される', !(await r.ctx.cookies()).some(c => c.name.includes('McpBridge.Bind.')));
+  const replay = await attempt(r.ctx);
+  check('B3 使用済みの完了の URL の再送は、本人のブラウザーでも拒否される', !replay.approve && replay.failed, `status ${replay.status}`);
+  await r.ctx.close();
+}
+
+// 認証の新しさ（#332）。既に Keycloak のセッションがあるブラウザーで、続けて 2 回ログインする。
+// 無効（既定）: 2 回目は資格情報を求められず、AuthnRequest は ForceAuthn="true" にならない。
+// 有効（Saml:ForceReauthentication と RequireRecentAuthentication）: 2 回目も資格情報を求められ（ForceAuthn="true"）、AuthnInstant の検証を通ってログインが完了する。
+async function recent(b, clientId, enabled) {
+  const ctx = await b.newContext();
+  const first = await run(b, clientId, 'vvuser1', { ctx });
+  check(`${enabled ? 'N' : 'D'}1 1 回目は資格情報を入力して同意の画面に着く`, first.askedCredentials && first.approve);
+  const second = await run(b, clientId, 'vvuser1', { ctx });
+  let req = '';
+  try { req = zlib.inflateRawSync(Buffer.from(second.idpRequest.searchParams.get('SAMLRequest'), 'base64')).toString('utf8'); } catch { /* 下の確認で失敗にする */ }
+  const forced = /ForceAuthn="true"/.test(req);
+  if (enabled) {
+    check('N2 Keycloak のセッションがあっても、AuthnRequest に ForceAuthn="true" が付く', forced);
+    check('N2 Keycloak が資格情報の入力を再び求める（再認証）', second.askedCredentials);
+    check('N2 再認証したあと、AuthnInstant の検証を通り、同意の画面に着く', second.approve, second.approve ? '' : second.text.replace(/\s+/g, ' ').slice(0, 120));
+    check('N3 ログに、検証済みのログインが残り、AuthnInstant の拒否の分類（saml_authn_instant_）は残らない', /SAML のログインを確認しました/.test(logs()) && !/saml_authn_instant_/.test(logs()));
+  } else {
+    check('D2 無効（既定）のとき、AuthnRequest は ForceAuthn="true" にならない（ForceAuthn="false" が付く）', /ForceAuthn="false"/.test(req) && !forced);
+    check('D2 Keycloak のセッションがあれば、資格情報を求められずに同意の画面に着く（再認証しない）', !second.askedCredentials && second.approve);
+  }
+  await ctx.close();
+}
+
 async function unsigned(b, clientId) {
   console.log('   ', kcSetup('assertion-signature', 'off'));
   try {
@@ -230,7 +309,7 @@ async function unsigned(b, clientId) {
 (async () => {
   const b = await require('../browser-launch.cjs').launch(chromium);
   const clientId = await register();
-  await { flow, rotate, unsigned }[mode](b, clientId);
+  await { flow, rotate, unsigned, bind, 'recent-off': (b, c) => recent(b, c, false), 'recent-on': (b, c) => recent(b, c, true) }[mode](b, clientId);
   await b.close();
   const ng = checks.filter(c => !c[1]);
   console.log(`\n${checks.length - ng.length}/${checks.length} 成功`);
