@@ -1,7 +1,7 @@
 # 許可・拒否リストの実機試験（#213）
 
 Docker の試験用 DB と Pleasanter 1.5.10.0 の実際のスキーマ（CodeDefiner が作る `Users`・`Depts`・`Groups`・`GroupMembers`・`GroupChildren`）に対して、
-ラッパーの許可・拒否リストを、読み取り専用の最小権限ロールで確かめます。結果は [検証記録](../../許可拒否リストの検証記録.md) です。CI では実行しません。
+ラッパーの許可・拒否リストを、読み取り専用の最小権限ロールで確かめます。結果は [検証記録](../../許可拒否リストの検証記録.md) です。CI では、E2E の workflow（`.github/workflows/e2e.yml`）が `_development/tests/ci/run.sh access-rules` で通します（手元の手順は下記。CI の仕組みは [開発ガイド](../../../_documents/開発ガイド.md) の「Docker の通し確認」）。
 
 ## 前提
 

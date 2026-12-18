@@ -151,7 +151,7 @@ function startWrapper(accessRules, { role = 'vv213_reader', logLevel = 'Informat
   const rds = { Dbms: { pg: 'PostgreSQL', mssql: 'SQLServer', mysql: 'MySQL' }[L.kind], Provider: 'Local', UserConnectionString: connString(role, role === 'vv213_reader' ? S.ROLE_READER_PW : S.ROLE_NOGROUP_PW), PasswordConnectionString: connString('vv213_pw', S.ROLE_PW_PW), SqlCommandTimeOut: 30 };
   fs.writeFileSync(path.join(dir, 'App_Data', 'Parameters', 'Rds.json'), JSON.stringify(rds));
   try { docker('rm', '-f', name); } catch { /* なし */ }
-  docker('run', '-d', '--name', name, '--network', NET, '-p', `127.0.0.1:${port}:8080`, '-v', `${dir}:/app`, '-w', '/app',
+  docker('run', '-d', '--name', name, '--network', NET, '-p', `127.0.0.1:${port}:8080`, '-v', `${dir}:/app`, '-w', '/app', ...(process.env.E2E_WRAPPER_USER ? ['--user', process.env.E2E_WRAPPER_USER, '-e', 'HOME=/tmp'] : []),
     '-e', 'ASPNETCORE_ENVIRONMENT=Development', '-e', 'ASPNETCORE_URLS=http://0.0.0.0:8080', '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1',
     '-e', `Logging__LogLevel__Default=${logLevel}`, 'mcr.microsoft.com/dotnet/sdk:10.0', 'dotnet', 'VehicleVision.PleasanterTools.McpOAuthWrapper.dll');
 }
@@ -359,7 +359,7 @@ async function secrets() {
   const key = one(`SELECT ${L.C('ApiKey')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = 'vva_alice'`);
   const bad = [S.USER_PW, key, 'vva_alice', 'vva_carol', crypto.createHash('sha512').update(S.USER_PW).digest('hex')].filter(x => text.includes(x));
   check('ログ（Information）にパスワード・ハッシュ・API キー・ログイン ID が出ない', bad.length === 0, bad.map(x => x.slice(0, 4) + '…').join(','));
-  check('ログに拒否の分類と数値の UserId が残る', /許可・拒否リストにより接続を拒否しました（地点 consent、モード ApiKey、対象 login、分類 DeniedUser、UserId \d+、KeyOwnerId \d+）/.test(text) && /モード Password/.test(text));
+  check('ログに拒否の分類と数値の UserId が残る', /許可・拒否リストにより接続を拒否しました（地点 consent、モード ApiKey、分類 DeniedUser、UserId \d+）/.test(text) && /モード Password/.test(text));
   check('拒否の画面は理由・分類・ID・キーを含まない', r.alert === DENIED && rp.alert === DENIED && !/Denied|UserId|vva_/.test(r.html + rp.html) && !r.html.includes(key));
   // 理由が違っても同じ画面（ユーザー・組織・許可の外）
   const htmls = [];

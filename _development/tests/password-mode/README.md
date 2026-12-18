@@ -1,7 +1,7 @@
 # ID／パスワードモードの実機試験（#216）
 
 Docker の試験用 DB・Pleasanter 1.5.10.0・OpenLDAP と、Docker（Linux）上のラッパーで、ID／パスワードモードを通します。
-結果は [検証記録](../../パスワードモードの検証記録.md) です。CI では、6 の LDAP への接続の自動試験だけを `ldap-tests` ジョブで実行します。
+結果は [検証記録](../../パスワードモードの検証記録.md) です。CI では、6 の LDAP への接続の自動試験を `ldap-tests` ジョブで、通し確認の全体を E2E の workflow（`.github/workflows/e2e.yml`、`_development/tests/ci/run.sh password-mode`）で実行します（[開発ガイド](../../../_documents/開発ガイド.md) の「Docker の通し確認」）。
 
 ## 前提
 

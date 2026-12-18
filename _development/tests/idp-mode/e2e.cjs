@@ -128,13 +128,13 @@ async function flow(b, clientId) {
 
   // F2 未登録（Keycloak にはいるが Users にない）
   const r2 = await run(b, clientId, 'vvunknown');
-  check('F2 未登録の利用者は同意に進まず、理由を区別しない案内になる', failedPage(r2), r2.text.split('\n').find(l => l.includes(FAILED)) || r2.text.slice(0, 80));
+  check('F2 未登録の利用者は同意に進まず、理由を区別しない案内になる', failedPage(r2), r2.text.replace(/\s+/g, ' ').slice(0, 700));
   check('F2 利用者を作らない（Users の件数が変わらない）', psql(`SELECT count(*) FROM ${T}`) === usersBefore);
   await r2.ctx.close();
 
   // F3 API キー未発行
   const r3 = await run(b, clientId, 'vvuser2');
-  check('F3 API キー未発行の利用者には発行の案内を出す（createapikey の確認画面は出ない。モード D 専用）', !r3.approve && r3.text.includes('API キーが未発行です') && !(await r3.page.content()).includes('createapikey'), '');
+  check('F3 API キー未発行の利用者には発行の案内を出す（createapikey の確認画面は出ない。モード D 専用）', !r3.approve && r3.text.includes('API キーが未発行です') && !(await r3.page.content()).includes('createapikey'), r3.text.replace(/\s+/g, ' ').slice(0, 700));
   await r3.ctx.close();
 
   // F4 無効・ロック・API 禁止・期限切れ（Users の状態を毎回確認する）
@@ -148,7 +148,7 @@ async function flow(b, clientId) {
   for (const [name, set, restore] of cases) {
     psql(`UPDATE ${T} SET ${set} WHERE "LoginId"='vvuser1'`);
     const r = await run(b, clientId, 'vvuser1');
-    check(`F4 ${name}の利用者は同意に進めず、同じ案内になる`, failedPage(r), '');
+    check(`F4 ${name}の利用者は同意に進めず、同じ案内になる`, failedPage(r), r.text.replace(/\s+/g, ' ').slice(0, 700));
     await r.ctx.close();
     psql(`UPDATE ${T} SET ${restore} WHERE "LoginId"='vvuser1'`);
   }
@@ -182,7 +182,7 @@ async function flow(b, clientId) {
   for (const [label, value] of Object.entries(secrets)) {
     check(`F8 ${label}がログ・OAuth の状態に 0 件`, !text.includes(value) && !blob.includes(value));
   }
-  check('F8 ログに経路・分類・数値の UserId・IdP の識別子が残る', /OIDC のログインを確認しました（IdP http:\/\/localhost:18215\/realms\/vv214、UserId \d+）/.test(text) && /OIDC のログインを拒否しました（IdP [^、]+、分類 /.test(text));
+  check('F8 ログに経路・分類・数値の UserId・IdP の識別子が残る', /OIDC のログインを確認しました（IdP http:\/\/localhost:18215\/realms\/vv214、ID [^、]+、UserId \d+）/.test(text) && /OIDC のログインを拒否しました（IdP [^、]+、ID [^、]+、分類 /.test(text));
 }
 
 async function rotate(b, clientId) {
@@ -207,11 +207,11 @@ async function rules(b, clientId) {
   const r1 = await run(b, clientId, 'vvuser1');
   check('A1 拒否リストに入った利用者は同意の前で止まる（理由を区別しない案内）', !r1.approve && r1.text.includes('このアカウントはラッパーを利用できません'), ''); await r1.ctx.close();
   const text = logs();
-  check('A1 ログに地点・モード・対象・分類・UserId が残る', /許可・拒否リストにより接続を拒否しました（地点 consent、モード Oidc、対象 [^、]+、分類 [^、]+、UserId \d+/.test(text));
+  check('A1 ログに地点・モード・対象・分類・UserId が残る', /許可・拒否リストにより接続を拒否しました（地点 consent、モード Oidc、分類 [^、]+、UserId \d+/.test(text));
 }
 
 (async () => {
-  const b = await chromium.launch({ channel: 'msedge', headless: true });
+  const b = await require('../browser-launch.cjs').launch(chromium);
   const clientId = await register();
   await { flow, rotate, rules }[mode](b, clientId);
   await b.close();

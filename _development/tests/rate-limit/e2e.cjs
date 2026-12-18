@@ -84,7 +84,7 @@ function startWrapper(n, rateLimit, { redis = false } = {}) {
   fs.writeFileSync(path.join(dir, 'App_Data', 'Parameters', 'Rds.json'), JSON.stringify(rds));
   const name = 'vv250-wrapper' + n;
   try { docker('rm', '-f', name); } catch { /* なし */ }
-  docker('run', '-d', '--name', name, '--network', NET, '-p', `127.0.0.1:${18250 + n}:8080`, '-v', `${dir}:/app`, '-w', '/app',
+  docker('run', '-d', '--name', name, '--network', NET, '-p', `127.0.0.1:${18250 + n}:8080`, '-v', `${dir}:/app`, '-w', '/app', ...(process.env.E2E_WRAPPER_USER ? ['--user', process.env.E2E_WRAPPER_USER, '-e', 'HOME=/tmp'] : []),
     '-e', 'ASPNETCORE_ENVIRONMENT=Development', '-e', 'ASPNETCORE_URLS=http://0.0.0.0:8080', '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1',
     '-e', 'Logging__LogLevel__Default=Information', 'mcr.microsoft.com/dotnet/sdk:10.0', 'dotnet', 'VehicleVision.PleasanterTools.McpOAuthWrapper.dll');
 }

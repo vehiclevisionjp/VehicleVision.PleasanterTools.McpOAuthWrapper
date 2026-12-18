@@ -131,7 +131,7 @@ function startWrapper(general, { separatePasswordRole = true, logLevel = 'Inform
   if (separatePasswordRole) { rds.PasswordConnectionString = connString('vv216_pw', S.ROLE_PW_PW); }
   fs.writeFileSync(path.join(dir, 'App_Data', 'Parameters', 'Rds.json'), JSON.stringify(rds));
   try { docker('rm', '-f', 'vv216-wrapper'); } catch { /* なし */ }
-  const args = ['run', '-d', '--name', 'vv216-wrapper', '--network', 'vv216-net', '-p', `127.0.0.1:${PORT}:8080`, '-v', `${dir}:/app`, '-v', `${path.join(W, 'ldap-certs')}:/certs:ro`, '-w', '/app',
+  const args = ['run', '-d', '--name', 'vv216-wrapper', '--network', 'vv216-net', '-p', `127.0.0.1:${PORT}:8080`, '-v', `${dir}:/app`, '-v', `${path.join(W, 'ldap-certs')}:/certs:ro`, '-w', '/app', ...(process.env.E2E_WRAPPER_USER ? ['--user', process.env.E2E_WRAPPER_USER, '-e', 'HOME=/tmp'] : []),
     '-e', 'ASPNETCORE_ENVIRONMENT=Development', '-e', 'ASPNETCORE_URLS=http://0.0.0.0:8080', '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1',
     '-e', `Logging__LogLevel__Default=${logLevel}`, '-e', `Logging__LogLevel__Microsoft.AspNetCore=${logLevel}`, 'mcr.microsoft.com/dotnet/sdk:10.0', 'dotnet', 'VehicleVision.PleasanterTools.McpOAuthWrapper.dll'];
   docker(...args);
@@ -144,7 +144,7 @@ async function waitWrapper() {
   throw new Error('wrapper did not start: ' + wrapperLogsAll().slice(-2000));
 }
 const wrapperLogs = () => { try { const r = execFileSync('docker', ['logs', 'vv216-wrapper'], { encoding: 'utf8', env: ENV, stdio: ['ignore', 'pipe', 'pipe'] }); return r; } catch (e) { return String(e.stdout || '') + String(e.stderr || ''); } };
-const wrapperLogsAll = () => { const r = require('child_process').spawnSync('docker', ['logs', 'vv216-wrapper'], { encoding: 'utf8', env: ENV }); return (r.stdout || '') + (r.stderr || ''); };
+const wrapperLogsAll = () => { const r = require('child_process').spawnSync('docker', ['logs', 'vv216-wrapper'], { encoding: 'utf8', env: ENV, maxBuffer: 1 << 29 }); return (r.stdout || '') + (r.stderr || ''); };
 
 // ---- OAuth クライアント（ブラウザーの代わりに Cookie の入れ物だけを持つ）----
 class Browser {

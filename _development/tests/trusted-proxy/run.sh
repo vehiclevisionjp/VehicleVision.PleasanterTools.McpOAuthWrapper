@@ -31,7 +31,7 @@ cat > "$WORK/echo.conf" <<'EOF'
 log_format x 'XFF=[$http_x_forwarded_for] URI=$request_uri';
 server { listen 8080; access_log /dev/stdout x; location / { return 401; } }
 EOF
-docker run -d --name ${VV}-echo --network $NET --ip ${IP[echo]} -v "$WORK/echo.conf:/etc/nginx/conf.d/default.conf:ro" nginx:stable >/dev/null
+docker run -d --name ${VV}-echo --network $NET --ip ${IP[echo]} -v "$WORK/echo.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.30 >/dev/null
 
 # 外側のプロキシ（Front Door 相当）: 接続元を末尾へ追記し、Proto と Host は上書きする。
 tier_edge() { # name ip upstream
@@ -57,9 +57,9 @@ tier_edge a1 "" $WIP:8080
 tier_edge b1 "" ${IP[b2]}:80;  tier_inner b2 "" $WIP:8080
 tier_edge c1 "" ${IP[c2]}:80;  tier_inner c2 "" ${IP[c3]}:80; tier_inner c3 "" $WIP:8080
 for t in a1 b1 b2 c1 c2 c3; do
-  docker run -d --name ${VV}-$t --network $NET --ip ${IP[$t]} -v "$WORK/$t.conf:/etc/nginx/conf.d/default.conf:ro" nginx:stable >/dev/null
+  docker run -d --name ${VV}-$t --network $NET --ip ${IP[$t]} -v "$WORK/$t.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.30 >/dev/null
 done
-for c in cl1 cl2; do docker run -d --name ${VV}-$c --network $NET --ip ${IP[$c]} nginx:stable sleep 3600 >/dev/null; done
+for c in cl1 cl2; do docker run -d --name ${VV}-$c --network $NET --ip ${IP[$c]} nginx:1.30 sleep 3600 >/dev/null; done
 
 mkdir -p "$WORK/wrapper/App_Data/Parameters"
 echo '{"Dbms":"PostgreSQL","Provider":"Local","UserConnectionString":"Server=vv231-none;Database=x;UID=x;PWD=x","SqlCommandTimeOut":30}' > "$WORK/wrapper/App_Data/Parameters/Rds.json"
@@ -73,7 +73,7 @@ start_wrapper() {
  "LoginModes":["PleasanterSession"],"PleasanterSession":{"AllowInternalHttp":true},
  "Clients":[{"ClientId":"vv231","DisplayName":"rig","RedirectUris":["http://localhost:18299/cb"]}]$1}
 EOF
-  docker run -d --name ${VV}-wrapper --network $NET --ip $WIP -v "$WORK/wrapper:/app" -w /app \
+  docker run -d ${E2E_WRAPPER_USER:+--user $E2E_WRAPPER_USER -e HOME=/tmp} --name ${VV}-wrapper --network $NET --ip $WIP -v "$WORK/wrapper:/app" -w /app \
     -e ASPNETCORE_ENVIRONMENT=Development -e ASPNETCORE_URLS="${2:-http://0.0.0.0:8080}" -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     mcr.microsoft.com/dotnet/sdk:10.0 dotnet VehicleVision.PleasanterTools.McpOAuthWrapper.dll >/dev/null
   for i in $(seq 1 40); do

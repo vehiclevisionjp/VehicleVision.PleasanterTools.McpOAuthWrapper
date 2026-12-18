@@ -1,7 +1,7 @@
 # API キーの一括発行ツールの実機試験（#215）
 
 Docker の試験用 DB と Pleasanter 1.5.10.0 を使い、`apikey-issuer`（`src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer`）を 3 つの DBMS で確かめます。
-結果は [検証記録](../../一括発行ツールの検証記録.md) です。CI では実行しません。
+結果は [検証記録](../../一括発行ツールの検証記録.md) です。CI では、E2E の workflow（`.github/workflows/e2e.yml`）が `_development/tests/ci/run.sh apikey-issuer` で通します（手元の手順は下記。CI の仕組みは [開発ガイド](../../../_documents/開発ガイド.md) の「Docker の通し確認」）。
 
 ## 前提
 
