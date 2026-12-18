@@ -178,6 +178,22 @@ function Show-IisDiagnostics {
             }
     } catch { Write-Host 'イベントを取得できませんでした。' }
     Write-Host '::endgroup::'
+    # IIS の要求ログ。404 などの原因（サブステータス・Win32 ステータス）を見る。クエリ文字列（票を含む）・Cookie・利用者名は出さない。
+    Write-Host '::group::IIS の要求ログ（メソッド・パス・ステータス・サブステータス・Win32）'
+    try {
+        foreach ($file in Get-ChildItem -Path 'C:\inetpub\logs\LogFiles\W3SVC*\*.log' -ErrorAction Stop) {
+            $fields = @()
+            foreach ($line in Get-Content -LiteralPath $file.FullName) {
+                if ($line -like '#Fields:*') { $fields = $line.Substring(9).Trim() -split ' '; continue }
+                if ($line.StartsWith('#') -or $fields.Count -eq 0) { continue }
+                $values = $line -split ' '
+                $row = @{}
+                for ($i = 0; $i -lt [Math]::Min($fields.Count, $values.Count); $i++) { $row[$fields[$i]] = $values[$i] }
+                Write-Host "$($row['time']) $($row['s-port']) $($row['cs-method']) $($row['cs-uri-stem']) $($row['sc-status']).$($row['sc-substatus']) win32=$($row['sc-win32-status'])"
+            }
+        }
+    } catch { Write-Host '要求ログを取得できませんでした。' }
+    Write-Host '::endgroup::'
 }
 
 # 運転役（windows-login/drive.ps1）で、指定した利用者として Windows ログインを通した結果を得る。
