@@ -178,6 +178,13 @@ function Show-IisDiagnostics {
             }
     } catch { Write-Host 'イベントを取得できませんでした。' }
     Write-Host '::endgroup::'
+    Write-Host '::group::アプリの標準出力（秘密を含み得る行は除外）'
+    try {
+        foreach ($file in Get-ChildItem -Path "$($script:stdoutPrefix)*" -ErrorAction Stop) {
+            Get-Content -LiteralPath $file.FullName | Where-Object { $_ -notmatch $secretLine } | Select-Object -Last 60 | ForEach-Object { Write-Host "  $_" }
+        }
+    } catch { Write-Host '標準出力を取得できませんでした。' }
+    Write-Host '::endgroup::'
     # IIS の要求ログ。404 などの原因（サブステータス・Win32 ステータス）を見る。クエリ文字列（票を含む）・Cookie・利用者名は出さない。
     Write-Host '::group::IIS の要求ログ（メソッド・パス・ステータス・サブステータス・Win32）'
     try {
@@ -296,6 +303,12 @@ GRANT SELECT ($readColumns) ON "Implem.Pleasanter"."Users" TO mcp_reader;
         -c Release -o $script:appDir --no-restore --nologo -v quiet
     if ($LASTEXITCODE -ne 0) { throw 'dotnet publish に失敗しました。' }
     if (-not (Test-Path (Join-Path $script:appDir 'web.config'))) { throw '発行物に web.config がありません。' }
+    # 失敗の調査のため、アプリの標準出力をファイルへ残す（失敗時だけ、秘密を含み得る行を除いて出す）。
+    $webConfigPath = Join-Path $script:appDir 'web.config'
+    $script:stdoutPrefix = (Join-Path $script:stateDir 'stdout') -replace '\\', '/'
+    $webConfigText = (Get-Content -LiteralPath $webConfigPath -Raw) -replace 'stdoutLogEnabled="false"', 'stdoutLogEnabled="true"'
+    $webConfigText = $webConfigText -replace 'stdoutLogFile="[^"]*"', "stdoutLogFile=`"$($script:stdoutPrefix)`""
+    Set-Content -LiteralPath $webConfigPath -Encoding utf8NoBOM -Value $webConfigText
     New-Item -ItemType Directory -Path (Join-Path $script:appDir 'App_Data/Parameters') -Force | Out-Null
     $rds = [ordered]@{
         Dbms = 'PostgreSQL'; Provider = 'Local'; SqlCommandTimeOut = 30
