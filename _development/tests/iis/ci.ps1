@@ -106,7 +106,13 @@ function Save-Verified($item) {
 function Install-Msi($item) {
     $path = Save-Verified $item
     $log = Join-Path $work "$([IO.Path]::GetFileNameWithoutExtension($path)).log"
-    $process = Start-Process msiexec.exe -ArgumentList @('/i', "`"$path`"", '/qn', '/norestart', '/l*v', "`"$log`"") -Wait -PassThru
+    # 1618 は別のインストールが実行中（ランナーの初期化と重なることがある）。待って 3 回まで再試行する。
+    foreach ($attempt in 1..3) {
+        $process = Start-Process msiexec.exe -ArgumentList @('/i', "`"$path`"", '/qn', '/norestart', '/l*v', "`"$log`"") -Wait -PassThru
+        if ($process.ExitCode -ne 1618) { break }
+        Write-Host "別のインストールが実行中です（$attempt 回目）。30 秒待ちます。"
+        Start-Sleep -Seconds 30
+    }
     if ($process.ExitCode -notin 0, 1641, 3010) {
         Get-Content -LiteralPath $log -Tail 40 | ForEach-Object { Write-Host $_ }
         throw "MSI のインストールに失敗しました（$([IO.Path]::GetFileName($path))、終了コード $($process.ExitCode)）。"
@@ -255,7 +261,7 @@ try {
     # --- IIS の有効化（Windows 認証を含む）---
     Write-Host '== IIS を有効にする =='
     Invoke-Native dism.exe @('/online', '/enable-feature', '/featurename:IIS-WebServerRole', '/featurename:IIS-WebServer', '/featurename:IIS-WindowsAuthentication',
-        '/featurename:IIS-ManagementConsole', '/all', '/norestart', '/quiet') @(0, 3010)
+        '/featurename:IIS-ManagementConsole', '/featurename:IIS-HttpLogging', '/all', '/norestart', '/quiet') @(0, 3010)
     Start-Service -Name W3SVC
     if (-not (Test-Path $appcmd)) { throw 'appcmd.exe がありません（IIS が有効になっていません）。' }
 
