@@ -52,5 +52,6 @@ $alert = [regex]::Match($body, 'role="alert">([^<]*)<').Groups[1].Value
 if ($alert) { Say "alert: $alert" }
 if ($PassThru) {
     [pscustomobject]@{ StartStatus = [int]$start.StatusCode; ReturnStatus = [int]$ret.StatusCode; WwwAuthenticate = $wwwAuthenticate
-        ConsentReached = $consent; UserShown = $user; Alert = $alert }
+        ConsentReached = $consent; UserShown = $user; Alert = $alert
+        BodyHead = ([regex]::Replace($body, '<[^>]*>', ' ') -replace '\s+', ' ').Trim().Substring(0, [Math]::Min(300, ([regex]::Replace($body, '<[^>]*>', ' ') -replace '\s+', ' ').Trim().Length)) }
 }

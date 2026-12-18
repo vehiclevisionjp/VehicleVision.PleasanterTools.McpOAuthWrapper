@@ -335,13 +335,13 @@ GRANT SELECT ($readColumns) ON "Implem.Pleasanter"."Users" TO mcp_reader;
 
     $r = Invoke-Login 'ok'
     Check 'IIS の Windows 認証で、登録済みの利用者が同意画面に着き、ログイン名が COMPUTER\user に解決される' `
-    ($r.ReturnStatus -eq 200 -and $r.ConsentReached -and $r.UserShown -eq "$computer\$($accounts['ok'].Name)") "status=$($r.ReturnStatus) shown=$($r.UserShown)"
+    ($r.ReturnStatus -eq 200 -and $r.ConsentReached -and $r.UserShown -eq "$computer\$($accounts['ok'].Name)") "status=$($r.ReturnStatus) shown=$($r.UserShown) $(if ($r.ReturnStatus -ne 200) { "body=" + $r.BodyHead })"
 
     $r = Invoke-Login 'ok' (New-Phrase)
     Check '誤った資格情報は 401 で、同意に進まない' ($r.ReturnStatus -eq 401 -and -not $r.ConsentReached) "status=$($r.ReturnStatus)"
 
     $r = Invoke-Login 'unregistered'
-    Check 'Users に行がない Windows 利用者は同意に進まず案内が出る' ($r.ReturnStatus -eq 200 -and -not $r.ConsentReached -and $r.Alert -like 'Unable to confirm your Windows sign-in*') "status=$($r.ReturnStatus) alert=$($r.Alert)"
+    Check 'Users に行がない Windows 利用者は同意に進まず案内が出る' ($r.ReturnStatus -eq 200 -and -not $r.ConsentReached -and $r.Alert -like 'Unable to confirm your Windows sign-in*') "status=$($r.ReturnStatus) alert=$($r.Alert) $(if ($r.ReturnStatus -ne 200) { "body=" + $r.BodyHead })"
 
     $token = Get-Http "http://localhost:$sitePort/wrapper/connect/token" 'POST' @{ grant_type = 'authorization_code'; code = 'x'; client_id = 'test-client'; redirect_uri = 'http://127.0.0.1:9/cb'; code_verifier = ('a' * 64) }
     Check 'Windows 認証は return だけに掛かり、/connect/token には IIS の Negotiate の挑戦が掛からない' `
@@ -414,7 +414,7 @@ $forwardedRule
     $echo = if ($response.StatusCode -eq 200 -and $response.Content -like '{*') { $response.Content | ConvertFrom-Json } else { $null }
     Check '/mcp は簡易バックエンドへ届き、Host の保持と X-Forwarded-For／Proto／Host が付く' `
     ($null -ne $echo -and $echo.backend -and $echo.path -eq '/mcp/echo' -and $echo.host -eq "localhost:$frontPort" -and $echo.xForwardedProto -eq 'http' `
-        -and $echo.xForwardedHost -eq "localhost:$frontPort" -and $echo.xForwardedFor -match '127\.0\.0\.1') "status=$($response.StatusCode) body=$($response.Content)"
+        -and $echo.xForwardedHost -eq "localhost:$frontPort" -and $echo.xForwardedFor -match '127\.0\.0\.1|::1') "status=$($response.StatusCode) body=$($response.Content)"
 
     # --- 4. SSE が途中でバッファーされずに流れること（バックエンドは 1 秒おきに 5 件を送る）---
     Write-Host '== SSE =='
