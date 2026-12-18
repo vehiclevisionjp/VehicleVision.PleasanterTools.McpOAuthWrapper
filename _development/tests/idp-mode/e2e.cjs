@@ -211,7 +211,7 @@ async function rules(b, clientId) {
 }
 
 (async () => {
-  const b = await chromium.launch(require('../browser-launch.cjs').launchOptions());
+  const b = await require('../browser-launch.cjs').launch(chromium);
   const clientId = await register();
   await { flow, rotate, rules }[mode](b, clientId);
   await b.close();

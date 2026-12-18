@@ -108,7 +108,7 @@ async function main() {
   const clientId = reg.client_id;
   check('D5 動的登録のエンドポイントがサブパス内で動く', !!clientId, meta.registration_endpoint);
 
-  const b = await chromium.launch(require('../browser-launch.cjs').launchOptions());
+  const b = await require('../browser-launch.cjs').launch(chromium);
 
   // モード D（PleasanterSession）
   let ctx = await b.newContext(); let page = await ctx.newPage();

@@ -228,7 +228,7 @@ async function unsigned(b, clientId) {
 }
 
 (async () => {
-  const b = await chromium.launch(require('../browser-launch.cjs').launchOptions());
+  const b = await require('../browser-launch.cjs').launch(chromium);
   const clientId = await register();
   await { flow, rotate, unsigned }[mode](b, clientId);
   await b.close();
