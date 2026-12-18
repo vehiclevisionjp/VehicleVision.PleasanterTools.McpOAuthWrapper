@@ -347,10 +347,11 @@ GRANT SELECT ($readColumns) ON "Implem.Pleasanter"."Users" TO mcp_reader;
     Write-Host '== IIS のサブアプリ（直接）=='
     $directIssuer = "http://localhost:$sitePort/wrapper/"
     Set-WrapperConfig $directIssuer @()
-    # Windows 認証は account/windows/return だけに掛ける（サイト全体には掛けない）。applicationHost.config の location に書く（web.config からは既定でロックされている）。
-    $returnPath = "$siteName/wrapper/account/windows/return"
-    Invoke-Appcmd @('set', 'config', $returnPath, '-section:system.webServer/security/authentication/anonymousAuthentication', '/enabled:false', '/commit:apphost')
-    Invoke-Appcmd @('set', 'config', $returnPath, '-section:system.webServer/security/authentication/windowsAuthentication', '/enabled:true', '/commit:apphost')
+    # Windows 認証の設定は applicationHost.config に書く（web.config からは既定でロックされている）。
+    # 匿名認証は有効のまま、アプリ（/wrapper）で Windows 認証も有効にする。アプリが return で Challenge（401）を返したときに、IIS が Negotiate／NTLM で認証する。
+    # （return の URL だけに匿名無効・Windows 有効の場所指定を掛ける構成は、この環境では認証後に IIS が 404（Win32=2）を返し、アプリへ届かなかった。導入手順の記述と合わせて #372 に記録。）
+    $appPath = "$siteName/wrapper"
+    Invoke-Appcmd @('set', 'config', $appPath, '-section:system.webServer/security/authentication/windowsAuthentication', '/enabled:true', '/commit:apphost')
 
     $started = Wait-Url "http://localhost:$sitePort/wrapper/health/live"
     Check 'サブアプリ（/wrapper）の health/live が 200 を返す（IIS 上でラッパーが起動する）' $started
