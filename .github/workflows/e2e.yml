@@ -3,7 +3,7 @@
 name: E2E
 on:
   pull_request:
-    branches: [master, develop] # TEMP-372: 動作確認の間だけ。確認後に外す
+    branches: [master]
   workflow_dispatch:
   workflow_call:
 permissions:
