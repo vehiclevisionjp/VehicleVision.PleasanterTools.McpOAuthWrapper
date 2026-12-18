@@ -287,7 +287,9 @@ GRANT SELECT ($readColumns) ON "Implem.Pleasanter"."Users" TO mcp_reader;
     # アプリケーション プール（マネージドコードなし、64 ビット、ワーカー 1、重複リサイクルなし）。親のサイトとラッパーは別のプールにする。
     Invoke-Appcmd @('add', 'apppool', "/name:$parentPool", '/managedRuntimeVersion:')
     Invoke-Appcmd @('add', 'apppool', "/name:$wrapperPool", '/managedRuntimeVersion:', '/enable32BitAppOnWin64:false',
-        '/processModel.maxProcesses:1', '/recycling.disallowOverlappedRotation:true')
+        '/processModel.maxProcesses:1')
+    # appcmd add apppool は recycling の属性を直接受け付けないので、作成後に構成として設定する。
+    Invoke-Appcmd @('set', 'config', '-section:system.applicationHost/applicationPools', "/[name='$wrapperPool'].recycling.disallowOverlappedRotation:true", '/commit:apphost')
     Invoke-Appcmd @('add', 'apppool', "/name:$frontPool", '/managedRuntimeVersion:')
     # ラッパーの環境は Development（HTTP の許可は Development 専用）。設定は General.json と Rds.json に置く。
     Invoke-Appcmd @('set', 'config', '-section:system.applicationHost/applicationPools',
