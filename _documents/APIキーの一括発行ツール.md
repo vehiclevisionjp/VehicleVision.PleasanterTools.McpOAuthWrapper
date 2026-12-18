@@ -9,7 +9,8 @@ API キーが未発行の利用者へ、管理者が一括して発行するコ�
 - 対象の利用者のうち、`Users.ApiKey` が**空（NULL または空文字）の人だけ**に、新しい API キーを書き込みます。すでにキーがある人には触れません（上書きしません）
 - 書き込むのは `Users.ApiKey` の 1 列だけです。値は、本体と同じ形式（128 文字の小文字の 16 進）で、暗号用の乱数で作ります。画面・ログ・監査には出しません
 - 既定は**予行**（ドライラン）で、DB を読むだけです。対象の件数と利用者 ID を出します。実行には `--execute` と、予行で見た件数の `--expect-count` が要ります
-- 自動ではありません。新しい利用者には、管理者がもう一度実行します
+- 自動ではありません。新しい利用者には、管理者がもう一度実行します（ログインのたびに発行する場合は、ラッパーのログイン中の自動発行（特例 2(c)、[導入手順 第 20 節](導入手順.md#20-ログイン中の-api-キーの自動発行autoissueapikey388)）を使います）
+- 発行の SQL・キーの生成・監査の書き方は、ラッパーのログイン中の自動発行と同じ部品（`src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuance`）です（#388）
 
 ## 準備
 
@@ -67,6 +68,7 @@ dotnet build src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer -c R
 | --- | --- | --- | --- |
 | 読み取り用の接続文字列 | `APIKEY_ISSUER_READ_CONNECTION_STRING` | `--read-connection-stdin`（1 行目） | 予行・実行（対象を決めるために読む） |
 | 書き込み用の接続文字列 | `APIKEY_ISSUER_WRITE_CONNECTION_STRING` | `--write-connection-stdin`（1 行目） | **`--execute` のときだけ** |
+| フィンガープリントの秘密（任意） | `APIKEY_ISSUER_HMAC_SECRET_HEX` | なし | 予行・実行（値の形は予行でも確かめ、使うのは `--execute` のとき）。指定すると、監査の `issued` に発行したキーの HMAC-SHA256（`keyFingerprint`）を残す。16 進で 32 文字以上。短い・16 進でない値は終了コード 2 で止まる |
 
 - 標準入力で渡せるのは、どちらか一方です（両方は指定できません）
 - 読み取り用を省くと、書き込み用を読み取りにも使い、警告を出します（非推奨。書き込み用は `Users` の 3 列の `SELECT` と `ApiKey` の `UPDATE` しか持たないため、通常は対象を読めずに失敗します）
@@ -265,7 +267,7 @@ DROP USER 'apikey_writer'@'%';
 | --- | --- | --- |
 | `dry-run` | `dbms`・`tenantId`・`targetCount`・`targetUserIds` | 予行（`--audit-log` を指定したときだけ） |
 | `run-start` | 上と `expectCount` | 実行の開始。対象の件数と利用者 ID |
-| `issued` | `tenantId`・`userId` | 発行した（成功した）利用者 |
+| `issued` | `tenantId`・`userId`（`APIKEY_ISSUER_HMAC_SECRET_HEX` を指定したときは `keyFingerprint` も） | 発行した（成功した）利用者。`keyFingerprint` は発行したキーの HMAC-SHA256（16 進）で、キーそのものではない |
 | `skipped` | `tenantId`・`userId`・`reason` | すでにキーがある（または行がない）ため飛ばした |
 | `failed` | `tenantId`・`userId`・`errorType` | 失敗した。例外の型名だけ（文言は記録しません） |
 | `aborted` | `reason`・`targetCount`・`expectCount` | 件数の不一致で、何も書かずに止めた |
@@ -282,6 +284,7 @@ DROP USER 'apikey_writer'@'%';
 - 「誰の（`userId`）・いつ（`time`）・誰が（`operator`）・どの方式で（`method`）」を、`issued` と `run-start` で追えます。本体の操作ログには、ツールが書いた記録は残りません
 - `run-start` があって `run-end` がない場合は、途中で止まっています（強制終了・監査ファイルの書き込み失敗など）。`issued` の行までは書き込み済みで、残りは再実行で発行されます
 - 監査ファイルには利用者 ID と実行者名が入ります。アクセス権を絞って保管します
+- 手元のキーがツールの発行したものかは、同じ秘密で HMAC-SHA256 を計算して `keyFingerprint` と比べます。秘密は監査ファイルと別に保管します（ラッパーの自動発行の証左と同じ形式です）
 
 ## 本体の更新処理との違い
 
