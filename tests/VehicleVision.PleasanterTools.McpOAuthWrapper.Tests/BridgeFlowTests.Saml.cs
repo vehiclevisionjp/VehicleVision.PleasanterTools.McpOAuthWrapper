@@ -20,7 +20,7 @@ public sealed partial class BridgeFlowTests
     private const string SamlFailedMessage = "ログインを確認できませんでした";
 
     private static BridgeFactory SamlFactory(FakeSamlIdp idp, Action<BridgeOptions>? configure = null, CapturingLogs? logs = null, bool withApiKey = false,
-        string issuer = "http://localhost/", bool subPath = false)
+        string issuer = "http://localhost/", bool subPath = false, Action<IServiceCollection>? services = null)
         => new(issuer: issuer, configure: o =>
         {
             o.LoginModes = withApiKey ? ["ApiKey", "Saml"] : ["Saml"];
@@ -35,6 +35,8 @@ public sealed partial class BridgeFlowTests
             {
                 s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
             }
+
+            services?.Invoke(s);
         });
 
     private sealed record SamlStart(FakeSamlIdp.Request Request, HttpResponseMessage Start, Uri IdpRedirect);
