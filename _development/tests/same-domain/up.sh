@@ -66,7 +66,7 @@ recreate_front() {
     -v "$HERE/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
     -v "$HERE/vv211-proxy.inc:/etc/nginx/vv211-proxy.inc:ro" \
     -v "$HERE/vv211-proxy-noproto.inc:/etc/nginx/vv211-proxy-noproto.inc:ro" \
-    -v "$HERE/vv211-locations-noproto.inc:/etc/nginx/vv211-locations-noproto.inc:ro" nginx:stable >/dev/null
+    -v "$HERE/vv211-locations-noproto.inc:/etc/nginx/vv211-locations-noproto.inc:ro" nginx:1.30 >/dev/null
 }
 
 case "${2:-all}" in

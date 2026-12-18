@@ -31,7 +31,7 @@ cat > "$WORK/echo.conf" <<'EOF'
 log_format x 'XFF=[$http_x_forwarded_for] URI=$request_uri';
 server { listen 8080; access_log /dev/stdout x; location / { return 401; } }
 EOF
-docker run -d --name ${VV}-echo --network $NET --ip ${IP[echo]} -v "$WORK/echo.conf:/etc/nginx/conf.d/default.conf:ro" nginx:stable >/dev/null
+docker run -d --name ${VV}-echo --network $NET --ip ${IP[echo]} -v "$WORK/echo.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.30 >/dev/null
 
 # 外側のプロキシ（Front Door 相当）: 接続元を末尾へ追記し、Proto と Host は上書きする。
 tier_edge() { # name ip upstream
@@ -57,9 +57,9 @@ tier_edge a1 "" $WIP:8080
 tier_edge b1 "" ${IP[b2]}:80;  tier_inner b2 "" $WIP:8080
 tier_edge c1 "" ${IP[c2]}:80;  tier_inner c2 "" ${IP[c3]}:80; tier_inner c3 "" $WIP:8080
 for t in a1 b1 b2 c1 c2 c3; do
-  docker run -d --name ${VV}-$t --network $NET --ip ${IP[$t]} -v "$WORK/$t.conf:/etc/nginx/conf.d/default.conf:ro" nginx:stable >/dev/null
+  docker run -d --name ${VV}-$t --network $NET --ip ${IP[$t]} -v "$WORK/$t.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.30 >/dev/null
 done
-for c in cl1 cl2; do docker run -d --name ${VV}-$c --network $NET --ip ${IP[$c]} nginx:stable sleep 3600 >/dev/null; done
+for c in cl1 cl2; do docker run -d --name ${VV}-$c --network $NET --ip ${IP[$c]} nginx:1.30 sleep 3600 >/dev/null; done
 
 mkdir -p "$WORK/wrapper/App_Data/Parameters"
 echo '{"Dbms":"PostgreSQL","Provider":"Local","UserConnectionString":"Server=vv231-none;Database=x;UID=x;PWD=x","SqlCommandTimeOut":30}' > "$WORK/wrapper/App_Data/Parameters/Rds.json"

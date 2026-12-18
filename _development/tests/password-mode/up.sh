@@ -44,6 +44,11 @@ if [ ! -d "$WORK/$KIND/Parameters" ]; then
   sed -i "s/\"Dbms\": \"[A-Za-z]*\"/\"Dbms\": \"$RDS\"/" "$WORK/$KIND/Parameters/Rds.json"
 fi
 
+# 本体の MCP サーバー機能（McpServer.json の先頭の Enabled だけ。RateLimit は触らない）を、起動の前に有効にする。
+if [ -n "${ENABLE_MCP_SERVER:-}" ]; then
+  sed -i 's/^    "Enabled": false,/    "Enabled": true,/' "$WORK/$KIND/Parameters/McpServer.json"
+fi
+
 dbenv() {
   printf 'Implem.Pleasanter_Rds_%s_SaConnectionString=%s\nImplem.Pleasanter_Rds_%s_OwnerConnectionString=%s\nImplem.Pleasanter_Rds_%s_UserConnectionString=%s\n' \
     "$RDS" "$SA" "$RDS" "$OW" "$RDS" "$US"
@@ -53,7 +58,7 @@ docker network inspect $NET >/dev/null 2>&1 || docker network create $NET >/dev/
 docker rm -f "$APP" "$DBC" >/dev/null 2>&1 || true
 case "$KIND" in
   pg)    docker run -d --name $DBC --network $NET -p "127.0.0.1::$DBPORT" -e POSTGRES_PASSWORD="$DB_ADMIN_PASSWORD" $IMAGE >/dev/null
-         for i in $(seq 1 40); do docker exec $DBC pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done; sleep 3 ;;
+         for i in $(seq 1 40); do docker exec $DBC pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break; sleep 2; done; sleep 3 ;;
   mssql) docker run -d --name $DBC --network $NET -p "127.0.0.1::$DBPORT" -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$DB_ADMIN_PASSWORD" $IMAGE >/dev/null
          for i in $(seq 1 60); do docker exec $DBC /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$DB_ADMIN_PASSWORD" -Q "select 1" >/dev/null 2>&1 && break; sleep 3; done ;;
   mysql) docker run -d --name $DBC --network $NET -p "127.0.0.1::$DBPORT" -e MYSQL_ROOT_PASSWORD="$DB_ADMIN_PASSWORD" $IMAGE >/dev/null
@@ -72,4 +77,8 @@ rm -f "$WORK/$KIND/dbenv.tmp"
   echo "DBPORT=$(docker port $DBC $DBPORT/tcp | head -1 | awk -F: '{print $NF}')"
   echo "APPPORT=$(docker port $APP 8080/tcp | head -1 | awk -F: '{print $NF}')"
 } > "$WORK/$KIND/ports.env"
+# 本体が応答するまで待つ（ランナーは遅い）。
+. "$WORK/$KIND/ports.env"
+for i in $(seq 1 90); do curl -s "http://127.0.0.1:$APPPORT/users/login" >/dev/null && break; sleep 2; done
+curl -s "http://127.0.0.1:$APPPORT/users/login" >/dev/null || { echo "Pleasanter が応答しません" >&2; exit 1; }
 echo "started $KIND"

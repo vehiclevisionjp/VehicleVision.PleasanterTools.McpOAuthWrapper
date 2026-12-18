@@ -359,7 +359,7 @@ async function secrets() {
   const key = one(`SELECT ${L.C('ApiKey')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = 'vva_alice'`);
   const bad = [S.USER_PW, key, 'vva_alice', 'vva_carol', crypto.createHash('sha512').update(S.USER_PW).digest('hex')].filter(x => text.includes(x));
   check('ログ（Information）にパスワード・ハッシュ・API キー・ログイン ID が出ない', bad.length === 0, bad.map(x => x.slice(0, 4) + '…').join(','));
-  check('ログに拒否の分類と数値の UserId が残る', /許可・拒否リストにより接続を拒否しました（地点 consent、モード ApiKey、対象 login、分類 DeniedUser、UserId \d+、KeyOwnerId \d+）/.test(text) && /モード Password/.test(text));
+  check('ログに拒否の分類と数値の UserId が残る', /許可・拒否リストにより接続を拒否しました（地点 consent、モード ApiKey、分類 DeniedUser、UserId \d+）/.test(text) && /モード Password/.test(text));
   check('拒否の画面は理由・分類・ID・キーを含まない', r.alert === DENIED && rp.alert === DENIED && !/Denied|UserId|vva_/.test(r.html + rp.html) && !r.html.includes(key));
   // 理由が違っても同じ画面（ユーザー・組織・許可の外）
   const htmls = [];

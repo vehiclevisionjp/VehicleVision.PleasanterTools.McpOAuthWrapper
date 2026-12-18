@@ -40,7 +40,7 @@ start_db() {
   net; params
   docker rm -f ${VV}-pg >/dev/null 2>&1 || true
   docker run -d --name ${VV}-pg --network $NET -e POSTGRES_PASSWORD="$PG_PASSWORD" postgres:17 >/dev/null
-  for i in $(seq 1 40); do docker exec ${VV}-pg pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done; sleep 3
+  for i in $(seq 1 40); do docker exec ${VV}-pg pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break; sleep 2; done; sleep 3
   dbenv > "$WORK/dbenv.tmp"
   docker run --rm --network $NET --env-file "$WORK/dbenv.tmp" -v "$WORK/Parameters:/app/Implem.Pleasanter/App_Data/Parameters:ro" implem/pleasanter:codedefiner _rds /y
   rm -f "$WORK/dbenv.tmp"
@@ -60,7 +60,8 @@ start_keycloak() {
     -e KC_BOOTSTRAP_ADMIN_USERNAME=kcadmin -e KC_BOOTSTRAP_ADMIN_PASSWORD="$KC_ADMIN_PASSWORD" -e KC_HTTP_PORT=$KCPORT \
     -e KC_HOSTNAME="http://localhost:$KCPORT" -e KC_HTTP_ENABLED=true -e KC_HEALTH_ENABLED=true \
     quay.io/keycloak/keycloak:26.4 start-dev >/dev/null
-  for i in $(seq 1 60); do curl -s -o /dev/null "http://localhost:$KCPORT/realms/master" && break; sleep 3; done
+  for i in $(seq 1 60); do curl -s "http://localhost:$KCPORT/realms/master" >/dev/null && break; sleep 3; done
+  curl -s "http://localhost:$KCPORT/realms/master" >/dev/null || { echo "Keycloak が応答しません" >&2; exit 1; }
 }
 start_wrapper() {
   modes='["Saml"]'; [ -n "${LOGIN_MODES_JSON:-}" ] && modes="$LOGIN_MODES_JSON"
@@ -105,7 +106,7 @@ start_nginx() {
   sed -E "s/vv212-(pg|pleasanter|wrapper|nginx)/${VV}-\1/g" "$LR/$conf" > "$WORK/nginx.generated.conf"
   docker rm -f ${VV}-nginx >/dev/null 2>&1 || true
   docker run -d --name ${VV}-nginx --network $NET --ip $NGINX_IP -p "127.0.0.1:$PORT:80" \
-    -v "$WORK/nginx.generated.conf:/etc/nginx/conf.d/default.conf:ro" -v "$LR/vv212-proxy.inc:/etc/nginx/vv212-proxy.inc:ro" nginx:stable >/dev/null
+    -v "$WORK/nginx.generated.conf:/etc/nginx/conf.d/default.conf:ro" -v "$LR/vv212-proxy.inc:/etc/nginx/vv212-proxy.inc:ro" nginx:1.30 >/dev/null
 }
 down() {
   for c in ${VV}-nginx ${VV}-wrapper ${VV}-keycloak ${VV}-pleasanter ${VV}-pg; do docker rm -f "$c" >/dev/null 2>&1 || true; done

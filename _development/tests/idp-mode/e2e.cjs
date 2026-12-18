@@ -182,7 +182,7 @@ async function flow(b, clientId) {
   for (const [label, value] of Object.entries(secrets)) {
     check(`F8 ${label}がログ・OAuth の状態に 0 件`, !text.includes(value) && !blob.includes(value));
   }
-  check('F8 ログに経路・分類・数値の UserId・IdP の識別子が残る', /OIDC のログインを確認しました（IdP http:\/\/localhost:18215\/realms\/vv214、UserId \d+）/.test(text) && /OIDC のログインを拒否しました（IdP [^、]+、分類 /.test(text));
+  check('F8 ログに経路・分類・数値の UserId・IdP の識別子が残る', /OIDC のログインを確認しました（IdP http:\/\/localhost:18215\/realms\/vv214、ID [^、]+、UserId \d+）/.test(text) && /OIDC のログインを拒否しました（IdP [^、]+、ID [^、]+、分類 /.test(text));
 }
 
 async function rotate(b, clientId) {
@@ -207,11 +207,11 @@ async function rules(b, clientId) {
   const r1 = await run(b, clientId, 'vvuser1');
   check('A1 拒否リストに入った利用者は同意の前で止まる（理由を区別しない案内）', !r1.approve && r1.text.includes('このアカウントはラッパーを利用できません'), ''); await r1.ctx.close();
   const text = logs();
-  check('A1 ログに地点・モード・対象・分類・UserId が残る', /許可・拒否リストにより接続を拒否しました（地点 consent、モード Oidc、対象 [^、]+、分類 [^、]+、UserId \d+/.test(text));
+  check('A1 ログに地点・モード・対象・分類・UserId が残る', /許可・拒否リストにより接続を拒否しました（地点 consent、モード Oidc、分類 [^、]+、UserId \d+/.test(text));
 }
 
 (async () => {
-  const b = await chromium.launch({ channel: 'msedge', headless: true });
+  const b = await chromium.launch(require('../browser-launch.cjs').launchOptions());
   const clientId = await register();
   await { flow, rotate, rules }[mode](b, clientId);
   await b.close();

@@ -189,7 +189,7 @@ async function flow(b, clientId) {
   for (const [label, value] of Object.entries(secrets)) {
     check(`F8 ${label}がログ・OAuth の状態に 0 件`, !!value && !text.includes(value) && !blob.includes(value));
   }
-  check('F8 ログに経路・分類・数値の UserId が残る', /SAML のログインを確認しました（UserId \d+）/.test(text) && /SAML のログインを拒否しました（分類 /.test(text));
+  check('F8 ログに経路・分類・数値の UserId が残る', /SAML のログインを確認しました（UserId \d+）/.test(text) && /SAML のログインを拒否しました（ID [^、]+、分類 /.test(text));
 }
 
 async function rotate(b, clientId) {
@@ -224,11 +224,11 @@ async function unsigned(b, clientId) {
   }
   const back = await run(b, clientId, 'vvuser1');
   check('U2 署名を戻すと再びログインできる', back.approve); await back.ctx.close();
-  check('U3 ログに拒否の分類が残り、応答の本文は残らない', /SAML のログインを拒否しました（分類 /.test(logs()));
+  check('U3 ログに拒否の分類が残り、応答の本文は残らない', /SAML のログインを拒否しました（ID [^、]+、分類 /.test(logs()));
 }
 
 (async () => {
-  const b = await chromium.launch({ channel: 'msedge', headless: true });
+  const b = await chromium.launch(require('../browser-launch.cjs').launchOptions());
   const clientId = await register();
   await { flow, rotate, unsigned }[mode](b, clientId);
   await b.close();

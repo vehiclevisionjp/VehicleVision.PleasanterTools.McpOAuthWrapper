@@ -40,7 +40,7 @@ function nginxUp() {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'default.conf'), `server {\n    listen 80; server_name _; resolver 127.0.0.11 valid=1s; absolute_redirect off; client_max_body_size 50m;\n    ${loc}\n    location / { ${p} }\n}\n`);
   try { docker('rm', '-f', NGX); } catch { /* なし */ }
-  docker('run', '-d', '--name', NGX, '--network', NET, '--ip', ip, '-p', `127.0.0.1:${HPORT}:80`, '-v', `${path.join(dir, 'default.conf')}:/etc/nginx/conf.d/default.conf:ro`, 'nginx:stable');
+  docker('run', '-d', '--name', NGX, '--network', NET, '--ip', ip, '-p', `127.0.0.1:${HPORT}:80`, '-v', `${path.join(dir, 'default.conf')}:/etc/nginx/conf.d/default.conf:ro`, 'nginx:1.30');
   return ip;
 }
 

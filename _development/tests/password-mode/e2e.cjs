@@ -144,7 +144,7 @@ async function waitWrapper() {
   throw new Error('wrapper did not start: ' + wrapperLogsAll().slice(-2000));
 }
 const wrapperLogs = () => { try { const r = execFileSync('docker', ['logs', 'vv216-wrapper'], { encoding: 'utf8', env: ENV, stdio: ['ignore', 'pipe', 'pipe'] }); return r; } catch (e) { return String(e.stdout || '') + String(e.stderr || ''); } };
-const wrapperLogsAll = () => { const r = require('child_process').spawnSync('docker', ['logs', 'vv216-wrapper'], { encoding: 'utf8', env: ENV }); return (r.stdout || '') + (r.stderr || ''); };
+const wrapperLogsAll = () => { const r = require('child_process').spawnSync('docker', ['logs', 'vv216-wrapper'], { encoding: 'utf8', env: ENV, maxBuffer: 1 << 29 }); return (r.stdout || '') + (r.stderr || ''); };
 
 // ---- OAuth クライアント（ブラウザーの代わりに Cookie の入れ物だけを持つ）----
 class Browser {

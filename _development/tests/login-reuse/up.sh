@@ -37,7 +37,7 @@ start_db() {
   net
   docker rm -f ${VV}-pg >/dev/null 2>&1 || true
   docker run -d --name ${VV}-pg --network ${VV}-net -e POSTGRES_PASSWORD="$PG_PASSWORD" postgres:17 >/dev/null
-  for i in $(seq 1 40); do docker exec ${VV}-pg pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done; sleep 3
+  for i in $(seq 1 40); do docker exec ${VV}-pg pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break; sleep 2; done; sleep 3
   dbenv > "$WORK/dbenv.tmp"
   docker run --rm --network ${VV}-net --env-file "$WORK/dbenv.tmp" \
     -v "$WORK/Parameters:/app/Implem.Pleasanter/App_Data/Parameters:ro" implem/pleasanter:codedefiner _rds /y
@@ -69,7 +69,7 @@ start_nginx() {
   sed -E "s/vv212-(pg|pleasanter|wrapper|nginx)/${VV}-\1/g" "$HERE/${NGINX_CONF:-nginx.conf}" > "$WORK/nginx.generated.conf"
   docker rm -f ${VV}-nginx >/dev/null 2>&1 || true
   docker run -d --name ${VV}-nginx --network ${VV}-net --ip $NGINX_IP -p "127.0.0.1:$PORT:80" \
-    -v "$WORK/nginx.generated.conf:/etc/nginx/conf.d/default.conf:ro" -v "$HERE/vv212-proxy.inc:/etc/nginx/vv212-proxy.inc:ro" nginx:stable >/dev/null
+    -v "$WORK/nginx.generated.conf:/etc/nginx/conf.d/default.conf:ro" -v "$HERE/vv212-proxy.inc:/etc/nginx/vv212-proxy.inc:ro" nginx:1.30 >/dev/null
 }
 
 down() {

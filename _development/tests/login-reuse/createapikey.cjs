@@ -29,7 +29,7 @@ const stateHas = needle => { try { execFileSync('docker', ['exec', VV + '-wrappe
 const checks = [];
 const check = (name, ok, detail = '') => { checks.push([name, ok]); console.log(ok ? 'OK  ' : 'NG  ', name, detail); };
 
-async function launch() { return chromium.launch({ channel: 'msedge', headless: true }); }
+async function launch() { return chromium.launch(require('../browser-launch.cjs').launchOptions()); }
 async function login(page, loginId, password) {
   await page.locator('#Users_LoginId').fill(loginId);
   await page.locator('#Users_Password').fill(password);
