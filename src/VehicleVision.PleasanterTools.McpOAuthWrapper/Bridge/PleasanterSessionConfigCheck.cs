@@ -10,12 +10,31 @@ public static class PleasanterSessionConfigCheck
 {
     internal static readonly IReadOnlyDictionary<string, ConfigKind> Keys = ConfigShape.Keys(
         ("CookieName", ConfigKind.Text), ("LoginPath", ConfigKind.Text), ("PublicUrl", ConfigKind.Text),
-        ("AllowInternalHttp", ConfigKind.Bool), ("TimeoutSeconds", ConfigKind.Int), ("AllowCreateApiKey", ConfigKind.Bool));
+        ("AllowInternalHttp", ConfigKind.Bool), ("TimeoutSeconds", ConfigKind.Int), ("AllowCreateApiKey", ConfigKind.Bool),
+        ("LoginPolicy", ConfigKind.Section), ("RequireTenantManager", ConfigKind.Bool), ("TenantManagerOrLoginPolicy", ConfigKind.Bool),
+        ("PrivilegedTenantId", ConfigKind.Int), ("PrivilegedUsers", ConfigKind.List));
 
     public static void Validate(IConfiguration general)
     {
         var problems = new List<string>();
-        ConfigShape.Check(general.GetSection("PleasanterSession"), Keys, problems);
+        var settings = general.GetSection("PleasanterSession");
+        ConfigShape.Check(settings, Keys, problems);
+        if (problems.Count == 0)
+        {
+            if (settings.GetValue<bool>("RequireTenantManager") && settings.GetValue<bool>("TenantManagerOrLoginPolicy"))
+            {
+                problems.Add("RequireTenantManager と TenantManagerOrLoginPolicy は併用できません。");
+            }
+
+            if (settings.GetSection("PrivilegedUsers").GetChildren().Any()
+                && (settings.GetValue<int>("PrivilegedTenantId") <= 0
+                    || settings.GetSection("PrivilegedUsers").GetChildren().Any(entry => string.IsNullOrWhiteSpace(entry.Value))))
+            {
+                problems.Add("PrivilegedUsers には対象テナントと空欄でないログイン ID が必要です。");
+            }
+        }
         ConfigShape.Throw("PleasanterSession", problems);
+        _ = settings.GetSection("LoginPolicy")
+            .Get<VehicleVision.PleasanterTools.SessionLink.LoginPolicyRules>(o => o.ErrorOnUnknownConfiguration = true);
     }
 }
