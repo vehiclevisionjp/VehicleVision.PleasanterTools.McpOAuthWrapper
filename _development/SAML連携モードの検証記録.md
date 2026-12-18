@@ -49,3 +49,20 @@
 - SQL Server・MySQL との組み合わせ、IIS・Azure App Service 上の配置
 - 複数の IdP の同時利用（`Saml` は 1 つ）
 - 属性（部署・グループ）による許可・拒否（#242）
+
+## Cookie 結び付けと認証の新しさの Docker 確認（Issue #372 段階2、2026-12-18）
+
+Issue #330（完了の票の Cookie 結び付け）・#332（`Saml:RequireRecentAuthentication`）を、E2E の通し確認（`run.sh saml-mode`）へ加えました。Docker の Keycloak 26.4（SAML）・Playwright の Chromium・Linux 上のラッパーで、手元の Docker Desktop で通しました（CI の `e2e-saml-mode` ジョブでの結果は、このブランチでは未確認です）。
+
+| 確認 | 結果 |
+| --- | --- |
+| `bind`（7 項目） | ACS の応答で `McpBridge.Bind.*` の Cookie が付く（Path は完了の受け口、HttpOnly、SameSite=Lax、2 分以内、値は 64 桁の 16 進）。Cookie なし・値の違う Cookie の別のブラウザーは拒否され、そのあとでも本人は完了できる。完了後に Cookie は消え、使用済みの URL は本人でも拒否される。7/7 成功 |
+| `recent-off`（3 項目） | 既定では、AuthnRequest が `ForceAuthn="true"` にならず（`ForceAuthn="false"`）、Keycloak のセッションがあれば 2 回目に資格情報を求められない。3/3 成功 |
+| `recent-on`（5 項目） | 有効にすると AuthnRequest に `ForceAuthn="true"` が付き、Keycloak が資格情報を再び求め、`AuthnInstant` の検証を通って同意の画面に着く。ログに `saml_authn_instant_` の拒否は残らない。5/5 成功 |
+| 全体（`run.sh saml-mode`） | `flow` 25・`unsigned` 3・`bind` 7・`recent-off` 3・`recent-on` 5・`rotate` 5・静的な証明書 `flow` 25・サブパス `flow` 25、いずれも全件成功 |
+
+確かめていないこと:
+
+- SAML の Cookie の `SameSite=None`。HTTP の構成では常に Lax になり（None は HTTPS のときだけ付く）、ここでは観測できません。ACS が IdP からのクロスサイトの POST で Cookie を受ける挙動は、HTTPS の実環境が必要です
+- IdP が古い `AuthnInstant` を返す場合の拒否（`saml_authn_instant_*`）。Keycloak は `ForceAuthn` に従うため Docker では作れず、単体試験だけです
+- 実際の IdP 製品での `ForceAuthn`・`AuthnInstant` の扱い

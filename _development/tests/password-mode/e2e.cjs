@@ -5,6 +5,8 @@
 //   node e2e.cjs <workdir> pg ldap                    LDAP のみ（LDAPS）／LDAP+Local／StartTLS／証明書の検証／LDAP 停止中／ユーザーの状態
 //   node e2e.cjs <workdir> pg limit                   試行制限
 //   node e2e.cjs <workdir> <pg|mssql|mysql> apikey    API キーモードのログインと、Trace ログ・状態に API キーが残らないこと（#238）
+//   node e2e.cjs <workdir> pg totp                    PasswordLogin:Totp の Enabled・AllowUnregistered（#239）。登録済み・未登録・登録状況を読めない場合
+//   node e2e.cjs <workdir> pg config                  起動時の設定の検査（#352）。綴りの違うキー・型違いで起動を拒否し、正しい設定なら起動する
 // 前提: up.sh（DB・Pleasanter）、ldap-up.sh（OpenLDAP。ldap のとき）、dotnet publish -c Release -o <workdir>/wrapper を済ませる。
 // 出力にパスワード・ハッシュ・キーの値は含めない。
 const fs = require('fs');
@@ -25,9 +27,15 @@ const check = (name, ok, detail = '') => { checks.push([name, ok]); console.log(
 // 試験用の秘密（利用者のパスワード・ロールのパスワード）。初回に乱数で作り、workdir の users.env に置く。
 const usersEnvFile = path.join(W, 'users.env');
 function userSecrets() {
-  if (!fs.existsSync(usersEnvFile)) {
-    const r = () => 'Aa1!' + crypto.randomBytes(12).toString('hex');
-    fs.writeFileSync(usersEnvFile, ['LOCAL_PW', 'LDAPLOCAL_PW', 'ROLE_READER_PW', 'ROLE_PW_PW'].map(k => `${k}=${r()}`).join('\n') + '\n');
+  const keys = ['LOCAL_PW', 'LDAPLOCAL_PW', 'ROLE_READER_PW', 'ROLE_PW_PW', 'ROLE_TOTP_PW'];
+  const r = () => 'Aa1!' + crypto.randomBytes(12).toString('hex');
+  // TOTP の種（Base32 の 32 文字。本体と同じ形式）。既存の users.env に無い値だけを足す。
+  const seed = () => Array.from(crypto.randomBytes(32), x => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[x % 32]).join('');
+  const current = fs.existsSync(usersEnvFile) ? L.readEnv(usersEnvFile) : {};
+  const missing = [...keys.filter(k => !current[k]).map(k => `${k}=${r()}`), ...(current.TOTP_SEED ? [] : [`TOTP_SEED=${seed()}`])];
+  if (missing.length) {
+    const prefix = fs.existsSync(usersEnvFile) && !fs.readFileSync(usersEnvFile, 'utf8').endsWith('\n') ? '\n' : '';
+    fs.appendFileSync(usersEnvFile, prefix + missing.join('\n') + '\n');
   }
   return L.readEnv(usersEnvFile);
 }
@@ -40,7 +48,8 @@ const users = {
   vvlocal4: { key: true, set: 'LoginExpirationLimit', value: "'2000-01-01'" }, vvlocal5: { key: false },
   vvlocal6: { key: true, blank: true }, vvlocal7: { key: true, settings: '{"DisableApi":true}' },
   vvlocal8: { key: true, set: 'PasswordExpirationTime', value: "'2000-01-01'" }, vvlocal9: { key: true },
-  ldapuser1: { key: true, blank: true }, ldapuser22: { key: true, ldapLocal: true }, ['dom\\ldapuser3']: { key: true, blank: true }
+  ldapuser1: { key: true, blank: true }, ldapuser22: { key: true, ldapLocal: true }, ['dom\\ldapuser3']: { key: true, blank: true },
+  vvtotp1: { key: true }, vvtotp2: { key: true }
 };
 
 async function setup() {
@@ -77,6 +86,8 @@ function roles() {
   const pw = ['TenantId', 'UserId', 'LoginId', 'Password', 'PasswordExpirationTime', 'UserSettings'];
   roleSql('vv216_reader', S.ROLE_READER_PW, reader);
   roleSql('vv216_pw', S.ROLE_PW_PW, pw);
+  // 2 段階目（PasswordLogin:Totp）の登録状況・種の読み取り専用。TotpConnectionString で渡し、ほかの読み取りと資格情報を分ける。
+  roleSql('vv216_totp', S.ROLE_TOTP_PW, ['TenantId', 'UserId', 'SecretKey', 'EnableSecretKey']);
 }
 
 function roleSql(name, password, columns) {
@@ -116,7 +127,7 @@ function certificate() {
   return certB64;
 }
 
-function startWrapper(general, { separatePasswordRole = true, logLevel = 'Information' } = {}) {
+function startWrapper(general, { separatePasswordRole = true, logLevel = 'Information', totpRole = false } = {}) {
   const dir = path.join(W, 'wrapper');
   fs.rmSync(path.join(dir, 'App_Data', 'Wrapper'), { recursive: true, force: true });
   fs.mkdirSync(path.join(dir, 'App_Data', 'Parameters'), { recursive: true });
@@ -129,6 +140,7 @@ function startWrapper(general, { separatePasswordRole = true, logLevel = 'Inform
   fs.writeFileSync(path.join(dir, 'App_Data', 'Parameters', 'General.json'), JSON.stringify(g));
   const rds = { Dbms: { pg: 'PostgreSQL', mssql: 'SQLServer', mysql: 'MySQL' }[L.kind], Provider: 'Local', UserConnectionString: connString('vv216_reader', S.ROLE_READER_PW), SqlCommandTimeOut: 30 };
   if (separatePasswordRole) { rds.PasswordConnectionString = connString('vv216_pw', S.ROLE_PW_PW); }
+  if (totpRole) { rds.TotpConnectionString = connString('vv216_totp', S.ROLE_TOTP_PW); }
   fs.writeFileSync(path.join(dir, 'App_Data', 'Parameters', 'Rds.json'), JSON.stringify(rds));
   try { docker('rm', '-f', 'vv216-wrapper'); } catch { /* なし */ }
   const args = ['run', '-d', '--name', 'vv216-wrapper', '--network', 'vv216-net', '-p', `127.0.0.1:${PORT}:8080`, '-v', `${dir}:/app`, '-v', `${path.join(W, 'ldap-certs')}:/certs:ro`, '-w', '/app', ...(process.env.E2E_WRAPPER_USER ? ['--user', process.env.E2E_WRAPPER_USER, '-e', 'HOME=/tmp'] : []),
@@ -415,6 +427,149 @@ async function apikey() {
   check('OAuth の状態（SQLite・鍵）に API キーが 0 件', stateLeaks.length === 0, `${files.length} ファイル`);
 }
 
+// RFC 6238（HMAC-SHA1・6 桁・30 秒）の試験側の実装。本体と同じ種（Base32）から、指定した時刻の窓のコードを作る。
+function totpCode(seed, atMs) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const ch of seed) { bits += alphabet.indexOf(ch).toString(2).padStart(5, '0'); }
+  const key = Buffer.from(bits.match(/.{8}/g).map(x => parseInt(x, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(atMs / 30000)));
+  const mac = crypto.createHmac('sha1', key).update(counter).digest();
+  const o = mac[19] & 0xf;
+  const n = ((mac[o] & 0x7f) << 24) | (mac[o + 1] << 16) | (mac[o + 2] << 8) | mac[o + 3];
+  return String(n % 1000000).padStart(6, '0');
+}
+const currentCode = seed => totpCode(seed, Date.now());
+// 許容幅（前後 1 窓）に入らない 6 桁
+const wrongCode = seed => { for (let i = 0; ; i++) { const c = String(100000 + i * 7919 % 900000); if (![-1, 0, 1].some(d => totpCode(seed, Date.now() + d * 30000) === c)) { return c; } } };
+async function submitCode(b, r, code) {
+  const action = decode((r.html.match(/<form[^>]*action="([^"]*account\/totp[^"]*)"/) || [])[1] || '');
+  const post = await b.post(action, { __RequestVerificationToken: hidden(r.html, '__RequestVerificationToken'), requestTicket: hidden(r.html, 'requestTicket'), challenge: hidden(r.html, 'challenge'), decision: 'verify', code });
+  const body = await post.text();
+  return { status: post.status, html: body, consent: /name="ticket"/.test(body), prompt: /name="challenge"/.test(body), alert: alertText(body) };
+}
+const asksCode = r => /name="challenge"/.test(r.html) && !r.consent;
+
+// PasswordLogin:Totp の Enabled・AllowUnregistered（#239）。登録済み（EnableSecretKey が true で SecretKey がある）の利用者は vvtotp1、
+// 未登録は vvlocal1（種なし）と vvtotp2（種はあるが EnableSecretKey が false）。登録状況は TotpConnectionString の専用ロールで読む。
+async function totp() {
+  const seed = S.TOTP_SEED;
+  const t = L.T('Users');
+  L.sql(`UPDATE ${t} SET ${L.C('SecretKey')} = '${seed}', ${L.C('EnableSecretKey')} = ${L.BOOL(true)} WHERE ${L.C('LoginId')} = 'vvtotp1'`);
+  L.sql(`UPDATE ${t} SET ${L.C('SecretKey')} = '${seed}', ${L.C('EnableSecretKey')} = ${L.BOOL(false)} WHERE ${L.C('LoginId')} = 'vvtotp2'`);
+  const base = { Provider: 'Local', MaxAttemptsPerIp: 500, MaxAttemptsPerLoginId: 500, MaxAttemptsPerLoginIdAndIp: 100 };
+  const NOT_REGISTERED = /認証アプリが登録されていません/, FAILED_CODE = /コードが正しくありません/, UNAVAILABLE = /現在コードを確認できません/;
+
+  // 既定（Totp の設定なし）: 2 段階目は現れない。
+  startWrapper({ PasswordLogin: base }, { logLevel: 'Trace', totpRole: true });
+  await waitWrapper();
+  const off = await ok('vvtotp1', S.LOCAL_PW);
+  check('[既定] Totp を設定しないと、登録済みの利用者でもコードを求められず、同意の画面へ進む（現状と同じ）', off.r.consent && !asksCode(off.r), off.r.alert);
+  const probe = new Browser();
+  const page = await (await probe.req(authorizeUrl())).text();
+  const direct = await probe.post('/account/totp', { __RequestVerificationToken: hidden(page, '__RequestVerificationToken'), requestTicket: hidden(page, 'requestTicket'), challenge: 'x', decision: 'verify', code: '000000' });
+  check('[既定] 2 段階目の受け口（POST /account/totp）は 404', direct.status === 404, String(direct.status));
+
+  // Enabled=true・AllowUnregistered=false（既定）
+  startWrapper({ PasswordLogin: { ...base, Totp: { Enabled: true } } }, { logLevel: 'Trace', totpRole: true });
+  await waitWrapper();
+  const b1 = new Browser();
+  const login1 = await passwordLogin(b1, 'vvtotp1', S.LOCAL_PW);
+  check('[Enabled] 登録済みの利用者は、パスワードの確認のあと、同意ではなくコードの入力画面になる', asksCode(login1) && !login1.consent, login1.alert);
+  const bad = await submitCode(b1, login1, wrongCode(seed));
+  check('[Enabled] 誤ったコードは拒否され、同意に進まず入力画面に戻る', !bad.consent && FAILED_CODE.test(bad.alert), bad.alert.slice(0, 40));
+  const code = currentCode(seed);
+  const good = await submitCode(b1, bad.prompt ? bad : login1, code);
+  check('[Enabled] 正しいコードで同意の画面へ進む', good.consent, good.alert);
+  const used = await approveAndUse(b1, good);
+  check('[Enabled] トークンを取得でき、MCP の initialize が 200 で tools/list が 20 件', used.mcp === 200 && used.tools === 20, `mcp=${used.mcp} tools=${used.tools}`);
+  const b2 = new Browser();
+  const login2 = await passwordLogin(b2, 'vvtotp1', S.LOCAL_PW);
+  const replayed = await submitCode(b2, login2, code);
+  check('[Enabled] 使用済みのコード（同じ時間窓）の再利用は拒否される', !replayed.consent && FAILED_CODE.test(replayed.alert), replayed.alert.slice(0, 40));
+  const wrongPw = (await ok('vvtotp1', S.LOCAL_PW + 'x')).r;
+  check('[Enabled] パスワードが誤りなら、コードの画面には進まない', !asksCode(wrongPw) && !wrongPw.consent && wrongPw.alert.length > 0);
+  for (const id of ['vvlocal1', 'vvtotp2']) {
+    const x = (await ok(id, S.LOCAL_PW)).r;
+    check(`[AllowUnregistered=false] 未登録の利用者（${id === 'vvlocal1' ? '種なし' : 'EnableSecretKey が false'}）は、正しいパスワードでも同意に進めず、未登録の案内になる`, !x.consent && !asksCode(x) && NOT_REGISTERED.test(x.alert), x.alert.slice(0, 40));
+  }
+
+  // Enabled=true・AllowUnregistered=true
+  startWrapper({ PasswordLogin: { ...base, Totp: { Enabled: true, AllowUnregistered: true } } }, { logLevel: 'Trace', totpRole: true });
+  await waitWrapper();
+  const un = await ok('vvlocal1', S.LOCAL_PW);
+  check('[AllowUnregistered=true] 未登録の利用者（種なし）は、コードなしで同意の画面へ進む', un.r.consent && !asksCode(un.r), un.r.alert);
+  const unUsed = await approveAndUse(un.b, un.r);
+  check('[AllowUnregistered=true] 未登録の利用者もトークンを取得でき、MCP が 200（確定の段階でも拒否されない）', unUsed.mcp === 200 && unUsed.tools === 20, `mcp=${unUsed.mcp}`);
+  const un2 = await ok('vvtotp2', S.LOCAL_PW);
+  check('[AllowUnregistered=true] EnableSecretKey が false の利用者も未登録として、コードなしで進む', un2.r.consent && !asksCode(un2.r), un2.r.alert);
+  const reg = await ok('vvtotp1', S.LOCAL_PW);
+  check('[AllowUnregistered=true] 登録済みの利用者には、許可の設定でも必ずコードを求める', asksCode(reg.r) && !reg.r.consent);
+  const regBad = await submitCode(reg.b, reg.r, wrongCode(seed));
+  check('[AllowUnregistered=true] 登録済みの利用者は、誤ったコードでは進めない', !regBad.consent && FAILED_CODE.test(regBad.alert));
+  const unLogs = wrapperLogsAll();
+  check('[AllowUnregistered=true] 未登録を許して通したことがログに残る（UserId だけ。ID・種・コードは残らない）', /TOTP が未登録の利用者のため、設定により 2 段階目なしで進めます（UserId \d+）/.test(unLogs));
+
+  // 登録状況を読めない（TotpConnectionString なし。通常の読み取りロールには SecretKey の列の権限がない）: 許可の設定でも通さない。
+  startWrapper({ PasswordLogin: { ...base, Totp: { Enabled: true, AllowUnregistered: true } } }, { logLevel: 'Trace' });
+  await waitWrapper();
+  const blind = (await ok('vvlocal1', S.LOCAL_PW)).r;
+  check('[読めない] 登録状況を読めないときは、AllowUnregistered=true でも通さず、確認できない案内になる', !blind.consent && !asksCode(blind) && UNAVAILABLE.test(blind.alert), blind.alert.slice(0, 40));
+  check('[読めない] ログに原因の分類（TOTP の登録状況を読めません）が残る', /TOTP の登録状況を読めません/.test(wrapperLogsAll()));
+
+  // 秘密の混入
+  const logs = [unLogs, wrapperLogsAll()];
+  const hash = crypto.createHash('sha512').update(S.LOCAL_PW).digest('hex');
+  const leaked = [seed, code, S.LOCAL_PW, hash, 'vvtotp1', 'vvtotp2'].filter(x => logs.some(l => l.includes(x)));
+  check('ラッパーのログ（Trace）に、TOTP の種・使用したコード・パスワード・ハッシュ・ID が出ない', leaked.length === 0, leaked.map(x => x.slice(0, 3) + '…').join(','));
+  const files = [];
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); e.isDirectory() ? walk(p) : files.push(p); } };
+  walk(path.join(W, 'wrapper', 'App_Data', 'Wrapper'));
+  const stateLeaks = files.filter(f => { const c = fs.readFileSync(f).toString('latin1'); return c.includes(seed) || c.includes(code) || c.includes(S.LOCAL_PW); });
+  check('OAuth の状態に、TOTP の種・使用したコード・パスワードが残らない', stateLeaks.length === 0, `${files.length} ファイル`);
+  check('トークンの応答に、TOTP の種・コードが無い', !used.tokenText.includes(seed) && !used.tokenText.includes(code));
+}
+
+// 起動時の設定の検査（#352）。綴りの違う項目・型の合わない値は、起動を拒否する（黙って既定値になる事故を防ぐ）。
+// 終了コードとログの分類で確かめる。ログに、設定の値そのもの（下の目印）は出さない。
+async function config() {
+  const MARK = 'vv-config-marker-' + crypto.randomBytes(6).toString('hex');
+  const base = { Provider: 'Local' };
+  const exited = async () => {
+    for (let i = 0; i < 60; i++) {
+      const state = docker('inspect', '-f', '{{.State.Status}} {{.State.ExitCode}}', 'vv216-wrapper').trim().split(' ');
+      if (state[0] === 'exited') { return Number(state[1]); }
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    return null;
+  };
+  // 型の変換（設定のバインダー）が検査より先に失敗する項目は、例外のメッセージに値が含まれる（既知。製品側の扱いは別途）。
+  // そのときは値の非表示を確かめず、起動の拒否と原因の分類だけを確かめる（binderRejects）。
+  const rejected = async (label, general, pattern, binderRejects = false) => {
+    startWrapper(general);
+    const code = await exited();
+    const logs = wrapperLogsAll();
+    check(`[起動] ${label}は、起動を拒否する（終了コードが 0 以外）`, code !== null && code !== 0, `exit ${code}`);
+    if (binderRejects) {
+      check(`[起動] ${label}: ログに失敗の原因（型の変換の失敗）と項目名が残る`, pattern.test(logs));
+    } else {
+      check(`[起動] ${label}: ログに分類（項目名）が残り、設定の値は出ない`, pattern.test(logs) && !logs.includes(MARK));
+    }
+    check(`[起動] ${label}: 受け付けない（health/live に応答しない）`, !(await fetch(ISSUER + 'health/live').then(r => r.ok, () => false)));
+  };
+  await rejected('最上位の綴りの違うキー（LoginModez）', { LoginModez: MARK }, /LoginModez は未知の項目/);
+  await rejected('PasswordLogin の綴りの違うキー（MaxAttemptsPerIpp）', { PasswordLogin: { ...base, MaxAttemptsPerIpp: MARK } }, /MaxAttemptsPerIpp は未知の項目/);
+  await rejected('PasswordLogin:Totp の綴りの違うキー（Enabeld）', { PasswordLogin: { ...base, Totp: { Enabeld: true } } }, /Enabeld は未知の項目/);
+  await rejected('PasswordLogin:Totp:Enabled の型違い', { PasswordLogin: { ...base, Totp: { Enabled: MARK } } }, /PasswordLogin:Totp:Enabled'? to type 'System.Boolean'/, true);
+  await rejected('AllowUnregistered だけを true にした（Enabled なし）', { PasswordLogin: { ...base, Totp: { AllowUnregistered: true } } }, /AllowUnregistered を true にするときは/);
+  // 正しい設定なら起動する。
+  startWrapper({ PasswordLogin: { ...base, Totp: { Enabled: true, AllowUnregistered: false } } }, { totpRole: true });
+  await waitWrapper();
+  const logs = wrapperLogsAll();
+  check('[起動] 正しい設定なら起動し、設定の検査のエラーを出さない', !/は未知の項目|が不正です/.test(logs) && (await fetch(ISSUER + 'health/live')).ok);
+}
+
 (async () => {
   const cmd = process.argv[4];
   if (cmd === 'setup') { await setup(); }
@@ -423,6 +578,8 @@ async function apikey() {
   else if (cmd === 'limit') { await limit(); }
   else if (cmd === 'apikey') { await apikey(); }
   else if (cmd === 'ldap') { await ldap(); }
+  else if (cmd === 'totp') { await totp(); }
+  else if (cmd === 'config') { await config(); }
   else { console.log('unknown command'); process.exit(2); }
   const ng = checks.filter(c => !c[1]);
   if (checks.length) { console.log(`\n${checks.length - ng.length}/${checks.length} 項目 OK`); }

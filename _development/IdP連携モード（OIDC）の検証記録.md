@@ -92,3 +92,20 @@ OIDC の `redirect_uri` は `Issuer` から組み立てるため、信頼プロ�
 ## 後片付け
 
 試験の終了時に、`vv214-` 名のコンテナ 5 つ（nginx・ラッパー・Keycloak・Pleasanter・PostgreSQL）、ネットワーク 1 つ、PostgreSQL の匿名ボリューム 1 つを削除しました（残りは 0）。統合後の再実行でも同じ数（コンテナ 5・ネットワーク 1・匿名ボリューム 1）を削除し、残りは 0 を確認しました。ほかの名前のコンテナ・ネットワーク・ボリュームには触れていません。イメージは既存のものだけを使い、新しく取得していません。
+
+## Cookie 結び付けと認証の新しさの Docker 確認（Issue #372 段階2、2026-12-18）
+
+Issue #330（完了の票の Cookie 結び付け）・#345（`Oidc:RequireRecentAuthentication`）を、E2E の通し確認（`run.sh idp-mode`）へ加えました。Docker の Keycloak 26.4・Playwright の Chromium・Linux 上のラッパーで、手元の Docker Desktop で通しました（CI の `e2e-idp-mode` ジョブでの結果は、このブランチでは未確認です）。
+
+| 確認 | 結果 |
+| --- | --- |
+| `bind`（7 項目） | 戻りの応答で `McpBridge.Bind.*` の Cookie が付く（Path は完了の受け口、HttpOnly、SameSite=Lax、2 分以内、値は 64 桁の 16 進）。Cookie なし・値の違う Cookie の別のブラウザーは拒否され、そのあとでも本人は完了できる。完了後に Cookie は消え、使用済みの URL は本人でも拒否される。7/7 成功 |
+| `recent-off`（3 項目） | 既定では、Keycloak のセッションがあるブラウザーの 2 回目の認可要求に `max_age`・`prompt` が付かず、資格情報を求められない。3/3 成功 |
+| `recent-on`（5 項目） | `ForceReauthentication` と `RequireRecentAuthentication` を有効にすると、要求に `max_age=0`・`prompt=login` が付き、Keycloak が資格情報を再び求め、`auth_time` の検証を通って同意の画面に着く。ログに `oidc_auth_time_` の拒否は残らない。5/5 成功 |
+| 全体（`run.sh idp-mode`） | `flow` 25・`rotate` 5・`bind` 7・`recent-off` 3・`recent-on` 5・`rules` 2・サブパス `flow` 25、いずれも全件成功 |
+
+確かめていないこと:
+
+- IdP が再認証を無視して古い `auth_time` を返す場合の拒否（`oidc_auth_time_*`）。Keycloak は `max_age=0` に従うため Docker では作れず、`OidcAuthTimeRules` の単体試験だけです
+- Entra ID など、実際の IdP 製品での `max_age`・`auth_time` の扱い
+- HTTPS 越しの Cookie の属性（`__Secure-` の接頭辞）。この構成は HTTP の localhost です

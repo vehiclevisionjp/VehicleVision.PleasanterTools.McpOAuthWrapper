@@ -21,6 +21,12 @@ VV=vv214 BASE=http://localhost:18214 PLAYWRIGHT_CORE=$W/browser/node_modules/pla
   node _development/tests/login-reuse/e2e.cjs $W setup                      # Pleasanter の利用者と API キー
 PLAYWRIGHT_CORE=... node _development/tests/idp-mode/e2e.cjs $W flow       # 通し確認
 PLAYWRIGHT_CORE=... node _development/tests/idp-mode/e2e.cjs $W rotate     # 鍵のローテーション（約 2 分）
+PLAYWRIGHT_CORE=... node _development/tests/idp-mode/e2e.cjs $W bind       # 完了の票の Cookie 結び付け（#330）
+PLAYWRIGHT_CORE=... node _development/tests/idp-mode/e2e.cjs $W recent-off # 認証の新しさ（#345）が無効（既定）のとき、再認証されないこと
+
+# 認証の新しさ（Oidc:ForceReauthentication と RequireRecentAuthentication を有効にして起動し直す）
+OIDC_EXTRA_JSON=',"ForceReauthentication":true,"RequireRecentAuthentication":true' bash _development/tests/idp-mode/up.sh $W wrapper
+PLAYWRIGHT_CORE=... node _development/tests/idp-mode/e2e.cjs $W recent-on  # max_age=0 で再認証され、auth_time の検証を通ること
 
 # サブパス配置（Issuer が /wrapper/）。ラッパーと nginx を、SUB 付きで起動し直す
 SUB=/wrapper bash _development/tests/idp-mode/up.sh $W wrapper
@@ -43,4 +49,6 @@ Keycloak は、ラッパーと同じネットワークの名前空間を共有�
 
 - 試験用の環境にだけ実行します。利用者の作成・状態の変更を行うため、既存・本番の DB へ向けてはいけません
 - ラッパーの OAuth の入口の制限（接続元ごとに 1 分 30 回）に当たらないよう、スクリプトは 1 回の通しの間隔を空けます
+- `bind` は、IdP から戻る最後の転送（リダイレクト）を止め、完了の URL を別のブラウザーへ渡します（Playwright の route は転送の 2 つ目以降を捕まえられないため、IdP の応答から戻り先を控えて開き直します）。HTTP の構成では Cookie の SameSite は常に Lax で、HTTPS のときだけ指定どおりになります
+- `recent-on` は Keycloak が `max_age=0` に従うことに依存します（Keycloak 26.4 で確認）。IdP が再認証を無視して古い `auth_time` を返す場合の拒否は、Docker では作れず、単体試験（`OidcAuthTimeRules`）だけで確かめます
 - 出力・記録にパスワード・キー・トークンの値は含めません（ログと OAuth の状態を grep して 0 件を確認します）

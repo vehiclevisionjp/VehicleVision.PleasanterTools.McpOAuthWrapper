@@ -51,6 +51,12 @@ case "$MODE" in
     step "Pleasanter の利用者と API キー"; VV=vv214 BASE=http://localhost:18214 node "$T/login-reuse/e2e.cjs" "$W" setup
     step "通し確認（flow）"; node "$U/e2e.cjs" "$W" flow
     step "鍵のローテーション（rotate）"; node "$U/e2e.cjs" "$W" rotate
+    step "完了の票の Cookie 結び付け（bind）"; node "$U/e2e.cjs" "$W" bind
+    step "認証の新しさ・無効（recent-off）"; node "$U/e2e.cjs" "$W" recent-off
+    step "認証の新しさ・有効（recent-on）"
+    OIDC_EXTRA_JSON=',"ForceReauthentication":true,"RequireRecentAuthentication":true' bash "$U/up.sh" "$W" wrapper
+    wait_url http://localhost:18214/.well-known/openid-configuration
+    node "$U/e2e.cjs" "$W" recent-on
     step "許可・拒否リスト（rules）"
     ACCESS_RULES_JSON='{"Deny":{"UserIds":[2]}}' bash "$U/up.sh" "$W" wrapper
     wait_url http://localhost:18214/.well-known/openid-configuration
@@ -71,6 +77,12 @@ case "$MODE" in
     step "Pleasanter の利用者と API キー"; VV=vv255 BASE=http://localhost:18255 node "$T/login-reuse/e2e.cjs" "$W" setup
     step "通し確認（flow）"; node "$U/e2e.cjs" "$W" flow
     step "署名なしのアサーションの拒否（unsigned）"; node "$U/e2e.cjs" "$W" unsigned
+    step "完了の票の Cookie 結び付け（bind）"; node "$U/e2e.cjs" "$W" bind
+    step "認証の新しさ・無効（recent-off）"; node "$U/e2e.cjs" "$W" recent-off
+    step "認証の新しさ・有効（recent-on）"
+    SAML_EXTRA_JSON=',"ForceReauthentication":true,"RequireRecentAuthentication":true' bash "$U/up.sh" "$W" wrapper
+    wait_url http://localhost:18255/account/saml/metadata
+    node "$U/e2e.cjs" "$W" recent-on
     step "鍵のローテーション（rotate）"
     SAML_EXTRA_JSON=',"MinimumRefreshMinutes":1' bash "$U/up.sh" "$W" wrapper
     wait_url http://localhost:18255/account/saml/metadata
@@ -89,7 +101,7 @@ case "$MODE" in
     U=$T/password-mode
     step "DB・Pleasanter（PostgreSQL）"; ENABLE_MCP_SERVER=1 bash "$U/up.sh" "$W" pg
     step "OpenLDAP"; bash "$U/ldap-up.sh" "$W"
-    for c in setup local limit apikey ldap; do step "e2e $c"; node "$U/e2e.cjs" "$W" pg "$c"; done
+    for c in setup local limit apikey ldap totp config; do step "e2e $c"; node "$U/e2e.cjs" "$W" pg "$c"; done
     ;;
   access-rules)
     U=$T/access-rules
