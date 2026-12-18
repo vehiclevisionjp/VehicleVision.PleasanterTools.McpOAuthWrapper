@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       heavy:
-        description: 実際の Windows 認証を通す重い試験（windows-login-tests。使い捨ての Windows ランナーにローカル利用者を作る）も実行する
+        description: 実際の Windows 認証と IIS を通す重い試験（windows-login-tests・iis-tests。使い捨ての Windows ランナーにローカル利用者と IIS を用意する）も実行する
         type: boolean
         default: false
 permissions:
@@ -183,6 +183,48 @@ jobs:
           Write-Host "total=$($lines.Count) passed=$passed failed=$failed expected=$env:EXPECTED_CHECKS"
           if ($failed -ne 0 -or $passed -ne [int]$env:EXPECTED_CHECKS -or $lines.Count -ne [int]$env:EXPECTED_CHECKS) {
             Write-Host "::error::Windows ログインの試験の件数が期待と異なります（成功 $passed、失敗 $failed、期待 $env:EXPECTED_CHECKS）。"
+            exit 1
+          }
+  iis-tests:
+    # 手動起動（heavy=true）のときだけ。使い捨ての Windows ランナーで IIS を有効にし、ラッパーのサブアプリ配置・IIS の Windows 認証・URL Rewrite + ARR の振り分けを通す。
+    name: iis-tests
+    if: github.event_name == 'workflow_dispatch' && inputs.heavy
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      EXPECTED_CHECKS: '16'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: ロック済み依存を復元する
+        run: dotnet restore --locked-mode
+      - name: IIS への配置を試験する（Microsoft の取得物は SHA-256 を検証してから実行する。利用者・サイトは終了時に必ず削除する）
+        shell: pwsh
+        run: ./_development/tests/iis/ci.ps1 -ResultsFile "$env:RUNNER_TEMP/iis-results.txt"
+      - name: ローカル利用者と IIS のサイトを後始末する（途中で失敗しても必ず実行する）
+        if: always()
+        shell: pwsh
+        run: ./_development/tests/iis/ci.ps1 -CleanupOnly
+      - name: スキップされず期待した件数が成功したことを確かめる
+        if: always()
+        shell: pwsh
+        run: |
+          $path = Join-Path $env:RUNNER_TEMP 'iis-results.txt'
+          if (-not (Test-Path $path)) { throw '結果のファイルがありません。試験が実行されていません。' }
+          $lines = @(Get-Content $path | Where-Object { $_ })
+          $passed = @($lines | Where-Object { $_ -like 'PASS|*' }).Count
+          $failed = @($lines | Where-Object { $_ -like 'FAIL|*' }).Count
+          Write-Host "total=$($lines.Count) passed=$passed failed=$failed expected=$env:EXPECTED_CHECKS"
+          if ($failed -ne 0 -or $passed -ne [int]$env:EXPECTED_CHECKS -or $lines.Count -ne [int]$env:EXPECTED_CHECKS) {
+            Write-Host "::error::IIS の試験の件数が期待と異なります（成功 $passed、失敗 $failed、期待 $env:EXPECTED_CHECKS）。"
             exit 1
           }
   keycloak-tests:
