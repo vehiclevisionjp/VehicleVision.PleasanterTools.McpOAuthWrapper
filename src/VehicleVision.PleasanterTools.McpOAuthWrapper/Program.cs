@@ -14,7 +14,7 @@ builder.Services.AddHealthChecks();
 var general = new ConfigurationBuilder().SetBasePath(builder.Environment.ContentRootPath)
     .AddJsonFile("App_Data/Parameters/General.json", optional: true)
     .AddEnvironmentVariables("MCP_GENERAL_").Build();
-var bridge = general.Get<BridgeOptions>() ?? new();
+var bridge = BridgeOptionsLoader.Load(general);
 if (bridge.Enabled)
 {
     AccessRulesConfigCheck.Validate(general);
