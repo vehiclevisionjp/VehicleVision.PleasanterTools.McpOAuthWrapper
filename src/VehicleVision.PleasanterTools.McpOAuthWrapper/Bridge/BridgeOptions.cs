@@ -46,6 +46,8 @@ public sealed class BridgeOptions
     [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesTrustedProxy => TrustedProxyAddresses.Count > 0 || TrustedProxyNetworks.Count > 0;
     public List<string> AllowedOrigins { get; set; } = [];
+    // ブラウザ上の MCP クライアント向けに CORS の応答ヘッダーとプリフライトへの応答を返す（#392）。許可する Origin は AllowedOrigins。
+    public bool EnableCors { get; set; }
     public List<OAuthClient> Clients { get; set; } = [];
     public List<string> AllowedRedirectUris { get; set; } = [];
     public bool AllowDynamicClientRegistration { get; set; }

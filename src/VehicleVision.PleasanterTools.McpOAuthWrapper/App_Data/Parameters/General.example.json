@@ -28,6 +28,7 @@
   "TrustedProxyNetworks": [],
   "ForwardLimit": 1,
   "AllowedOrigins": [],
+  "EnableCors": false,
   "SigningCertificatePath": "",
   "EncryptionCertificatePath": "",
   "SigningCertificateBase64": "",
