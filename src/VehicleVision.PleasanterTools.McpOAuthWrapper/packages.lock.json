@@ -206,9 +206,9 @@
       },
       "VehicleVision.PleasanterTools.SessionLink": {
         "type": "Direct",
-        "requested": "[0.7.0, )",
-        "resolved": "0.7.0",
-        "contentHash": "Mtz6JLH5+YWNRosGaZcsrKB9fPrtgZsuXxKPuA6wsf+GLEBLz9yozycqUbStVWixcJjoWsJ8IRkFkbz+5uV7iw=="
+        "requested": "[0.8.0, )",
+        "resolved": "0.8.0",
+        "contentHash": "cEcIMlMEGlR3t7k4/idmGd749GxiZD0jM0QMmeweoB+++jyjD4HD6V9NPFqykGl+2kiGU1bWl7sDmnTV0G9Okg=="
       },
       "Yarp.ReverseProxy": {
         "type": "Direct",
