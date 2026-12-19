@@ -240,6 +240,18 @@ public sealed class OAuthClient
     public string ClientId { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public List<string> RedirectUris { get; set; } = [];
+
+    // public（既定。PKCE だけ）か confidential（PKCE に加えてクライアントシークレットで認証する）。大文字小文字は区別しない。
+    public string ClientType { get; set; } = PublicType;
+
+    // confidential のシークレット。General.json に書かず、環境変数 MCP_GENERAL_Clients__{番号}__ClientSecret だけで渡す（書くと起動しない）。
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string ClientSecret { get; set; } = "";
+
+    public const string PublicType = "public";
+    public const string ConfidentialType = "confidential";
+
+    internal bool IsConfidential => (ClientType ?? "").Trim().Equals(ConfidentialType, StringComparison.OrdinalIgnoreCase);
 }
 
 // App_Data/Parameters/Rds.json は本体と同じフラットなレイアウト。
