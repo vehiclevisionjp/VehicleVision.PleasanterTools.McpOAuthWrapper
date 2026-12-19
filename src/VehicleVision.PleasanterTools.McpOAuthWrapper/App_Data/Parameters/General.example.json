@@ -78,5 +78,7 @@
   "Clients": [],
   "AllowDynamicClientRegistration": false,
   "MaxDynamicClients": 100,
+  "AccessTokenMinutes": 15,
+  "RefreshTokenDays": 1,
   "AllowedRedirectUris": []
 }

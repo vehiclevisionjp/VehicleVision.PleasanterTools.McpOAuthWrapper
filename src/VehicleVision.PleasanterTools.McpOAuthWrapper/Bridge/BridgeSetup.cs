@@ -16,6 +16,19 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 public static class BridgeSetup
 {
+    internal static void ValidateTokenLifetimes(BridgeOptions options)
+    {
+        if (options.AccessTokenMinutes is < 1 or > 1440)
+        {
+            throw new InvalidOperationException("AccessTokenMinutes は 1～1440 で設定してください。");
+        }
+
+        if (options.RefreshTokenDays is < 1 or > 90)
+        {
+            throw new InvalidOperationException("RefreshTokenDays は 1～90 で設定してください。");
+        }
+    }
+
     public static void AddBridge(this WebApplicationBuilder builder, BridgeOptions options)
     {
         var root = builder.Environment.ContentRootPath;
@@ -44,6 +57,7 @@ public static class BridgeSetup
             throw new InvalidOperationException("MaxDynamicClients は 1～10000 で設定してください。");
         }
 
+        ValidateTokenLifetimes(options);
         ValidateLoginModes(options);
         ValidateTotp(options);
         ValidateAccessRules(options);
@@ -324,9 +338,9 @@ public static class BridgeSetup
                         }));
                 }
 
-                server.SetAccessTokenLifetime(TimeSpan.FromMinutes(15));
+                server.SetAccessTokenLifetime(TimeSpan.FromMinutes(options.AccessTokenMinutes));
                 server.SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(2));
-                server.SetRefreshTokenLifetime(TimeSpan.FromDays(1));
+                server.SetRefreshTokenLifetime(TimeSpan.FromDays(options.RefreshTokenDays));
                 server.UseReferenceAccessTokens().UseReferenceRefreshTokens();
                 server.AddSigningCertificate(signing).AddEncryptionCertificate(encryption);
                 if (previousSigning is not null)

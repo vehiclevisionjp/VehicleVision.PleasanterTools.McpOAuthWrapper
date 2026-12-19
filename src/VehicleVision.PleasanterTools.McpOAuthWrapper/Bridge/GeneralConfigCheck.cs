@@ -30,6 +30,7 @@ public static class GeneralConfigCheck
         ("TrustedProxyAddresses", ConfigKind.List), ("TrustedProxyNetworks", ConfigKind.List), ("ForwardLimit", ConfigKind.Int),
         ("AllowedOrigins", ConfigKind.List), ("EnableCors", ConfigKind.Bool), ("Clients", ConfigKind.Section), ("AllowedRedirectUris", ConfigKind.List),
         ("AllowDynamicClientRegistration", ConfigKind.Bool), ("MaxDynamicClients", ConfigKind.Int),
+        ("AccessTokenMinutes", ConfigKind.Int), ("RefreshTokenDays", ConfigKind.Int),
         ("LoginModes", ConfigKind.List), ("PleasanterSession", ConfigKind.Section), ("PasswordLogin", ConfigKind.Section),
         ("ConnectionAccess", ConfigKind.Section), ("Oidc", ConfigKind.Section), ("Windows", ConfigKind.Section),
         ("Totp", ConfigKind.Section), ("Saml", ConfigKind.Section), ("IdentityProviders", ConfigKind.Section),
