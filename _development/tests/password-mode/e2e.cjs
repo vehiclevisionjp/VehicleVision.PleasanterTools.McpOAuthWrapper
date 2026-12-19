@@ -566,8 +566,8 @@ async function config() {
     }
     return null;
   };
-  // 型の変換（設定のバインダー）が検査より先に失敗する項目は、例外のメッセージに値が含まれる（既知。製品側の扱いは別途）。
-  // そのときは値の非表示を確かめず、起動の拒否と原因の分類だけを確かめる（binderRejects）。
+  // 型の変換（設定のバインダー）が検査より先に失敗する項目も、項目名だけを示し、値は出さない（#382。BridgeOptionsLoader）。
+  // binderRejects は、過去に値が出ていた経緯の名残で、今は使わない（引数は残す）。
   const rejected = async (label, general, pattern, binderRejects = false) => {
     startWrapper(general);
     const code = await exited();
@@ -583,7 +583,7 @@ async function config() {
   await rejected('最上位の綴りの違うキー（LoginModez）', { LoginModez: MARK }, /LoginModez は未知の項目/);
   await rejected('PasswordLogin の綴りの違うキー（MaxAttemptsPerIpp）', { PasswordLogin: { ...base, MaxAttemptsPerIpp: MARK } }, /MaxAttemptsPerIpp は未知の項目/);
   await rejected('PasswordLogin:Totp の綴りの違うキー（Enabeld）', { PasswordLogin: { ...base, Totp: { Enabeld: true } } }, /Enabeld は未知の項目/);
-  await rejected('PasswordLogin:Totp:Enabled の型違い', { PasswordLogin: { ...base, Totp: { Enabled: MARK } } }, /PasswordLogin:Totp:Enabled'? to type 'System.Boolean'/, true);
+  await rejected('PasswordLogin:Totp:Enabled の型違い', { PasswordLogin: { ...base, Totp: { Enabled: MARK } } }, /PasswordLogin:Totp:Enabled の値の型が合いません/);
   await rejected('AllowUnregistered だけを true にした（Enabled なし）', { PasswordLogin: { ...base, Totp: { AllowUnregistered: true } } }, /AllowUnregistered を true にするときは/);
   // 正しい設定なら起動する。
   startWrapper({ PasswordLogin: { ...base, Totp: { Enabled: true, AllowUnregistered: false } } }, { totpRole: true });
