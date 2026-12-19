@@ -139,6 +139,9 @@ internal sealed class McpRateLimitSettings(BridgeOptions options, string directo
         }
     }
 
-    private static bool IsStorageError(Exception error) =>
-        error is IOException or UnauthorizedAccessException or JsonException or RedisException or InvalidDataException;
+    // 保存先（ファイル・KVS）が使えないときの例外。KVS のタイムアウトは RedisException ではなく TimeoutException の派生
+    // （RedisTimeoutException。StackExchange.Redis 3.4.35 で確認）なので、TimeoutException も対象にする（#381）。
+    // 取り消し（OperationCanceledException）は TimeoutException ではないので、ここでは捕まえない。
+    internal static bool IsStorageError(Exception error) =>
+        error is IOException or UnauthorizedAccessException or JsonException or RedisException or InvalidDataException or TimeoutException;
 }
