@@ -8,9 +8,19 @@ using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
 
-// MCP 通信の流量制限（#250）の試験。窓・日・同時実行の部品は単体で、429 の形・許可拒否との順序・共通アカウントはラッパー全体で確かめる。
+// MCP 通信の流量制限（#250）の試験。窓・日・同時実行の部品は単体で、429 の形・許可拒否との順序・共通用のアカウントはラッパー全体で確かめる。
 public sealed partial class BridgeFlowTests
 {
+    // 窓の計数は実時刻を窓の秒数で割った商で数える。実時間のままだと、要求の間で窓の境目をまたいだ回に計数が 1 に戻り、上限を超える要求が通ってしまう（#360）。
+    // 流量制限だけ窓の途中で止めた時計を使い、許可拒否などほかの部品の時計は実時間のままにする。
+    private static void PinRateLimitWindow(IServiceCollection services)
+    {
+        var clock = new ManualClock();
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.RemoveAll<McpRateLimiter>(services);
+        services.AddSingleton(provider => new McpRateLimiter(provider.GetRequiredService<BridgeOptions>(), provider.GetRequiredService<IRateLimitStore>(),
+            provider.GetRequiredService<ILogger<McpRateLimiter>>(), clock, provider.GetRequiredService<McpRateLimitSettings>(), provider.GetRequiredService<AccessGate>()));
+    }
+
     private static McpRateLimiter Limiter(McpRateLimitOptions limits, TimeProvider clock, IRateLimitStore? store = null, ILogger<McpRateLimiter>? logger = null)
         => new(new BridgeOptions { McpRateLimit = limits }, store ?? new MemoryRateLimitStore(clock), logger ?? NullLogger<McpRateLimiter>.Instance, clock);
 
@@ -196,7 +206,7 @@ public sealed partial class BridgeFlowTests
     public async Task 上限を超えると429とRetryAfterとJSONRPCの本文を返し上流へは送らない()
     {
         var logs = new CapturingLogs();
-        using var factory = RulesFactory(_ => { }, logs: logs, more: o => o.McpRateLimit.PerUserPerWindow = 2);
+        using var factory = RulesFactory(_ => { }, logs: logs, more: o => o.McpRateLimit.PerUserPerWindow = 2, services: PinRateLimitWindow);
         using var browser = factory.Browser();
         var tokens = await AuthorizeAsync(browser);
         Assert.Equal(HttpStatusCode.OK, (await browser.SendAsync(McpRequest(tokens.AccessToken))).StatusCode);
@@ -225,7 +235,7 @@ public sealed partial class BridgeFlowTests
     [Fact]
     public async Task 許可拒否が先で拒否された利用者は流量の枠を使わない()
     {
-        using var factory = RulesFactory(r => r.Deny.GroupIds = [200], more: o => o.McpRateLimit.PerUserPerWindow = 1);
+        using var factory = RulesFactory(r => r.Deny.GroupIds = [200], more: o => o.McpRateLimit.PerUserPerWindow = 1, services: PinRateLimitWindow);
         factory.Sql("INSERT INTO Groups VALUES (1, 200, 0); INSERT INTO GroupMembers VALUES (200, 0, 1, 0);");
         using var browser = factory.Browser();
         // 接続時に拒否されるため、通信前に拒否の状態へ変える。
@@ -243,16 +253,18 @@ public sealed partial class BridgeFlowTests
     }
 
     [Fact]
-    public async Task 共通アカウントで入った利用者は本人ごとに数え枠を共有しない()
+    public async Task 共通用に作ったアカウントのキーで入ると数える枠はそのアカウント1つになる()
     {
-        using var factory = new BridgeFactory(shared: true, configure: o => o.McpRateLimit.PerUserPerWindow = 1);
-        using var alice = factory.Browser();
-        using var bob = factory.Browser();
-        var aliceTokens = await AuthorizeAsync(alice, shared: true, loginId: "alice");
-        var bobTokens = await AuthorizeAsync(bob, shared: true, loginId: "bob");
-        Assert.Equal(HttpStatusCode.OK, (await alice.SendAsync(McpRequest(aliceTokens.AccessToken))).StatusCode);
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await alice.SendAsync(McpRequest(aliceTokens.AccessToken))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await bob.SendAsync(McpRequest(bobTokens.AccessToken))).StatusCode);
+        using var factory = new BridgeFactory(configure: o => o.McpRateLimit.PerUserPerWindow = 1, configureServices: PinRateLimitWindow);
+        using var first = factory.Browser();
+        using var second = factory.Browser();
+        using var other = factory.Browser();
+        var firstTokens = await AuthorizeAsync(first, loginId: "shared");
+        var secondTokens = await AuthorizeAsync(second, loginId: "shared");
+        var bobTokens = await AuthorizeAsync(other, loginId: "bob");
+        Assert.Equal(HttpStatusCode.OK, (await first.SendAsync(McpRequest(firstTokens.AccessToken))).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await second.SendAsync(McpRequest(secondTokens.AccessToken))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await other.SendAsync(McpRequest(bobTokens.AccessToken))).StatusCode);
     }
 
     [Fact]

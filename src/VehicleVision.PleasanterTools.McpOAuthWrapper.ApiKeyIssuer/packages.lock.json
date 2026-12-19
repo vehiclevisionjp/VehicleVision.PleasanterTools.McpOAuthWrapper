@@ -3,14 +3,12 @@
   "dependencies": {
     "net10.0": {
       "Microsoft.Bcl.Cryptography": {
-        "type": "Direct",
-        "requested": "[10.0.16, )",
+        "type": "Transitive",
         "resolved": "10.0.16",
         "contentHash": "RwBTKBhOWE9vu8iX9RQPoEooRSaBwGdQMK+fRRjzan21cmjstnitC5d31xmxzdtXnpxXSFVhw1GZFOIo7NTHkA=="
       },
       "Microsoft.Data.SqlClient": {
-        "type": "Direct",
-        "requested": "[8.0.0, )",
+        "type": "Transitive",
         "resolved": "8.0.0",
         "contentHash": "vsUutdiXip2B7d5f6x+WeqNYjMqxDO8nLoJPMAwH8Wr1Yxqi84EtuM+zQP54Lj7ohqk2TKbKmHMjZ1zk9OPmPg==",
         "dependencies": {
@@ -23,26 +21,6 @@
           "System.Configuration.ConfigurationManager": "10.0.15",
           "System.Security.Cryptography.Pkcs": "10.0.15",
           "System.Threading.RateLimiting": "10.0.15"
-        }
-      },
-      "MySqlConnector": {
-        "type": "Direct",
-        "requested": "[3.0.0, )",
-        "resolved": "3.0.0",
-        "contentHash": "ioYpdWl4xa9iVNsnWzIsYUuSr5MJ3KRZJ69QvzQdfDd1ax6s6GDXs65gCTt/eY/fzG4IiYxCgiu5urWUfk3AwQ==",
-        "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.15",
-          "Microsoft.Extensions.Logging.Abstractions": "10.0.15"
-        }
-      },
-      "Npgsql": {
-        "type": "Direct",
-        "requested": "[11.0.0, )",
-        "resolved": "11.0.0",
-        "contentHash": "ozQ8GJcEAiW6XSKz2RUpdJDvM4l380BdHx/MRB7QJHL2cTH/0js7f/cisCaYMrZvVUj4/HIW80UjXxI+ikQQzQ==",
-        "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
-          "Microsoft.Extensions.Logging.Abstractions": "11.0.0"
         }
       },
       "Microsoft.Data.SqlClient.Extensions.Abstractions": {
@@ -117,6 +95,24 @@
         "resolved": "1.0.0",
         "contentHash": "N4KeF3cpcm1PUHym1RmakkzfkEv3GRMyofVv40uXsQhCQeglr2OHNcUk2WOG51AKpGO8ynGpo9M/kFXSzghwug=="
       },
+      "MySqlConnector": {
+        "type": "Transitive",
+        "resolved": "3.0.0",
+        "contentHash": "ioYpdWl4xa9iVNsnWzIsYUuSr5MJ3KRZJ69QvzQdfDd1ax6s6GDXs65gCTt/eY/fzG4IiYxCgiu5urWUfk3AwQ==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.15",
+          "Microsoft.Extensions.Logging.Abstractions": "10.0.15"
+        }
+      },
+      "Npgsql": {
+        "type": "Transitive",
+        "resolved": "11.0.0",
+        "contentHash": "ozQ8GJcEAiW6XSKz2RUpdJDvM4l380BdHx/MRB7QJHL2cTH/0js7f/cisCaYMrZvVUj4/HIW80UjXxI+ikQQzQ==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
+          "Microsoft.Extensions.Logging.Abstractions": "11.0.0"
+        }
+      },
       "System.Configuration.ConfigurationManager": {
         "type": "Transitive",
         "resolved": "10.0.15",
@@ -151,8 +147,25 @@
         "resolved": "10.0.15",
         "contentHash": "3hkp+OP+GMUhMx77aPz1t40ClF3Prmh/NklskUy1KkZHfqriOdXBFRu8j9mDhp42GhB3yKnSfXaYunoUy/kADw=="
       },
+      "VehicleVision.PleasanterTools.Core.Security": {
+        "type": "Transitive",
+        "resolved": "0.8.0",
+        "contentHash": "WHL99gBycjHCW3T6zmTP4sDy5gsfEkDzQ8F/RsYsukZCLLprvhDKNrfu2sT+UHdAfeBM8UeyV07NkuEB2tImbw=="
+      },
       "vehiclevision.pleasantertools.mcpoauthwrapper.accessrules": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "VehicleVision.PleasanterTools.Core.Security": "[0.8.0, )"
+        }
+      },
+      "vehiclevision.pleasantertools.mcpoauthwrapper.apikeyissuance": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Bcl.Cryptography": "[10.0.16, )",
+          "Microsoft.Data.SqlClient": "[8.0.0, )",
+          "MySqlConnector": "[3.0.0, )",
+          "Npgsql": "[11.0.0, )"
+        }
       }
     }
   }

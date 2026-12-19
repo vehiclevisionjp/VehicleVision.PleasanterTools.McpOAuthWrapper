@@ -8,10 +8,7 @@
   <data name="Scope" xml:space="preserve"><value>授权：使用 Pleasanter MCP。操作范围取决于所选 Pleasanter 账户的权限。</value></data>
   <data name="Return" xml:space="preserve"><value>授权后的返回地址</value></data>
   <data name="ApiKey" xml:space="preserve"><value>API 密钥</value></data>
-  <data name="KeyHelp" xml:space="preserve"><value>请输入 Pleasanter 已签发的 API 密钥。共享密钥将用户识别为共享账户，无法识别个人。</value></data>
-  <data name="Account" xml:space="preserve"><value>使用的账户</value></data>
-  <data name="Personal" xml:space="preserve"><value>我的账户</value></data>
-  <data name="Shared" xml:space="preserve"><value>共享账户</value></data>
+  <data name="KeyHelp" xml:space="preserve"><value>请输入 Pleasanter 已签发的 API 密钥。将以持有该密钥的账户身份连接。</value></data>
   <data name="Login" xml:space="preserve"><value>登录并确认</value></data>
   <data name="User" xml:space="preserve"><value>已登录用户</value></data>
   <data name="Permissions" xml:space="preserve"><value>使用的权限</value></data>
@@ -22,7 +19,6 @@
   <data name="LoginFailed" xml:space="preserve"><value>无法登录。请检查 API 密钥，稍后重试。</value></data>
   <data name="MissingKey" xml:space="preserve"><value>所选账户没有可用的 API 密钥。请先在 Pleasanter 中签发，然后重新登录。</value></data>
   <data name="PersonalPermission" xml:space="preserve"><value>我的 Pleasanter 账户</value></data>
-  <data name="SharedPermission" xml:space="preserve"><value>管理员配置的共享 Pleasanter 账户</value></data>
   <data name="Unavailable" xml:space="preserve"><value>Pleasanter API 密钥不可用。</value></data>
   <data name="UnavailableHelp" xml:space="preserve"><value>请在 Pleasanter 中签发 API 密钥并检查账户状态。</value></data>
   <data name="NotConfigured" xml:space="preserve"><value>MCP 认证包装器尚未配置。</value></data>
@@ -83,4 +79,25 @@
   <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter 不允许签发 API 密钥。您的账户或租户可能已禁用 API。请联系管理员。</value></data>
   <data name="CreateKeyFailed" xml:space="preserve"><value>无法签发 API 密钥，或无法确认结果。不会重复签发：请确认状态后重试。如果持续失败，请联系管理员。</value></data>
   <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter 已接受请求，但未找到您账户的 API 密钥。请联系管理员。</value></data>
+  <data name="StepLoginWindows" xml:space="preserve"><value>使用 Windows 帐户继续</value></data>
+  <data name="LoginWithWindows" xml:space="preserve"><value>使用 Windows 帐户继续</value></data>
+  <data name="WindowsFailed" xml:space="preserve"><value>无法完成 Windows 身份确认。请重试，或请管理员检查 Windows 身份验证设置以及 Pleasanter 中的用户注册。</value></data>
+  <data name="MissingKeyWindows" xml:space="preserve"><value>已确认登录，但尚未颁发 API 密钥。请在 Pleasanter 中颁发或联系管理员，然后重试。</value></data>
+  <data name="SecurityNoteWindows" xml:space="preserve"><value>Windows 帐户由 Windows 负责验证。包装器不会接收您的密码，也不会保存 API 密钥。您可以随时在应用中断开连接。</value></data>
+  <data name="StepTotp" xml:space="preserve"><value>输入验证码</value></data>
+  <data name="TotpCode" xml:space="preserve"><value>6 位验证码</value></data>
+  <data name="TotpHelp" xml:space="preserve"><value>请输入您在 Pleasanter 中注册的验证器应用所显示的 6 位验证码。每个验证码只能使用一次。</value></data>
+  <data name="TotpVerify" xml:space="preserve"><value>验证并继续</value></data>
+  <data name="TotpFailed" xml:space="preserve"><value>验证码无效。请核对验证器应用中的验证码后重试。</value></data>
+  <data name="TotpNotRegistered" xml:space="preserve"><value>您的账户尚未注册验证器。请先在 Pleasanter 中注册，然后重试。</value></data>
+  <data name="TotpLimited" xml:space="preserve"><value>尝试次数过多。请稍后再试。</value></data>
+  <data name="TotpUnavailable" xml:space="preserve"><value>目前无法验证验证码。请联系管理员检查设置。</value></data>
+  <data name="SecurityNoteTotp" xml:space="preserve"><value>包装器仅将验证码与 Pleasanter 中注册的验证器进行比对，不保存密钥和验证码，也不保存 API 密钥。您可以随时断开与应用的连接。</value></data>
+  <data name="SecurityNoteTotpPassword" xml:space="preserve"><value>包装器仅将验证码与 Pleasanter 中注册的验证器进行比对，不保存密钥、验证码、密码和 API 密钥。您可以随时断开与应用的连接。</value></data>
+  <data name="StepLoginSaml" xml:space="preserve"><value>使用组织账户登录（SAML）</value></data>
+  <data name="LoginWithSaml" xml:space="preserve"><value>使用组织账户登录（SAML）</value></data>
+  <data name="SamlFailed" xml:space="preserve"><value>无法确认登录。请重试，或请管理员检查 SAML 设置以及 Pleasanter 中的用户注册。</value></data>
+  <data name="MissingKeySaml" xml:space="preserve"><value>已确认登录，但尚未颁发 API 密钥。请在 Pleasanter 中颁发或联系管理员，然后重新登录。</value></data>
+  <data name="SecurityNoteSaml" xml:space="preserve"><value>组织账户由 IdP 通过 SAML 验证。包装器不会接收密码，也不会保存 API 密钥。您可以随时在应用中断开连接。</value></data>
+  <data name="SamlUnavailable" xml:space="preserve"><value>无法连接到登录服务。请稍后重试，或联系管理员。</value></data>
 </root>

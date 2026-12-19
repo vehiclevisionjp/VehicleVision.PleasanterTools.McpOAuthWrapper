@@ -26,14 +26,46 @@ public sealed class PasswordLoginOptions
 
     public PasswordLdapOptions Ldap { get; set; } = new();
 
+    // 2 段階目（Pleasanter に登録済みの TOTP。#239）。既定は無効。
+    public PasswordTotpOptions Totp { get; set; } = new();
+
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesLdap => Provider.Equals(LdapProvider, StringComparison.OrdinalIgnoreCase)
         || Provider.Equals(LdapLocalProvider, StringComparison.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesLocal => string.IsNullOrWhiteSpace(Provider)
         || Provider.Equals(LocalProvider, StringComparison.OrdinalIgnoreCase)
         || Provider.Equals(LdapLocalProvider, StringComparison.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool FallsBackToLocal => Provider.Equals(LdapLocalProvider, StringComparison.OrdinalIgnoreCase);
 
-    internal Regex LoginIdRegex => new(LoginIdPattern, RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
+    // 実行時（利用者の入力）の照合は短く保つ。悪意のあるパターン・入力で処理を占有させないため。
+    internal static readonly TimeSpan RuntimeMatchTimeout = TimeSpan.FromMilliseconds(50);
+
+    // 起動時の検査は固定の短い文字列だけを試す。制限時間は実時間なので、負荷でスレッドが待たされても落ちないよう秒の単位にする。
+    // 破局的なパターンは、この検査では一致しない短い入力のため、通っても実行時の短い制限時間で打ち切られる。
+    internal static readonly TimeSpan StartupMatchTimeout = TimeSpan.FromSeconds(10);
+
+    private (string Pattern, Regex Regex)? _runtimeRegex;
+
+    // 設定は起動後に変わらない前提で、パターンごとに 1 回だけ作って使い回す（テストなどで値が変わったときは作り直す）。
+    internal Regex LoginIdRegex
+    {
+        get
+        {
+            var cached = _runtimeRegex;
+            if (cached is { } c && c.Pattern == LoginIdPattern)
+            {
+                return c.Regex;
+            }
+
+            var created = new Regex(LoginIdPattern, RegexOptions.CultureInvariant, RuntimeMatchTimeout);
+            _runtimeRegex = (LoginIdPattern, created);
+            return created;
+        }
+    }
+
+    internal Regex CreateStartupLoginIdRegex() => new(LoginIdPattern, RegexOptions.CultureInvariant, StartupMatchTimeout);
 
     internal void Validate()
     {
@@ -42,9 +74,11 @@ public sealed class PasswordLoginOptions
             throw new InvalidOperationException("PasswordLogin の Provider は Local、LDAP、LDAP+Local のいずれかを指定してください。");
         }
 
+        Regex startup;
         try
         {
-            _ = LoginIdRegex.IsMatch("probe");
+            startup = CreateStartupLoginIdRegex();
+            _ = startup.IsMatch("probe");
         }
         catch (ArgumentException)
         {
@@ -52,8 +86,8 @@ public sealed class PasswordLoginOptions
         }
 
         // 空・制御文字・過大な長さ・フィルターの特殊文字を許す緩い指定は、入口の制限が無意味になるため拒否する。
-        if (!LoginIdPattern.StartsWith('^') || !LoginIdPattern.EndsWith('$') || LoginIdRegex.IsMatch("")
-            || LoginIdRegex.IsMatch("a\u0000") || LoginIdRegex.IsMatch("a*") || LoginIdRegex.IsMatch("a)(b") || LoginIdRegex.IsMatch("a\nb"))
+        if (!LoginIdPattern.StartsWith('^') || !LoginIdPattern.EndsWith('$') || startup.IsMatch("")
+            || startup.IsMatch("a\u0000") || startup.IsMatch("a*") || startup.IsMatch("a)(b") || startup.IsMatch("a\nb"))
         {
             throw new InvalidOperationException("PasswordLogin の LoginIdPattern は ^ と $ で全体に一致させ、空・制御文字・* ( ) を許さない指定にしてください。");
         }
@@ -66,6 +100,27 @@ public sealed class PasswordLoginOptions
         if (UsesLdap)
         {
             Ldap.Validate();
+        }
+
+        Totp.Validate();
+    }
+}
+
+// ID／パスワードモードの 2 段階目。検証（6 桁・許容幅・再利用の拒否・利用者と接続元の試行制限）は API キーモードの Totp（#298）と同じ部品で、
+// 許容幅と試行制限の値は最上位の Totp の DriftSteps・MaxAttemptsPerUser・MaxAttemptsPerIp を共有する（Totp:Enabled は API キーモード用で、ここには影響しない）。
+public sealed class PasswordTotpOptions
+{
+    // true のときだけ、ID とパスワードの照合に成功した後に 6 桁のコードの入力画面を出す。TOTP を登録済み（有効）の利用者には必ず求める。
+    public bool Enabled { get; set; }
+    // TOTP を未登録の利用者の扱い。false（既定）は拒否する。true にすると、未登録の利用者だけ 2 段階目なしで通す。
+    // 本体は 2 段階認証が有効な利用者が未登録だと、その場で登録させる（ラッパーは登録しないため、既定は拒否）。
+    public bool AllowUnregistered { get; set; }
+
+    internal void Validate()
+    {
+        if (AllowUnregistered && !Enabled)
+        {
+            throw new InvalidOperationException("PasswordLogin:Totp:AllowUnregistered を true にするときは PasswordLogin:Totp:Enabled も true にしてください。");
         }
     }
 }

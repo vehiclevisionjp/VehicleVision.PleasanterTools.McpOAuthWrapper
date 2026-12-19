@@ -8,10 +8,7 @@
   <data name="Scope" xml:space="preserve"><value>Berechtigung: Pleasanter MCP mit den Rechten des ausgewählten Pleasanter-Kontos nutzen.</value></data>
   <data name="Return" xml:space="preserve"><value>Rückkehradresse nach der Autorisierung</value></data>
   <data name="ApiKey" xml:space="preserve"><value>API-Schlüssel</value></data>
-  <data name="KeyHelp" xml:space="preserve"><value>Geben Sie einen von Pleasanter ausgestellten API-Schlüssel ein. Ein gemeinsamer Schlüssel identifiziert das gemeinsame Konto, nicht die einzelne Person.</value></data>
-  <data name="Account" xml:space="preserve"><value>Zu verwendendes Konto</value></data>
-  <data name="Personal" xml:space="preserve"><value>Mein Konto</value></data>
-  <data name="Shared" xml:space="preserve"><value>Gemeinsames Konto</value></data>
+  <data name="KeyHelp" xml:space="preserve"><value>Geben Sie einen von Pleasanter ausgestellten API-Schlüssel ein. Sie verbinden sich als das Konto, dem der Schlüssel gehört.</value></data>
   <data name="Login" xml:space="preserve"><value>Anmelden und prüfen</value></data>
   <data name="User" xml:space="preserve"><value>Angemeldeter Benutzer</value></data>
   <data name="Permissions" xml:space="preserve"><value>Verwendete Berechtigungen</value></data>
@@ -22,7 +19,6 @@
   <data name="LoginFailed" xml:space="preserve"><value>Anmeldung fehlgeschlagen. Prüfen Sie den API-Schlüssel und versuchen Sie es später erneut.</value></data>
   <data name="MissingKey" xml:space="preserve"><value>Für das ausgewählte Konto ist kein API-Schlüssel verfügbar. Erstellen Sie ihn in Pleasanter und melden Sie sich erneut an.</value></data>
   <data name="PersonalPermission" xml:space="preserve"><value>Mein Pleasanter-Konto</value></data>
-  <data name="SharedPermission" xml:space="preserve"><value>Vom Administrator festgelegtes gemeinsames Pleasanter-Konto</value></data>
   <data name="Unavailable" xml:space="preserve"><value>Der Pleasanter-API-Schlüssel ist nicht verfügbar.</value></data>
   <data name="UnavailableHelp" xml:space="preserve"><value>Erstellen Sie einen API-Schlüssel in Pleasanter und prüfen Sie den Kontostatus.</value></data>
   <data name="NotConfigured" xml:space="preserve"><value>Der MCP-Authentifizierungswrapper ist nicht konfiguriert.</value></data>
@@ -83,4 +79,25 @@
   <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter hat die Erstellung des API-Schlüssels nicht erlaubt. Die API-Nutzung ist für Ihr Konto oder Ihren Mandanten möglicherweise deaktiviert. Wenden Sie sich an Ihren Administrator.</value></data>
   <data name="CreateKeyFailed" xml:space="preserve"><value>Der API-Schlüssel konnte nicht erstellt werden, oder das Ergebnis konnte nicht bestätigt werden. Es wird nichts doppelt erstellt: Prüfen Sie den Stand und versuchen Sie es erneut. Bei wiederholten Fehlern wenden Sie sich an Ihren Administrator.</value></data>
   <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter hat die Anfrage angenommen, aber für Ihr Konto wurde kein API-Schlüssel gefunden. Wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="StepLoginWindows" xml:space="preserve"><value>Mit Windows-Konto fortfahren</value></data>
+  <data name="LoginWithWindows" xml:space="preserve"><value>Mit Windows-Konto fortfahren</value></data>
+  <data name="WindowsFailed" xml:space="preserve"><value>Die Windows-Anmeldung konnte nicht bestätigt werden. Versuchen Sie es erneut oder bitten Sie Ihren Administrator, die Windows-Authentifizierung und Ihre Benutzerregistrierung in Pleasanter zu prüfen.</value></data>
+  <data name="MissingKeyWindows" xml:space="preserve"><value>Sie sind angemeldet, aber es wurde noch kein API-Schlüssel ausgestellt. Stellen Sie ihn in Pleasanter aus oder fragen Sie Ihren Administrator und versuchen Sie es dann erneut.</value></data>
+  <data name="SecurityNoteWindows" xml:space="preserve"><value>Ihr Windows-Konto wird von Windows geprüft. Der Wrapper erhält Ihr Kennwort nicht und speichert keine API-Schlüssel. Sie können die Verbindung jederzeit in der App trennen.</value></data>
+  <data name="StepTotp" xml:space="preserve"><value>Bestätigungscode eingeben</value></data>
+  <data name="TotpCode" xml:space="preserve"><value>6-stelliger Code</value></data>
+  <data name="TotpHelp" xml:space="preserve"><value>Geben Sie den 6-stelligen Code ein, den die in Pleasanter registrierte Authenticator-App anzeigt. Jeder Code kann nur einmal verwendet werden.</value></data>
+  <data name="TotpVerify" xml:space="preserve"><value>Prüfen und weiter</value></data>
+  <data name="TotpFailed" xml:space="preserve"><value>Der Code ist ungültig. Prüfen Sie den Code in Ihrer Authenticator-App und versuchen Sie es erneut.</value></data>
+  <data name="TotpNotRegistered" xml:space="preserve"><value>Für Ihr Konto ist keine Authenticator-App registriert. Registrieren Sie sie zuerst in Pleasanter und versuchen Sie es dann erneut.</value></data>
+  <data name="TotpLimited" xml:space="preserve"><value>Zu viele Versuche. Warten Sie einen Moment und versuchen Sie es erneut.</value></data>
+  <data name="TotpUnavailable" xml:space="preserve"><value>Der Code kann derzeit nicht geprüft werden. Bitten Sie Ihre Administration, die Einstellungen zu prüfen.</value></data>
+  <data name="SecurityNoteTotp" xml:space="preserve"><value>Der Wrapper gleicht den Code nur mit der in Pleasanter registrierten Authenticator-App ab. Er speichert weder den geheimen Schlüssel noch den Code noch API-Schlüssel. Sie können die Verbindung jederzeit in der App trennen.</value></data>
+  <data name="SecurityNoteTotpPassword" xml:space="preserve"><value>Der Wrapper gleicht den Code nur mit der in Pleasanter registrierten Authenticator-App ab. Er speichert weder den geheimen Schlüssel noch den Code, das Passwort oder API-Schlüssel. Sie können die Verbindung jederzeit in der App trennen.</value></data>
+  <data name="StepLoginSaml" xml:space="preserve"><value>Mit Organisationskonto anmelden (SAML)</value></data>
+  <data name="LoginWithSaml" xml:space="preserve"><value>Mit Organisationskonto anmelden (SAML)</value></data>
+  <data name="SamlFailed" xml:space="preserve"><value>Die Anmeldung konnte nicht bestätigt werden. Versuchen Sie es erneut oder bitten Sie Ihren Administrator, die SAML-Einstellungen und Ihre Benutzerregistrierung in Pleasanter zu prüfen.</value></data>
+  <data name="MissingKeySaml" xml:space="preserve"><value>Sie sind angemeldet, aber es wurde noch kein API-Schlüssel ausgestellt. Stellen Sie ihn in Pleasanter aus oder fragen Sie Ihren Administrator und melden Sie sich dann erneut an.</value></data>
+  <data name="SecurityNoteSaml" xml:space="preserve"><value>Ihr Konto wird vom Identitätsanbieter Ihrer Organisation per SAML geprüft. Der Wrapper erhält Ihr Kennwort nicht und speichert keine API-Schlüssel. Sie können die Verbindung jederzeit in der App trennen.</value></data>
+  <data name="SamlUnavailable" xml:space="preserve"><value>Der Anmeldedienst ist nicht erreichbar. Versuchen Sie es später erneut oder wenden Sie sich an Ihren Administrator.</value></data>
 </root>

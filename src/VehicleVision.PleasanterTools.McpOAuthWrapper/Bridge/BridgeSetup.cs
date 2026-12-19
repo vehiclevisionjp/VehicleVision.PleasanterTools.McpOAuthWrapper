@@ -16,6 +16,19 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 public static class BridgeSetup
 {
+    internal static void ValidateTokenLifetimes(BridgeOptions options)
+    {
+        if (options.AccessTokenMinutes is < 1 or > 1440)
+        {
+            throw new InvalidOperationException("AccessTokenMinutes は 1～1440 で設定してください。");
+        }
+
+        if (options.RefreshTokenDays is < 1 or > 90)
+        {
+            throw new InvalidOperationException("RefreshTokenDays は 1～90 で設定してください。");
+        }
+    }
+
     public static void AddBridge(this WebApplicationBuilder builder, BridgeOptions options)
     {
         var root = builder.Environment.ContentRootPath;
@@ -24,7 +37,7 @@ public static class BridgeSetup
             .AddEnvironmentVariables("MCP_RDS_").Build();
         var rds = rdsConfig.Get<RdsOptions>() ?? throw new InvalidOperationException("Rds.json が必要です。");
         if (rds.Provider != "Local" || string.IsNullOrWhiteSpace(rds.UserConnectionString)
-            || rds.UserConnectionString.Contains('#') || rds.PasswordConnectionString.Contains('#') || rds.SqlCommandTimeOut is < 1 or > 120)
+            || rds.UserConnectionString.Contains('#') || rds.PasswordConnectionString.Contains('#') || rds.TotpConnectionString.Contains('#') || rds.SqlCommandTimeOut is < 1 or > 120)
         {
             throw new InvalidOperationException("Rds.json に読み取り専用 UserConnectionString と 1～120 秒のタイムアウトを設定してください。");
         }
@@ -34,9 +47,9 @@ public static class BridgeSetup
             throw new InvalidOperationException("Dbms は PostgreSQL、SQLServer、MySQL のいずれかです。");
         }
 
-        if (options.TenantId <= 0 || options.SharedApiKeyUserId is <= 0)
+        if (options.TenantId <= 0)
         {
-            throw new InvalidOperationException("TenantId と共通キーの所有者 ID を確認してください。");
+            throw new InvalidOperationException("TenantId を確認してください。");
         }
 
         if (options.MaxDynamicClients is < 1 or > 10000)
@@ -44,11 +57,20 @@ public static class BridgeSetup
             throw new InvalidOperationException("MaxDynamicClients は 1～10000 で設定してください。");
         }
 
+        ValidateTokenLifetimes(options);
         ValidateLoginModes(options);
+        ValidateTotp(options);
         ValidateAccessRules(options);
         ValidateMcpRateLimit(options);
         TrustedProxySettings.Validate(options);
         ValidateMcpPath(options);
+        AutoIssueApiKeySetup.Validate(options, rds);
+        if (options.AutoIssueApiKey.Enabled)
+        {
+            // 証左のファイルは ContentRoot からの相対で解決し、置き場を起動時に作る（作れなければ起動しない）。
+            options.AutoIssueApiKey.EvidenceLogPath = Path.GetFullPath(options.AutoIssueApiKey.EvidenceLogPath, root);
+            Directory.CreateDirectory(Path.GetDirectoryName(options.AutoIssueApiKey.EvidenceLogPath)!);
+        }
         _ = TimeZoneInfo.FindSystemTimeZoneById(options.DatabaseTimeZoneId);
         var allowHttp = options.AllowDevelopmentHttp && builder.Environment.IsDevelopment();
         if (options.AllowDevelopmentHttp && !builder.Environment.IsDevelopment())
@@ -56,9 +78,14 @@ public static class BridgeSetup
             throw new InvalidOperationException("HTTP の許可は Development 環境専用です。");
         }
 
-        if (options.UsesOidcLogin)
+        if (options.UsesOidcLogin || options.UsesSamlLogin || options.IdentityProviders.Count > 0)
         {
-            options.Oidc.Validate(allowHttp);
+            IdpProviderRules.Validate(options, allowHttp);
+        }
+
+        if (options.UsesWindowsLogin)
+        {
+            options.Windows.Validate();
         }
 
         options.Issuer = ValidateUrl(options.Issuer, allowHttp);
@@ -99,6 +126,8 @@ public static class BridgeSetup
         {
             ValidateRedirect(uri, allowHttp);
         }
+
+        ValidateClients(options);
 
         foreach (var origin in options.AllowedOrigins)
         {
@@ -143,8 +172,29 @@ public static class BridgeSetup
 
             builder.Services.AddScoped<PasswordLoginService>(provider => new PasswordLoginService(options,
                 provider.GetRequiredService<IPleasanterCredentialStore>(), provider.GetRequiredService<IPleasanterUserStore>(),
-                provider.GetService<ILdapAuthenticator>()));
+                provider.GetService<ILdapAuthenticator>(), provider.GetService<ILogger<PasswordLoginService>>()));
         }
+
+        if (options.AutoIssueApiKey.Enabled)
+        {
+            // 書き込みは発行の中核（ApiKeyIssuance）の条件付き UPDATE だけ。読み取りの接続とは別の資格情報を使う。
+            var auto = options.AutoIssueApiKey;
+            ApiKeyIssuance.DbmsNames.TryParse(rds.Dbms, out var issueDbms);
+            builder.Services.AddSingleton<ApiKeyIssuance.IApiKeyStore>(_ => new ApiKeyIssuance.AdoApiKeyStore(issueDbms,
+                auto.ConnectionString, auto.CommandTimeoutSeconds, string.IsNullOrWhiteSpace(auto.SchemaName) ? null : auto.SchemaName));
+            builder.Services.AddSingleton(provider =>
+            {
+                var secret = ApiKeyIssuance.KeyFingerprint.ParseSecret(auto.HmacSecretHex)!;
+                var version = typeof(LoginApiKeyIssuer).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+                return new ApiKeyIssuance.ApiKeyIssueCore(provider.GetRequiredService<ApiKeyIssuance.IApiKeyStore>(),
+                    new ApiKeyIssuance.EvidenceLog(auto.EvidenceLogPath, secret), secret,
+                    ApiKeyIssuance.ConnectionFactory.Target(issueDbms, auto.ConnectionString), $"wrapper-login/{version}",
+                    provider.GetService<TimeProvider>());
+            });
+            builder.Services.AddSingleton<IApiAccessStore, PleasanterApiAccessStore>();
+            builder.Services.AddScoped<LoginApiKeyIssuer>();
+        }
+
         var redis = options.StateStore.Equals("Redis", StringComparison.OrdinalIgnoreCase);
         if (!redis && !options.StateStore.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
         {
@@ -187,9 +237,32 @@ public static class BridgeSetup
             protection.PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(directory, "keys")));
         }
         builder.Services.AddSingleton<LoginGuard>();
+        if (options.Totp.Enabled || options.PasswordTotpEnabled)
+        {
+            builder.Services.AddSingleton<ITotpSecretStore, PleasanterTotpSecretStore>();
+            builder.Services.AddSingleton(provider => new TotpVerifier(provider.GetRequiredService<ITotpSecretStore>(),
+                provider.GetRequiredService<IBridgeState>(), provider.GetRequiredService<LoginGuard>(), options.Totp,
+                provider.GetRequiredService<ILogger<TotpVerifier>>(), provider.GetService<TimeProvider>()));
+        }
+        if (options.UsesOidcLogin || options.UsesWindowsLogin || options.UsesSamlLogin)
+        {
+            // IdP 連携（OIDC・SAML）と Windows ログインは、同じ対応付けの層（IdpUserResolver）で Users を 1 行に決める。
+            builder.AddIdpUserResolution(options);
+        }
+
         if (options.UsesOidcLogin)
         {
             builder.AddOidcLogin(options, allowHttp);
+        }
+
+        if (options.UsesWindowsLogin)
+        {
+            builder.AddWindowsLogin(options);
+        }
+
+        if (options.UsesSamlLogin)
+        {
+            builder.AddSamlLogin();
         }
 
         if (redis)
@@ -206,7 +279,7 @@ public static class BridgeSetup
         builder.Services.AddHostedService(provider => provider.GetRequiredService<McpRateLimitSettings>());
         builder.Services.AddSingleton(provider => new McpRateLimiter(options, provider.GetRequiredService<IRateLimitStore>(),
             provider.GetRequiredService<ILogger<McpRateLimiter>>(), provider.GetService<TimeProvider>(),
-            provider.GetRequiredService<McpRateLimitSettings>()));
+            provider.GetRequiredService<McpRateLimitSettings>(), provider.GetRequiredService<AccessGate>()));
         builder.Services.AddAntiforgery(anti =>
         {
             // __Host- の Cookie は Path=/ が必須。サブパスでは、サブパスに限定できる __Secure- を使う（Path は要求の PathBase）。
@@ -267,9 +340,9 @@ public static class BridgeSetup
                         }));
                 }
 
-                server.SetAccessTokenLifetime(TimeSpan.FromMinutes(15));
+                server.SetAccessTokenLifetime(TimeSpan.FromMinutes(options.AccessTokenMinutes));
                 server.SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(2));
-                server.SetRefreshTokenLifetime(TimeSpan.FromDays(1));
+                server.SetRefreshTokenLifetime(TimeSpan.FromDays(options.RefreshTokenDays));
                 server.UseReferenceAccessTokens().UseReferenceRefreshTokens();
                 server.AddSigningCertificate(signing).AddEncryptionCertificate(encryption);
                 if (previousSigning is not null)
@@ -340,7 +413,8 @@ public static class BridgeSetup
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
         foreach (var client in options.Clients)
         {
-            var descriptor = DescribeClient(client.ClientId, client.DisplayName, client.RedirectUris, options.Resource);
+            var descriptor = DescribeClient(client.ClientId, client.DisplayName, client.RedirectUris, options.Resource,
+                client.IsConfidential ? client.ClientSecret : null);
             for (int retry = 0; retry < 3; retry++)
             {
                 try
@@ -365,7 +439,7 @@ public static class BridgeSetup
     // Cookie は同じホスト名でしか届かない（Pleasanter は Domain を付けない）。別ホストなら本人確認が常に失敗する。
     private static void WarnAccessRules(WebApplication app, BridgeOptions options)
     {
-        var rules = options.AccessRules;
+        var rules = options.ConnectionAccess;
         if (!rules.HasRules)
         {
             return;
@@ -376,18 +450,13 @@ public static class BridgeSetup
             rules.Deny.TenantIds.Count, rules.Deny.DeptIds.Count, rules.Deny.GroupIds.Count, rules.Deny.UserIds.Count, rules.CacheSeconds);
         if (rules.Deny.TenantIds.Contains(options.TenantId))
         {
-            app.Logger.LogWarning("AccessRules の拒否にラッパーのテナント（TenantId）が入っています。全員が拒否されます。");
+            app.Logger.LogWarning("ConnectionAccess の拒否にラッパーのテナント（TenantId）が入っています。全員が拒否されます。");
         }
 
         if (!rules.Allow.IsEmpty && rules.Allow.TenantIds.Count > 0 && !rules.Allow.TenantIds.Contains(options.TenantId)
             && rules.Allow.DeptIds.Count + rules.Allow.GroupIds.Count + rules.Allow.UserIds.Count == 0)
         {
-            app.Logger.LogWarning("AccessRules の許可にラッパーのテナント（TenantId）が入っていません。全員が拒否されます。");
-        }
-
-        if (options.SharedApiKeyUserId.HasValue && !rules.Allow.IsEmpty)
-        {
-            app.Logger.LogInformation("共通アカウント（SharedApiKeyUserId）も許可・拒否リストの判定を受けます。許可の一覧を使う場合は、共通アカウントが許可に当てはまるようにしてください。");
+            app.Logger.LogWarning("ConnectionAccess の許可にラッパーのテナント（TenantId）が入っていません。全員が拒否されます。");
         }
     }
 
@@ -408,10 +477,18 @@ public static class BridgeSetup
         }
     }
 
-    public static OpenIddictApplicationDescriptor DescribeClient(string id, string name, IEnumerable<string> redirects, string resource)
+    // secret を渡すと機密クライアント（トークン・失効エンドポイントで client_secret_basic／client_secret_post の認証が必要）。
+    // OpenIddict の CreateAsync／UpdateAsync は、シークレットをハッシュにしてから保存する（平文は保存しない）。PKCE はどちらも必須。
+    // 動的登録（/connect/register）は secret を渡さず、常に公開クライアント。
+    public static OpenIddictApplicationDescriptor DescribeClient(string id, string name, IEnumerable<string> redirects, string resource,
+        string? secret = null)
     {
+        var confidential = !string.IsNullOrEmpty(secret);
         var result = new OpenIddictApplicationDescriptor
-        { ClientId = id, DisplayName = name, ClientType = ClientTypes.Public, ConsentType = ConsentTypes.Explicit };
+        {
+            ClientId = id, DisplayName = name, ClientType = confidential ? ClientTypes.Confidential : ClientTypes.Public,
+            ClientSecret = confidential ? secret : null, ConsentType = ConsentTypes.Explicit
+        };
         foreach (var uri in redirects)
         {
             result.RedirectUris.Add(new Uri(uri));
@@ -422,6 +499,38 @@ public static class BridgeSetup
             Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "mcp", Permissions.Prefixes.Resource + resource]);
         result.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
         return result;
+    }
+
+    // 事前登録クライアントの種類とシークレット。メッセージにシークレットの値を含めない。
+    internal static void ValidateClients(BridgeOptions options)
+    {
+        for (var i = 0; i < options.Clients.Count; i++)
+        {
+            var client = options.Clients[i];
+            var type = (client.ClientType ?? "").Trim();
+            if (type.Length == 0)
+            {
+                client.ClientType = type = OAuthClient.PublicType;
+            }
+
+            if (!type.Equals(OAuthClient.PublicType, StringComparison.OrdinalIgnoreCase)
+                && !type.Equals(OAuthClient.ConfidentialType, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"Clients:{i}:ClientType は public か confidential を指定してください（省略すると public）。");
+            }
+
+            if (client.IsConfidential && string.IsNullOrWhiteSpace(client.ClientSecret))
+            {
+                throw new InvalidOperationException(
+                    $"Clients:{i}:ClientType が confidential のときは、クライアントシークレットを環境変数 MCP_GENERAL_Clients__{i}__ClientSecret で指定してください。");
+            }
+
+            if (!client.IsConfidential && !string.IsNullOrEmpty(client.ClientSecret))
+            {
+                throw new InvalidOperationException(
+                    $"Clients:{i}:ClientSecret は ClientType が confidential のときだけ指定できます（public はシークレットを使いません）。");
+            }
+        }
     }
 
     private static void EnsureDistinct(X509Certificate2 current, X509Certificate2? previous, string purpose)
@@ -512,7 +621,12 @@ public static class BridgeSetup
 
     private static void ValidateMcpRateLimit(BridgeOptions options)
     {
-        var problems = options.McpRateLimit.Validate();
+        var problems = options.McpRateLimit.Validate().ToList();
+        // グループの所属は要求ごとに DB から読まない（許可・拒否リストと同じ保持を使う）。保持なしだと流量制限のために問い合わせが増える。
+        if (options.McpRateLimit.Overrides.UsesGroups && options.ConnectionAccess.CacheSeconds <= 0)
+        {
+            problems.Add("McpRateLimit:Overrides:Groups を使うには、グループの所属の保持（許可・拒否リストの CacheSeconds を 1 以上）が必要です。");
+        }
         if (problems.Count > 0)
         {
             throw new InvalidOperationException("McpRateLimit の設定が不正です: " + string.Join(" ", problems));
@@ -521,10 +635,40 @@ public static class BridgeSetup
 
     private static void ValidateAccessRules(BridgeOptions options)
     {
-        var problems = options.AccessRules.Validate();
+        var problems = options.ConnectionAccess.Validate();
         if (problems.Count > 0)
         {
-            throw new InvalidOperationException("AccessRules の設定が不正です: " + string.Join(" ", problems));
+            throw new InvalidOperationException("ConnectionAccess の設定が不正です: " + string.Join(" ", problems));
+        }
+    }
+
+    // TOTP（API キーモードの 2 段階目。#298）の組み合わせ検査。Required のときは、2 段階目を通らずに入れる経路を残さない。
+    private static void ValidateTotp(BridgeOptions options)
+    {
+        options.Totp.Validate();
+        if (options.PasswordLogin.Totp.Enabled && !options.UsesPasswordLogin)
+        {
+            throw new InvalidOperationException("PasswordLogin:Totp:Enabled は ID／パスワードモード（LoginModes の Password）の 2 段階目です。LoginModes に Password を含めてください。");
+        }
+
+        if (!options.Totp.Enabled)
+        {
+            return;
+        }
+
+        if (!options.UsesApiKeyLogin)
+        {
+            throw new InvalidOperationException("Totp:Enabled は API キーモード（LoginModes の ApiKey）の 2 段階目です。LoginModes に ApiKey を含めてください。");
+        }
+
+        if (options.Totp.Required)
+        {
+            var others = options.LoginModes.Where(x => !x.Equals(BridgeOptions.ApiKeyMode, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (others.Count > 0 || options.Admin.Enabled || options.IdentityProviders.Count > 0)
+            {
+                throw new InvalidOperationException("Totp:Required を true にすると、2 段階目を通らない経路が残るため、LoginModes は ApiKey だけにしてください"
+                    + "（Password・PleasanterSession・Oidc・Saml・Windows、IdentityProviders で追加した IdP、およびそれを前提にする Admin は併用できません）。");
+            }
         }
     }
 
@@ -534,10 +678,12 @@ public static class BridgeSetup
         {
             if (!mode.Equals(BridgeOptions.ApiKeyMode, StringComparison.OrdinalIgnoreCase)
                 && !mode.Equals(BridgeOptions.PleasanterSessionMode, StringComparison.OrdinalIgnoreCase)
-                && !mode.Equals(BridgeOptions.PasswordMode, StringComparison.OrdinalIgnoreCase)
-                && !mode.Equals(BridgeOptions.OidcMode, StringComparison.OrdinalIgnoreCase))
+                && !mode.Equals(BridgeOptions.IdPassMode, StringComparison.OrdinalIgnoreCase)
+                && !mode.Equals(BridgeOptions.OidcMode, StringComparison.OrdinalIgnoreCase)
+                && !mode.Equals(BridgeOptions.WindowsMode, StringComparison.OrdinalIgnoreCase)
+                && !mode.Equals(BridgeOptions.SamlMode, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("LoginModes は ApiKey、PleasanterSession、Password、Oidc のいずれかを指定してください。");
+                throw new InvalidOperationException("LoginModes は ApiKey、PleasanterSession、Password、Oidc、Windows、Saml のいずれかを指定してください。");
             }
         }
 

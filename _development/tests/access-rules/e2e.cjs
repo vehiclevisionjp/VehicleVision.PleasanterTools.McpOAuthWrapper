@@ -36,7 +36,7 @@ const S = userSecrets();
 const q = s => String(s).replace(/'/g, "''");
 
 // 利用者: alice(組織 A、グループ G12 の直接所属＝G10→G11→G12 の孫)、bob(組織 B。組織 B が G11 の所属)、carol(組織 C)、
-//        dave(組織 A、循環する GA・GB の GB の所属)、erin(組織なし)、shared(共通アカウント)
+//        dave(組織 A、循環する GA・GB の GB の所属)、erin(組織なし)、shared(共通用に作ったアカウント)
 const USERS = ['vva_alice', 'vva_bob', 'vva_carol', 'vva_dave', 'vva_erin', 'vva_shared'];
 const DEPTS = { A: 'vva_deptA', B: 'vva_deptB', C: 'vva_deptC' };
 const GROUPS = ['vva_G10', 'vva_G11', 'vva_G12', 'vva_GA', 'vva_GB', 'vva_G99'];
@@ -145,13 +145,13 @@ function startWrapper(accessRules, { role = 'vv213_reader', logLevel = 'Informat
     SigningCertificateBase64: certificate(), EncryptionCertificateBase64: certificate(),
     Clients: [{ ClientId: 'vv213', DisplayName: 'vv213 test', RedirectUris: [CALLBACK] }],
     PleasanterSession: { AllowInternalHttp: true }, LoginModes: modes, PasswordLogin: passwordLogin,
-    AccessRules: accessRules, ...extra
+    ConnectionAccess: accessRules, ...extra
   };
   fs.writeFileSync(path.join(dir, 'App_Data', 'Parameters', 'General.json'), JSON.stringify(g));
   const rds = { Dbms: { pg: 'PostgreSQL', mssql: 'SQLServer', mysql: 'MySQL' }[L.kind], Provider: 'Local', UserConnectionString: connString(role, role === 'vv213_reader' ? S.ROLE_READER_PW : S.ROLE_NOGROUP_PW), PasswordConnectionString: connString('vv213_pw', S.ROLE_PW_PW), SqlCommandTimeOut: 30 };
   fs.writeFileSync(path.join(dir, 'App_Data', 'Parameters', 'Rds.json'), JSON.stringify(rds));
   try { docker('rm', '-f', name); } catch { /* なし */ }
-  docker('run', '-d', '--name', name, '--network', NET, '-p', `127.0.0.1:${port}:8080`, '-v', `${dir}:/app`, '-w', '/app',
+  docker('run', '-d', '--name', name, '--network', NET, '-p', `127.0.0.1:${port}:8080`, '-v', `${dir}:/app`, '-w', '/app', ...(process.env.E2E_WRAPPER_USER ? ['--user', process.env.E2E_WRAPPER_USER, '-e', 'HOME=/tmp'] : []),
     '-e', 'ASPNETCORE_ENVIRONMENT=Development', '-e', 'ASPNETCORE_URLS=http://0.0.0.0:8080', '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1',
     '-e', `Logging__LogLevel__Default=${logLevel}`, 'mcr.microsoft.com/dotnet/sdk:10.0', 'dotnet', 'VehicleVision.PleasanterTools.McpOAuthWrapper.dll');
 }
@@ -195,8 +195,8 @@ const challenge = crypto.createHash('sha256').update(verifier).digest('base64url
 const authorizeUrl = () => `${target.base}connect/authorize?` + new URLSearchParams({ client_id: 'vv213', response_type: 'code', redirect_uri: CALLBACK, scope: 'mcp offline_access', state: 'st', code_challenge: challenge, code_challenge_method: 'S256', resource: ISSUER + 'mcp' });
 const DENIED = 'このアカウントはラッパーを利用できません。管理者へ確認してください。';
 
-// mode: 'key'（API キーモード。keyMode: personal|shared）または 'pw'（ID／パスワードモード）。
-async function login(loginId, { mode = 'key', keyMode = 'personal' } = {}) {
+// mode: 'key'（API キーモード）または 'pw'（ID／パスワードモード）。
+async function login(loginId, { mode = 'key' } = {}) {
   const b = new Browser();
   const res = await b.req(authorizeUrl());
   const html = await res.text();
@@ -207,7 +207,7 @@ async function login(loginId, { mode = 'key', keyMode = 'personal' } = {}) {
     form.loginId = loginId; form.password = S.USER_PW;
   } else {
     action = decode((html.match(/<form[^>]*action="([^"]*account\/login[^"]*)"/) || [])[1] || '');
-    form.apiKey = one(`SELECT ${L.C('ApiKey')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = '${q(loginId)}'`); form.keyMode = keyMode;
+    form.apiKey = one(`SELECT ${L.C('ApiKey')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = '${q(loginId)}'`);
   }
   const post = await b.post(action, form);
   const body = await post.text();
@@ -290,13 +290,9 @@ async function run() {
   await wrapper({ Deny: { GroupIds: [Number(I.vva_G10)] } }, { role: 'vv213_nogroup' });
   const failClosed = await who(['vva_carol'], { mode: 'key' });
   check('[最小権限] グループの規則があるのに権限がないときは、通さない（許可画面へ進まない）', failClosed.vva_carol !== '+', short(failClosed));
-  // 共通アカウント
-  await wrapper({ Deny: { UserIds: [Number(I.vva_shared)] } }, { extra: { SharedApiKeyUserId: Number(I.vva_shared) } });
-  expectAll('[共通] 共通アカウントが拒否なら、共通を選んだ carol は拒否。個人を選べば通る', { vva_carol: (await who(['vva_carol'], { mode: 'key', keyMode: 'shared' })).vva_carol, vva_erin: (await who(['vva_erin'], { mode: 'key', keyMode: 'personal' })).vva_erin }, { carol: '-', erin: '+' });
-  await wrapper({ Deny: { UserIds: [Number(I.vva_carol)] } }, { extra: { SharedApiKeyUserId: Number(I.vva_shared) } });
-  expectAll('[共通] 本人（carol）が拒否なら、共通を選んでも拒否（本人と主体の両方を判定）', await who(['vva_carol'], { mode: 'key', keyMode: 'shared' }), { carol: '-' });
-  const lg = logs();
-  check('[共通] ログに対象（login/owner）の区別が残る', /対象 login/.test(lg));
+  // 共通用に作ったアカウント（共通アカウントの選択は廃止。#301）。そのアカウント自身として判定する。
+  await wrapper({ Deny: { UserIds: [Number(I.vva_shared)] } });
+  expectAll('[共通用] 共通用のアカウント自身が拒否なら、そのキーで入った人は拒否。ほかの人は通る', { vva_shared: (await who(['vva_shared'], { mode: 'key' })).vva_shared, vva_erin: (await who(['vva_erin'], { mode: 'key' })).vva_erin }, { shared: '-', erin: '+' });
 }
 
 
@@ -363,7 +359,7 @@ async function secrets() {
   const key = one(`SELECT ${L.C('ApiKey')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = 'vva_alice'`);
   const bad = [S.USER_PW, key, 'vva_alice', 'vva_carol', crypto.createHash('sha512').update(S.USER_PW).digest('hex')].filter(x => text.includes(x));
   check('ログ（Information）にパスワード・ハッシュ・API キー・ログイン ID が出ない', bad.length === 0, bad.map(x => x.slice(0, 4) + '…').join(','));
-  check('ログに拒否の分類と数値の UserId が残る', /許可・拒否リストにより接続を拒否しました（地点 consent、モード ApiKey、対象 login、分類 DeniedUser、UserId \d+、KeyOwnerId \d+）/.test(text) && /モード Password/.test(text));
+  check('ログに拒否の分類と数値の UserId が残る', /許可・拒否リストにより接続を拒否しました（地点 consent、モード ApiKey、分類 DeniedUser、UserId \d+）/.test(text) && /モード Password/.test(text));
   check('拒否の画面は理由・分類・ID・キーを含まない', r.alert === DENIED && rp.alert === DENIED && !/Denied|UserId|vva_/.test(r.html + rp.html) && !r.html.includes(key));
   // 理由が違っても同じ画面（ユーザー・組織・許可の外）
   const htmls = [];

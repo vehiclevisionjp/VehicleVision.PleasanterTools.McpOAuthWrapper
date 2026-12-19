@@ -4,10 +4,10 @@ using VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
-/// <summary>許可・拒否リストの判定結果。Party は拒否した対象（login = ログインした本人、owner = 操作する主体の共通アカウント）。</summary>
-public readonly record struct AccessCheckResult(bool IsAllowed, string Party, AccessReason Reason)
+/// <summary>許可・拒否リストの判定結果。</summary>
+public readonly record struct AccessCheckResult(bool IsAllowed, AccessReason Reason)
 {
-    public static AccessCheckResult Allowed { get; } = new(true, "-", AccessReason.AllowedNoAllowRules);
+    public static AccessCheckResult Allowed { get; } = new(true, AccessReason.AllowedNoAllowRules);
 }
 
 /// <summary>許可・拒否リストの判定。接続時（同意の前・コードの発行・トークンの更新）と MCP 通信のたびに呼ぶ。</summary>
@@ -17,10 +17,10 @@ public interface IAccessGate
     bool IsActive { get; }
 
     /// <summary>
-    /// ログインした本人と、操作する主体（API キーの所有者。本人と同じなら 1 人だけ）の両方を判定する。
-    /// どちらかが拒否なら拒否。判定できない（DB を読めない）ときは例外を投げ、通さない。
+    /// ログインした本人を判定する。
+    /// 判定できない（DB を読めない）ときは例外を投げ、通さない。
     /// </summary>
-    Task<AccessCheckResult> CheckAsync(PleasanterUser login, PleasanterUser owner, CancellationToken cancellationToken);
+    Task<AccessCheckResult> CheckAsync(PleasanterUser login, CancellationToken cancellationToken);
 }
 
 /// <summary>グループの所属の読み取り（SELECT だけ）。</summary>
@@ -159,7 +159,7 @@ public sealed class AccessGate(BridgeOptions options, IPleasanterGroupStore grou
     // 保持する利用者の数の上限。超えたら全部捨てる（メモリの暴走を避ける）。
     private const int MaxCachedUsers = 20000;
 
-    private readonly BridgeAccessRulesOptions rules = options.AccessRules;
+    private readonly BridgeAccessRulesOptions rules = options.ConnectionAccess;
     private readonly TimeProvider time = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<(int User, int Dept), (DateTimeOffset Expires, IReadOnlyCollection<int> Groups)> directCache = new();
     private readonly object hierarchyLock = new();
@@ -167,7 +167,7 @@ public sealed class AccessGate(BridgeOptions options, IPleasanterGroupStore grou
 
     public bool IsActive => rules.HasRules;
 
-    public async Task<AccessCheckResult> CheckAsync(PleasanterUser login, PleasanterUser owner, CancellationToken cancellationToken)
+    public async Task<AccessCheckResult> CheckAsync(PleasanterUser login, CancellationToken cancellationToken)
     {
         if (!IsActive)
         {
@@ -175,21 +175,7 @@ public sealed class AccessGate(BridgeOptions options, IPleasanterGroupStore grou
         }
 
         var result = (await EvaluateAsync(login, [rules], cancellationToken))[0];
-        if (!result.IsAllowed)
-        {
-            return new AccessCheckResult(false, "login", result.Reason);
-        }
-
-        if (owner.UserId != login.UserId)
-        {
-            result = (await EvaluateAsync(owner, [rules], cancellationToken))[0];
-            if (!result.IsAllowed)
-            {
-                return new AccessCheckResult(false, "owner", result.Reason);
-            }
-        }
-
-        return new AccessCheckResult(true, "-", result.Reason);
+        return new AccessCheckResult(result.IsAllowed, result.Reason);
     }
 
     internal async Task<AccessDecision[]> EvaluateAsync(PleasanterUser user, IReadOnlyList<AccessRulesOptions> policies,
@@ -211,6 +197,15 @@ public sealed class AccessGate(BridgeOptions options, IPleasanterGroupStore grou
                 : null
         };
         return policies.Select(policy => new AccessEvaluator(policy, hierarchy).Evaluate(subject)).ToArray();
+    }
+
+    /// <summary>流量制限の個別の上限（#258）用。所属するグループを入れ子の親まで展開して返す。上限を超えて確定できないときは null。</summary>
+    internal async Task<IReadOnlySet<int>?> ReadExpandedGroupsAsync(PleasanterUser user, CancellationToken cancellationToken)
+    {
+        var hierarchy = await HierarchyAsync(user.TenantId, cancellationToken);
+        var direct = await DirectAsync(user, cancellationToken);
+        var expansion = hierarchy.ExpandToAncestors(direct, rules.MaxGroupDepth, rules.MaxGroupCount);
+        return expansion.LimitExceeded ? null : expansion.GroupIds;
     }
 
     private async Task<IReadOnlyCollection<int>> DirectAsync(PleasanterUser user, CancellationToken cancellationToken)

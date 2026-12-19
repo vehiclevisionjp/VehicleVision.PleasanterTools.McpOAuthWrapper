@@ -148,7 +148,7 @@ public sealed partial class BridgeFlowTests
             Assert.Equal(HttpStatusCode.OK, asset.StatusCode);
         }
 
-        var login = await SubPostAsync(browser, page, new() { ["decision"] = "login", ["apiKey"] = "original-key", ["keyMode"] = "personal" }, stripped);
+        var login = await SubPostAsync(browser, page, new() { ["decision"] = "login", ["apiKey"] = "original-key" }, stripped);
         var consent = await login.Content.ReadAsStringAsync();
         Assert.Contains("name=\"ticket\"", consent);
         Assert.Contains("action=\"/wrapper/account/consent?culture=ja\"", consent);
@@ -283,7 +283,7 @@ public sealed partial class BridgeFlowTests
         using var factory = SubFactory(issuer: issuer, mcpPath: mcpPath, stripped: stripped);
         using var browser = factory.Browser();
         var page = await PageAsync(browser, SubAuthorizationUrl(prefix, mcpPath));
-        var login = await SubPostAsync(browser, page, new() { ["decision"] = "login", ["apiKey"] = "original-key", ["keyMode"] = "personal" }, stripped, prefix);
+        var login = await SubPostAsync(browser, page, new() { ["decision"] = "login", ["apiKey"] = "original-key" }, stripped, prefix);
         var consent = await login.Content.ReadAsStringAsync();
         Assert.Contains("name=\"ticket\"", consent);
         await SubFinishAsync(factory, browser, consent, stripped, prefix, mcpPath);

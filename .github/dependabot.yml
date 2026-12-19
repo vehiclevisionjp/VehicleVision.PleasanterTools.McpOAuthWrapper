@@ -1,6 +1,5 @@
-# npm と NuGet の更新は自動では行わない（2026-11-16 に patch 自動更新を廃止した）。
-# 人が必要なときにまとめて更新する。脆弱性は dependency-audit.yml（npm-audit・nuget-audit）と dependency-review.yml が検知する。
-# ここに置くのは GitHub Actions の更新だけ（Actions の版は NOTICE・ロックファイルに関係しない）。
+# 外部 NuGet・npm は必要なときにまとめて更新する。脆弱性は既存の監査で確認する。
+# 社内 NuGet の新版は、参照しているツールごとに週次の PR で知らせる。
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -9,3 +8,16 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+  - package-ecosystem: nuget
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    allow:
+      - dependency-name: "VehicleVision.PleasanterTools.*"
+        dependency-type: direct
+    groups:
+      pleasanter-tools:
+        patterns:
+          - "VehicleVision.PleasanterTools.*"

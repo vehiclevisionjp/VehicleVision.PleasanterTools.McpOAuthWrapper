@@ -16,7 +16,7 @@ public sealed class AccessRuleSet
 }
 
 /// <summary>
-/// 許可・拒否リストの設定（設定の節名は <c>AccessRules</c>）。
+/// 許可・拒否リストの設定（設定の節名は <c>ConnectionAccess</c>）。
 /// 許可が空なら全員を許可し、拒否が許可に勝つ。
 /// </summary>
 public class AccessRulesOptions

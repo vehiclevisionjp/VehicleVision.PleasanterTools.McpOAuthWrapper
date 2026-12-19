@@ -8,10 +8,7 @@
   <data name="Scope" xml:space="preserve"><value>Permission: use Pleasanter MCP with the permissions of the selected Pleasanter account.</value></data>
   <data name="Return" xml:space="preserve"><value>Return URL after authorization</value></data>
   <data name="ApiKey" xml:space="preserve"><value>API key</value></data>
-  <data name="KeyHelp" xml:space="preserve"><value>Enter an API key issued by Pleasanter. A shared key identifies the shared account, not the individual user.</value></data>
-  <data name="Account" xml:space="preserve"><value>Account to use</value></data>
-  <data name="Personal" xml:space="preserve"><value>My account</value></data>
-  <data name="Shared" xml:space="preserve"><value>Shared account</value></data>
+  <data name="KeyHelp" xml:space="preserve"><value>Enter an API key issued by Pleasanter. You connect as the account that owns the key.</value></data>
   <data name="Login" xml:space="preserve"><value>Sign in and review</value></data>
   <data name="User" xml:space="preserve"><value>Signed-in user</value></data>
   <data name="Permissions" xml:space="preserve"><value>Permissions to use</value></data>
@@ -22,7 +19,6 @@
   <data name="LoginFailed" xml:space="preserve"><value>Unable to sign in. Check the API key and try again later.</value></data>
   <data name="MissingKey" xml:space="preserve"><value>The selected account has no available API key. Issue one in Pleasanter and sign in again.</value></data>
   <data name="PersonalPermission" xml:space="preserve"><value>My Pleasanter account</value></data>
-  <data name="SharedPermission" xml:space="preserve"><value>Shared Pleasanter account configured by the administrator</value></data>
   <data name="Unavailable" xml:space="preserve"><value>The Pleasanter API key is unavailable.</value></data>
   <data name="UnavailableHelp" xml:space="preserve"><value>Issue an API key in Pleasanter and check the account status.</value></data>
   <data name="NotConfigured" xml:space="preserve"><value>The MCP authentication wrapper is not configured.</value></data>
@@ -83,4 +79,25 @@
   <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter did not allow the API key to be issued. API use may be disabled for your account or tenant. Contact your administrator.</value></data>
   <data name="CreateKeyFailed" xml:space="preserve"><value>The API key could not be issued, or the result could not be confirmed. Nothing is issued twice: check again and retry. If it keeps failing, contact your administrator.</value></data>
   <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter accepted the request, but no API key was found for your account. Contact your administrator.</value></data>
+  <data name="StepLoginWindows" xml:space="preserve"><value>Continue with your Windows account</value></data>
+  <data name="LoginWithWindows" xml:space="preserve"><value>Continue with your Windows account</value></data>
+  <data name="WindowsFailed" xml:space="preserve"><value>Unable to confirm your Windows sign-in. Try again, or ask your administrator to check the Windows authentication settings and your Pleasanter user registration.</value></data>
+  <data name="MissingKeyWindows" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then try again.</value></data>
+  <data name="SecurityNoteWindows" xml:space="preserve"><value>Your Windows account is verified by Windows. The wrapper does not receive your password and does not store API keys. You can disconnect from the app at any time.</value></data>
+  <data name="StepTotp" xml:space="preserve"><value>Enter your authentication code</value></data>
+  <data name="TotpCode" xml:space="preserve"><value>6-digit code</value></data>
+  <data name="TotpHelp" xml:space="preserve"><value>Enter the 6-digit code shown by the authenticator app you registered in Pleasanter. A code can be used only once.</value></data>
+  <data name="TotpVerify" xml:space="preserve"><value>Verify and review</value></data>
+  <data name="TotpFailed" xml:space="preserve"><value>The code is not valid. Check the code in your authenticator app and try again.</value></data>
+  <data name="TotpNotRegistered" xml:space="preserve"><value>No authenticator is registered for your account. Register one in Pleasanter first, then try again.</value></data>
+  <data name="TotpLimited" xml:space="preserve"><value>Too many attempts. Wait a while and try again.</value></data>
+  <data name="TotpUnavailable" xml:space="preserve"><value>The code cannot be verified right now. Ask your administrator to check the settings.</value></data>
+  <data name="SecurityNoteTotp" xml:space="preserve"><value>The wrapper checks the code against the authenticator registered in Pleasanter. It does not store the secret or the code, and does not store API keys. You can disconnect from the app at any time.</value></data>
+  <data name="SecurityNoteTotpPassword" xml:space="preserve"><value>The wrapper checks the code against the authenticator registered in Pleasanter. It does not store the secret, the code, the password, or API keys. You can disconnect from the app at any time.</value></data>
+  <data name="StepLoginSaml" xml:space="preserve"><value>Sign in with your organization account (SAML)</value></data>
+  <data name="LoginWithSaml" xml:space="preserve"><value>Sign in with your organization account (SAML)</value></data>
+  <data name="SamlFailed" xml:space="preserve"><value>Unable to confirm your sign-in. Try again, or ask your administrator to check the SAML settings and your Pleasanter user registration.</value></data>
+  <data name="MissingKeySaml" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then sign in again.</value></data>
+  <data name="SecurityNoteSaml" xml:space="preserve"><value>Your organization account is verified by your identity provider using SAML. The wrapper does not receive your password and does not store API keys. You can disconnect from the app at any time.</value></data>
+  <data name="SamlUnavailable" xml:space="preserve"><value>Cannot reach the sign-in service. Try again later, or contact your administrator.</value></data>
 </root>

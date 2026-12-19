@@ -9,12 +9,16 @@
       "Deny": { "TenantIds": [], "TenantManagers": false, "DeptIds": [], "GroupIds": [], "GroupManagerIds": [], "UserIds": [] }
     }
   },
+  "AutoIssueApiKey": {
+    "Enabled": false,
+    "EvidenceLogPath": "App_Data/Wrapper/apikey-auto-issue.jsonl",
+    "CommandTimeoutSeconds": 15
+  },
   "ToolSets": [],
   "Issuer": "https://localhost:7042/",
   "PleasanterUrl": "https://localhost/",
   "TenantId": 1,
   "DatabaseTimeZoneId": "UTC",
-  "SharedApiKeyUserId": null,
   "StateStore": "Sqlite",
   "KvsConnectionString": "",
   "KvsKeyPrefix": "pleasanter-mcp-oauth",
@@ -24,6 +28,7 @@
   "TrustedProxyNetworks": [],
   "ForwardLimit": 1,
   "AllowedOrigins": [],
+  "EnableCors": false,
   "SigningCertificatePath": "",
   "EncryptionCertificatePath": "",
   "SigningCertificateBase64": "",
@@ -73,5 +78,7 @@
   "Clients": [],
   "AllowDynamicClientRegistration": false,
   "MaxDynamicClients": 100,
+  "AccessTokenMinutes": 15,
+  "RefreshTokenDays": 1,
   "AllowedRedirectUris": []
 }

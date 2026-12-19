@@ -17,12 +17,12 @@ public sealed partial class BridgeFlowTests
     // 試験の利用者: alice(1, 組織 10)、shared(2, 組織 0)、bob(3, 組織 20)。
     private const string DeniedMessage = "このアカウントはラッパーを利用できません。管理者へ確認してください。";
 
-    private static BridgeFactory RulesFactory(Action<BridgeAccessRulesOptions> rules, bool shared = false, CapturingLogs? logs = null,
+    private static BridgeFactory RulesFactory(Action<BridgeAccessRulesOptions> rules, CapturingLogs? logs = null,
         Action<BridgeOptions>? more = null, Action<IServiceCollection>? services = null)
     {
-        var factory = new BridgeFactory(shared: shared, configure: o =>
+        var factory = new BridgeFactory(configure: o =>
         {
-            rules(o.AccessRules);
+            rules(o.ConnectionAccess);
             more?.Invoke(o);
         }, configureServices: s =>
         {
@@ -37,11 +37,11 @@ public sealed partial class BridgeFlowTests
         return factory;
     }
 
-    private static async Task<string> ApiKeyLoginAsync(HttpClient browser, string apiKey, bool shared = false)
+    private static async Task<string> ApiKeyLoginAsync(HttpClient browser, string apiKey)
     {
         var url = AuthorizationUrl();
         var page = await PageAsync(browser, url);
-        using var response = await PostAsync(browser, url, page, new() { ["decision"] = "login", ["apiKey"] = apiKey, ["keyMode"] = shared ? "shared" : "personal" });
+        using var response = await PostAsync(browser, url, page, new() { ["decision"] = "login", ["apiKey"] = apiKey });
         return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
     }
 
@@ -237,7 +237,7 @@ public sealed partial class BridgeFlowTests
         using var browser = factory.Browser();
         var url = AuthorizationUrl();
         var page = await PageAsync(browser, url);
-        using var login = await PostAsync(browser, url, page, new() { ["decision"] = "login", ["apiKey"] = "original-key", ["keyMode"] = "personal" });
+        using var login = await PostAsync(browser, url, page, new() { ["decision"] = "login", ["apiKey"] = "original-key" });
         var consent = await login.Content.ReadAsStringAsync();
         Assert.True(ReachedConsent(consent));
         factory.Sql("INSERT INTO GroupMembers VALUES (200, 0, 1, 0);");
@@ -249,36 +249,20 @@ public sealed partial class BridgeFlowTests
         Assert.False(query.ContainsKey("code"));
     }
 
-    [Theory]
-    [InlineData(1, "login")]
-    [InlineData(2, "owner")]
-    public async Task 共通アカウントを選ぶときはログインした本人と操作する主体の両方を判定する(int denied, string party)
-    {
-        var logs = new CapturingLogs();
-        using var factory = RulesFactory(r => r.Deny.UserIds = [denied], shared: true, logs: logs);
-        using var browser = factory.Browser();
-        // 個人のキーなら本人だけを判定する。共通アカウント(2)の拒否は影響しない。
-        Assert.Equal(denied == 2, ReachedConsent(await ApiKeyLoginAsync(browser, "original-key", shared: false)));
-        using var sharedBrowser = factory.Browser();
-        Assert.False(ReachedConsent(await ApiKeyLoginAsync(sharedBrowser, "original-key", shared: true)));
-        Assert.Contains(logs.Messages, m => m.Contains("対象 " + party) && m.Contains("KeyOwnerId 2"));
-    }
-
     [Fact]
-    public async Task 共通のAPIキーで直接ログインしたときは共通アカウントだけを判定する()
+    public async Task 共通用に作ったアカウントも本人として判定する()
     {
-        using var factory = RulesFactory(r => r.Allow.UserIds = [2], shared: true);
+        using var factory = RulesFactory(r => r.Allow.UserIds = [2]);
         using var browser = factory.Browser();
         Assert.True(ReachedConsent(await ApiKeyLoginAsync(browser, "shared-key")));
-        // alice は許可の外。共通アカウントを選んでも、本人が許可の外なので拒否。
         using var alice = factory.Browser();
-        Assert.False(ReachedConsent(await ApiKeyLoginAsync(alice, "original-key", shared: true)));
+        Assert.False(ReachedConsent(await ApiKeyLoginAsync(alice, "original-key")));
     }
 
     [Fact]
     public async Task ID_パスワードモードでも許可画面の前に拒否する()
     {
-        using var factory = PasswordFactory(configure: o => o.AccessRules.Deny.UserIds = [3]);
+        using var factory = PasswordFactory(configure: o => o.ConnectionAccess.Deny.UserIds = [3]);
         using var browser = factory.Browser();
         var denied = await PasswordPostAsync(browser, "bob", GoodPassword);
         Assert.False(ReachedConsent(denied));
@@ -291,7 +275,7 @@ public sealed partial class BridgeFlowTests
     public async Task ログイン再利用モードでも許可画面の前に拒否する()
     {
         var verifier = new FakeVerifier(new SessionResult(SessionCheck.Verified, 3, "bob", 1));
-        using var factory = SessionFactory(verifier, configure: o => o.AccessRules.Deny.UserIds = [3]);
+        using var factory = SessionFactory(verifier, configure: o => o.ConnectionAccess.Deny.UserIds = [3]);
         using var browser = SessionBrowser(factory);
         var page = WebUtility.HtmlDecode(await PageAsync(browser, await SessionLandingAsync(browser)));
         Assert.False(ReachedConsent(page));
@@ -321,9 +305,9 @@ public sealed partial class BridgeFlowTests
             var factory = new PathFactory(path);
             var plain = new PleasanterUserStore(factory, rds, new BridgeOptions());
             Assert.NotNull(await plain.FindByIdAsync(1, 1, default));
-            var deptRules = new BridgeOptions { AccessRules = { Deny = { DeptIds = [5] } } };
+            var deptRules = new BridgeOptions { ConnectionAccess = { Deny = { DeptIds = [5] } } };
             await Assert.ThrowsAnyAsync<Exception>(() => new PleasanterUserStore(factory, rds, deptRules).FindByIdAsync(1, 1, default));
-            var userRules = new BridgeOptions { AccessRules = { Deny = { UserIds = [5] } } };
+            var userRules = new BridgeOptions { ConnectionAccess = { Deny = { UserIds = [5] } } };
             Assert.NotNull(await new PleasanterUserStore(factory, rds, userRules).FindByIdAsync(1, 1, default));
         }
         finally
@@ -338,17 +322,51 @@ public sealed partial class BridgeFlowTests
     {
         static IConfiguration Config(params (string, string)[] values) => new ConfigurationBuilder()
             .AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Item1, v.Item2))).Build();
-        AccessRulesConfigCheck.Validate(Config(("AccessRules:Deny:UserIds:0", "5"), ("AccessRules:Allow:GroupIds:0", "7"), ("AccessRules:CacheSeconds", "30")));
+        AccessRulesConfigCheck.Validate(Config(("ConnectionAccess:Deny:UserIds:0", "5"), ("ConnectionAccess:Allow:GroupIds:0", "7"), ("ConnectionAccess:CacheSeconds", "30")));
         AccessRulesConfigCheck.Validate(Config());
-        Assert.Throws<InvalidOperationException>(() => AccessRulesConfigCheck.Validate(Config(("AccessRules:Deny:UserIds:0", "abc"))));
-        Assert.Throws<InvalidOperationException>(() => AccessRulesConfigCheck.Validate(Config(("AccessRules:Deny:UserId:0", "5"))));
-        Assert.Throws<InvalidOperationException>(() => AccessRulesConfigCheck.Validate(Config(("AccessRules:Denny:UserIds:0", "5"))));
-        Assert.Throws<InvalidOperationException>(() => AccessRulesConfigCheck.Validate(Config(("AccessRules:Deny:UserIds:0", "0"))));
-        Assert.Throws<InvalidOperationException>(() => AccessRulesConfigCheck.Validate(Config(("AccessRules:Deny:UserIds", "5"))));
-        var ex = Assert.Throws<InvalidOperationException>(() => AccessRulesConfigCheck.Validate(Config(("AccessRules:Deny:UserIds:0", "secret-looking"))));
+        Assert.Throws<InvalidOperationException>(() => AccessRulesConfigCheck.Validate(Config(("ConnectionAccess:Deny:UserIds:0", "abc"))));
+        Assert.Throws<InvalidOperationException>(() => AccessRulesConfigCheck.Validate(Config(("ConnectionAccess:Deny:UserId:0", "5"))));
+        Assert.Throws<InvalidOperationException>(() => AccessRulesConfigCheck.Validate(Config(("ConnectionAccess:Denny:UserIds:0", "5"))));
+        Assert.Throws<InvalidOperationException>(() => AccessRulesConfigCheck.Validate(Config(("ConnectionAccess:Deny:UserIds:0", "0"))));
+        Assert.Throws<InvalidOperationException>(() => AccessRulesConfigCheck.Validate(Config(("ConnectionAccess:Deny:UserIds", "5"))));
+        var ex = Assert.Throws<InvalidOperationException>(() => AccessRulesConfigCheck.Validate(Config(("ConnectionAccess:Deny:UserIds:0", "secret-looking"))));
         Assert.DoesNotContain("secret-looking", ex.Message);
         Assert.NotEmpty(new BridgeAccessRulesOptions { CacheSeconds = 301 }.Validate());
         Assert.NotEmpty(new BridgeAccessRulesOptions { MaxGroupDepth = 0 }.Validate());
+    }
+
+    [Theory]
+    [InlineData("AccessRules:Deny:UserIds:0")]
+    [InlineData("accessrules:deny:userids:0")]
+    [InlineData("ACCESSRULES:Allow:TenantIds:0")]
+    public void 旧名のAccessRulesが残っていれば起動時に拒否し新しい名前と移行を示す(string key)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection([new KeyValuePair<string, string?>(key, "5")]).Build();
+        var ex = Assert.Throws<InvalidOperationException>(() => LegacyAccessRulesConfigCheck.Validate(config));
+        Assert.Contains("ConnectionAccess", ex.Message);
+        Assert.Contains("MCP_GENERAL_ConnectionAccess__", ex.Message);
+        LegacyAccessRulesConfigCheck.Validate(new ConfigurationBuilder().AddInMemoryCollection(
+            [new KeyValuePair<string, string?>("ConnectionAccess:Deny:UserIds:0", "5"), new KeyValuePair<string, string?>("Admin:AccessRules:Deny:UserIds:0", "5")]).Build());
+    }
+
+    [Fact]
+    public void 旧名のAccessRulesは環境変数とJSONのどちらでも起動時に拒否し効かないまま起動しない()
+    {
+        var variable = "MCPTEST317_AccessRules__Deny__UserIds__0";
+        Environment.SetEnvironmentVariable(variable, "5");
+        try
+        {
+            var fromEnvironment = new ConfigurationBuilder().AddEnvironmentVariables("MCPTEST317_").Build();
+            Assert.Throws<InvalidOperationException>(() => LegacyAccessRulesConfigCheck.Validate(fromEnvironment));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, null);
+        }
+
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("{ \"accessRules\": { \"Deny\": { \"UserIds\": [5] } } }"));
+        var fromJson = new ConfigurationBuilder().AddJsonStream(stream).Build();
+        Assert.Throws<InvalidOperationException>(() => LegacyAccessRulesConfigCheck.Validate(fromJson));
     }
 
     [Fact]
@@ -356,22 +374,22 @@ public sealed partial class BridgeFlowTests
     {
         var store = new CountingGroupStore();
         var clock = new ManualClock();
-        var gate = new AccessGate(new BridgeOptions { AccessRules = { Deny = { GroupIds = [5] }, CacheSeconds = 30 } }, store, clock);
+        var gate = new AccessGate(new BridgeOptions { ConnectionAccess = { Deny = { GroupIds = [5] }, CacheSeconds = 30 } }, store, clock);
         var alice = Person(1, 10);
-        Assert.True((await gate.CheckAsync(alice, alice, default)).IsAllowed);
-        Assert.True((await gate.CheckAsync(alice, alice, default)).IsAllowed);
+        Assert.True((await gate.CheckAsync(alice, default)).IsAllowed);
+        Assert.True((await gate.CheckAsync(alice, default)).IsAllowed);
         Assert.Equal(1, store.DirectCalls);
         Assert.Equal(1, store.HierarchyCalls);
         store.Direct = [5];
-        Assert.True((await gate.CheckAsync(alice, alice, default)).IsAllowed);
+        Assert.True((await gate.CheckAsync(alice, default)).IsAllowed);
         clock.Advance(TimeSpan.FromSeconds(31));
-        var verdict = await gate.CheckAsync(alice, alice, default);
+        var verdict = await gate.CheckAsync(alice, default);
         Assert.False(verdict.IsAllowed);
         Assert.Equal(AccessReason.DeniedGroup, verdict.Reason);
-        var nocache = new AccessGate(new BridgeOptions { AccessRules = { Deny = { GroupIds = [5] } } }, store, clock);
+        var nocache = new AccessGate(new BridgeOptions { ConnectionAccess = { Deny = { GroupIds = [5] } } }, store, clock);
         store.DirectCalls = 0;
-        await nocache.CheckAsync(alice, alice, default);
-        await nocache.CheckAsync(alice, alice, default);
+        await nocache.CheckAsync(alice, default);
+        await nocache.CheckAsync(alice, default);
         Assert.Equal(2, store.DirectCalls);
     }
 
@@ -379,9 +397,9 @@ public sealed partial class BridgeFlowTests
     public async Task DBを読めないときは通さず例外にする()
     {
         var store = new CountingGroupStore { Fail = true };
-        var gate = new AccessGate(new BridgeOptions { AccessRules = { Deny = { GroupIds = [5] } } }, store);
+        var gate = new AccessGate(new BridgeOptions { ConnectionAccess = { Deny = { GroupIds = [5] } } }, store);
         var alice = Person(1, 10);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => gate.CheckAsync(alice, alice, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => gate.CheckAsync(alice, default));
     }
 
     private sealed class PathFactory(string path) : IPleasanterConnectionFactory
@@ -403,6 +421,7 @@ public sealed partial class BridgeFlowTests
         public int HierarchyCalls { get; set; }
         public bool Fail { get; set; }
         public IReadOnlyCollection<int> Direct { get; set; } = [];
+        public GroupHierarchy Hierarchy { get; set; } = GroupHierarchy.Empty;
 
         public Task<IReadOnlyCollection<int>> ReadDirectGroupIdsAsync(int tenantId, int userId, int deptId, CancellationToken cancellationToken)
         {
@@ -413,7 +432,7 @@ public sealed partial class BridgeFlowTests
         public Task<GroupHierarchy> ReadHierarchyAsync(int tenantId, CancellationToken cancellationToken)
         {
             HierarchyCalls++;
-            return Task.FromResult(GroupHierarchy.Empty);
+            return Task.FromResult(Hierarchy);
         }
     }
 }

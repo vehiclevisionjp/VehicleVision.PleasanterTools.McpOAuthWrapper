@@ -40,6 +40,25 @@
           "Google.Cloud.Location": "[2.4.0, 3.0.0)"
         }
       },
+      "ITfoxtec.Identity.Saml2": {
+        "type": "Direct",
+        "requested": "[4.23.1, )",
+        "resolved": "4.23.1",
+        "contentHash": "N8VJ6FTtKE+s2c/v3ghsGtDAdyPaWSo0CTXXs0eylZueDqoQSqnOhKNy2y6aYOZ7BOm9egD8Yp8joYIx0z3b9Q==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Tokens.Saml": "8.23.0",
+          "System.ServiceModel.Primitives": "10.1.0"
+        }
+      },
+      "Microsoft.AspNetCore.Authentication.Negotiate": {
+        "type": "Direct",
+        "requested": "[10.0.15, )",
+        "resolved": "10.0.15",
+        "contentHash": "Ad0FPDA51rcC4kIXdq7ZrWQyaEMbRKUCMD188LoM4XPPCxJFONZdmOY88Nvn7Pa63Os8XW9J70OKzyUU7SUkQw==",
+        "dependencies": {
+          "System.DirectoryServices.Protocols": "10.0.15"
+        }
+      },
       "Microsoft.AspNetCore.Authentication.OpenIdConnect": {
         "type": "Direct",
         "requested": "[10.0.15, )",
@@ -179,11 +198,17 @@
           "Microsoft.IdentityModel.Tokens": "8.23.0"
         }
       },
+      "VehicleVision.PleasanterTools.Core.Security": {
+        "type": "Direct",
+        "requested": "[0.8.0, )",
+        "resolved": "0.8.0",
+        "contentHash": "WHL99gBycjHCW3T6zmTP4sDy5gsfEkDzQ8F/RsYsukZCLLprvhDKNrfu2sT+UHdAfeBM8UeyV07NkuEB2tImbw=="
+      },
       "VehicleVision.PleasanterTools.SessionLink": {
         "type": "Direct",
-        "requested": "[0.6.0, )",
-        "resolved": "0.6.0",
-        "contentHash": "BxTVnc7ynrLs8iSj+PD3mTN17HobTa7aPamBFddh1x0oWn1dKvqhtSWqI1SbmSh0fCMf1TJZZTSIbNRBNUk1FA=="
+        "requested": "[0.8.0, )",
+        "resolved": "0.8.0",
+        "contentHash": "cEcIMlMEGlR3t7k4/idmGd749GxiZD0jM0QMmeweoB+++jyjD4HD6V9NPFqykGl+2kiGU1bWl7sDmnTV0G9Okg=="
       },
       "Yarp.ReverseProxy": {
         "type": "Direct",
@@ -622,6 +647,23 @@
           "Microsoft.IdentityModel.Logging": "8.23.0"
         }
       },
+      "Microsoft.IdentityModel.Tokens.Saml": {
+        "type": "Transitive",
+        "resolved": "8.23.0",
+        "contentHash": "oNbHQ3v51FNKgfTwQHYs5xo+o7DwCCs5uCTYXOeAQmctPLpbrUOw3iqLJySVBVqh3oH1ZEQp04Z5JWlL3ZZWbg==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Tokens": "8.23.0",
+          "Microsoft.IdentityModel.Xml": "8.23.0"
+        }
+      },
+      "Microsoft.IdentityModel.Xml": {
+        "type": "Transitive",
+        "resolved": "8.23.0",
+        "contentHash": "EQmcG72im0fEyOOGzowXT0b0fB7tin4Rx7t3busI9peiZCu6AzWCaYTyOl1uYndn9Jblwdtn7D4VC3+l3wJHtw==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Tokens": "8.23.0"
+        }
+      },
       "Microsoft.SqlServer.Server": {
         "type": "Transitive",
         "resolved": "1.0.0",
@@ -913,6 +955,11 @@
         "resolved": "11.0.0",
         "contentHash": "+boRR9uSKiIPtFeRLGwO5xylhDF80xpwM+dmk5jgIqqeUKLbujGkGICMTKqQrBzKO6fIp8BU8DV6YZkQukqo3A=="
       },
+      "System.DirectoryServices.Protocols": {
+        "type": "Transitive",
+        "resolved": "10.0.15",
+        "contentHash": "VEiti20nQKFx5SjmlxaLJ3mPpDInxH6D2J2jislLF1pmp3aKyrh87E/pqczt1P9f0Pdc5QbpySnEJcniDKjmCg=="
+      },
       "System.Formats.Asn1": {
         "type": "Transitive",
         "resolved": "11.0.0",
@@ -957,8 +1004,25 @@
           "System.Security.Cryptography.Pkcs": "11.0.0"
         }
       },
+      "System.ServiceModel.Primitives": {
+        "type": "Transitive",
+        "resolved": "10.1.0",
+        "contentHash": "aFwU1C7xHmHKGt06PMMmaPWIn3RIP/kmF7WuazlTgSMbwDYXW4wIymax+KZegm2VWWljerevIY6m8EW/F/s1rg=="
+      },
       "vehiclevision.pleasantertools.mcpoauthwrapper.accessrules": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "VehicleVision.PleasanterTools.Core.Security": "[0.8.0, )"
+        }
+      },
+      "vehiclevision.pleasantertools.mcpoauthwrapper.apikeyissuance": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Bcl.Cryptography": "[10.0.16, )",
+          "Microsoft.Data.SqlClient": "[8.0.0, )",
+          "MySqlConnector": "[3.0.0, )",
+          "Npgsql": "[11.0.0, )"
+        }
       }
     }
   }

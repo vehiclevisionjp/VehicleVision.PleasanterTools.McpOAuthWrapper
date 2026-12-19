@@ -8,10 +8,7 @@
   <data name="Scope" xml:space="preserve"><value>許可する操作：Pleasanter MCP の利用。操作できる範囲は使用する Pleasanter アカウントの権限に従います。</value></data>
   <data name="Return" xml:space="preserve"><value>認可後の戻り先</value></data>
   <data name="ApiKey" xml:space="preserve"><value>API キー</value></data>
-  <data name="KeyHelp" xml:space="preserve"><value>Pleasanter で発行済みの API キーを入力してください。共通の API キーでログインすると、利用者はその共通アカウントとして扱います。</value></data>
-  <data name="Account" xml:space="preserve"><value>接続に使うアカウント</value></data>
-  <data name="Personal" xml:space="preserve"><value>自分のアカウント</value></data>
-  <data name="Shared" xml:space="preserve"><value>共通アカウント</value></data>
+  <data name="KeyHelp" xml:space="preserve"><value>Pleasanter で発行済みの API キーを入力してください。そのキーを持つアカウントとして接続します。</value></data>
   <data name="Login" xml:space="preserve"><value>ログインして確認へ</value></data>
   <data name="User" xml:space="preserve"><value>ログインした利用者</value></data>
   <data name="Permissions" xml:space="preserve"><value>接続に使う権限</value></data>
@@ -22,7 +19,6 @@
   <data name="LoginFailed" xml:space="preserve"><value>ログインできません。API キーを確認し、時間を置いて再試行してください。</value></data>
   <data name="MissingKey" xml:space="preserve"><value>選択したアカウントの API キーがありません。Pleasanter で先に発行し、もう一度ログインしてください。</value></data>
   <data name="PersonalPermission" xml:space="preserve"><value>自分の Pleasanter アカウント</value></data>
-  <data name="SharedPermission" xml:space="preserve"><value>管理者が指定した共通 Pleasanter アカウント</value></data>
   <data name="Unavailable" xml:space="preserve"><value>Pleasanter の API キーを利用できません。</value></data>
   <data name="UnavailableHelp" xml:space="preserve"><value>Pleasanter で API キーを発行し、アカウントの状態を確認してください。</value></data>
   <data name="NotConfigured" xml:space="preserve"><value>MCP 認証ラッパーの接続が未設定です。</value></data>
@@ -83,4 +79,25 @@
   <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter が API キーの発行を許可しませんでした。アカウントまたはテナントで API の利用が無効かもしれません。管理者へ連絡してください。</value></data>
   <data name="CreateKeyFailed" xml:space="preserve"><value>API キーを発行できなかったか、結果を確認できませんでした。二重に発行されることはありません。状態を確かめて、もう一度お試しください。繰り返し失敗する場合は管理者へ連絡してください。</value></data>
   <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter は要求を受け付けましたが、アカウントの API キーを確認できません。管理者へ連絡してください。</value></data>
+  <data name="StepLoginWindows" xml:space="preserve"><value>Windows アカウントで続行</value></data>
+  <data name="LoginWithWindows" xml:space="preserve"><value>Windows アカウントで続行</value></data>
+  <data name="WindowsFailed" xml:space="preserve"><value>Windows アカウントでの本人確認を完了できませんでした。もう一度お試しいただくか、管理者に Windows 認証の設定と Pleasanter への利用者登録を確認してもらってください。</value></data>
+  <data name="MissingKeyWindows" xml:space="preserve"><value>ログインは確認できましたが、API キーが未発行です。Pleasanter で発行するか管理者へ依頼し、もう一度お試しください。</value></data>
+  <data name="SecurityNoteWindows" xml:space="preserve"><value>Windows アカウントの確認は Windows が行います。ラッパーはパスワードを受け取らず、API キーも保存しません。アプリからいつでも接続を解除できます。</value></data>
+  <data name="StepTotp" xml:space="preserve"><value>認証コードの入力</value></data>
+  <data name="TotpCode" xml:space="preserve"><value>6 桁のコード</value></data>
+  <data name="TotpHelp" xml:space="preserve"><value>Pleasanter に登録した認証アプリに表示されている 6 桁のコードを入力してください。コードは 1 回しか使えません。</value></data>
+  <data name="TotpVerify" xml:space="preserve"><value>確認して次へ</value></data>
+  <data name="TotpFailed" xml:space="preserve"><value>コードが正しくありません。認証アプリのコードを確認して、もう一度入力してください。</value></data>
+  <data name="TotpNotRegistered" xml:space="preserve"><value>このアカウントには認証アプリが登録されていません。先に Pleasanter で登録してから、もう一度お試しください。</value></data>
+  <data name="TotpLimited" xml:space="preserve"><value>試行回数が上限に達しました。しばらく待ってから再試行してください。</value></data>
+  <data name="TotpUnavailable" xml:space="preserve"><value>現在コードを確認できません。管理者に設定の確認を依頼してください。</value></data>
+  <data name="SecurityNoteTotp" xml:space="preserve"><value>ラッパーは Pleasanter に登録された認証アプリのコードを照合するだけで、秘密もコードも保存せず、API キーも保存しません。接続はいつでもアプリ側から解除できます。</value></data>
+  <data name="SecurityNoteTotpPassword" xml:space="preserve"><value>ラッパーは Pleasanter に登録された認証アプリのコードを照合するだけで、秘密・コード・パスワードも API キーも保存しません。接続はいつでもアプリ側から解除できます。</value></data>
+  <data name="StepLoginSaml" xml:space="preserve"><value>組織のアカウントでログイン（SAML）</value></data>
+  <data name="LoginWithSaml" xml:space="preserve"><value>組織のアカウントでログイン（SAML）</value></data>
+  <data name="SamlFailed" xml:space="preserve"><value>ログインを確認できませんでした。もう一度お試しいただくか、管理者に SAML の設定と Pleasanter への利用者登録を確認してもらってください。</value></data>
+  <data name="MissingKeySaml" xml:space="preserve"><value>ログインは確認できましたが、API キーが未発行です。Pleasanter で発行するか管理者へ依頼し、もう一度ログインしてください。</value></data>
+  <data name="SecurityNoteSaml" xml:space="preserve"><value>組織のアカウントの確認は、IdP が SAML で行います。ラッパーはパスワードを受け取らず、API キーも保存しません。アプリからいつでも接続を解除できます。</value></data>
+  <data name="SamlUnavailable" xml:space="preserve"><value>ログインサービスに接続できません。しばらくしてからもう一度お試しいただくか、管理者へ確認してください。</value></data>
 </root>

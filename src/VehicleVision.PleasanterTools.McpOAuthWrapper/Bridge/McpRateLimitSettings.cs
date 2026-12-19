@@ -8,6 +8,10 @@ internal sealed record McpRateLimitPolicy(McpRateLimitOptions Limits, TimeZoneIn
 {
     public McpRateLimitPolicy(McpRateLimitOptions limits)
         : this(limits, TimeZoneInfo.FindSystemTimeZoneById(limits.DayTimeZoneId)) { }
+
+    public McpRateLimitOverrideIndex Index { get; } = McpRateLimitOverrideIndex.From(Limits.Overrides);
+
+    public EffectiveUserLimits Defaults { get; } = EffectiveUserLimits.From(Limits);
 }
 
 internal sealed class McpRateLimitSettings(BridgeOptions options, string directory, KvsBackend? kvs,
@@ -50,11 +54,15 @@ internal sealed class McpRateLimitSettings(BridgeOptions options, string directo
 
     public async Task<bool> SaveAsync(McpRateLimitOptions limits, CancellationToken cancellationToken)
     {
+        // 個別の上限は設定ファイルの値を使い続ける（管理画面は既定値だけを編集する）。
+        limits.Overrides = options.McpRateLimit.Overrides;
         var policy = new McpRateLimitPolicy(limits);
         await gate.WaitAsync(cancellationToken);
         try
         {
-            var json = JsonSerializer.Serialize(limits);
+            var node = JsonSerializer.SerializeToNode(limits)!.AsObject();
+            node.Remove(nameof(McpRateLimitOptions.Overrides));
+            var json = node.ToJsonString();
             if (kvs is not null)
             {
                 if (!await kvs.Database.StringSetAsync(kvs.Key(SettingsKey), json))
@@ -114,6 +122,10 @@ internal sealed class McpRateLimitSettings(BridgeOptions options, string directo
             }
 
             var limits = json is null ? options.McpRateLimit : JsonSerializer.Deserialize<McpRateLimitOptions>(json);
+            if (limits is not null)
+            {
+                limits.Overrides = options.McpRateLimit.Overrides;
+            }
             if (limits is null || limits.Validate().Count > 0)
             {
                 throw new InvalidDataException("保存された MCP レート制限設定が不正です。");
@@ -127,6 +139,9 @@ internal sealed class McpRateLimitSettings(BridgeOptions options, string directo
         }
     }
 
-    private static bool IsStorageError(Exception error) =>
-        error is IOException or UnauthorizedAccessException or JsonException or RedisException or InvalidDataException;
+    // 保存先（ファイル・KVS）が使えないときの例外。KVS のタイムアウトは RedisException ではなく TimeoutException の派生
+    // （RedisTimeoutException。StackExchange.Redis 3.4.35 で確認）なので、TimeoutException も対象にする（#381）。
+    // 取り消し（OperationCanceledException）は TimeoutException ではないので、ここでは捕まえない。
+    internal static bool IsStorageError(Exception error) =>
+        error is IOException or UnauthorizedAccessException or JsonException or RedisException or InvalidDataException or TimeoutException;
 }

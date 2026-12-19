@@ -1,0 +1,90 @@
+# Docker の Pleasanter・Keycloak・nginx・LDAP・DB とブラウザーで通す確認（_development/tests）を、モードごとに走らせる（#372）。
+# 重いため、develop 向けの PR と push では走らせない。master 向けの PR、手動、リリースの workflow からの呼び出しで走る。
+name: E2E
+on:
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+jobs:
+  e2e:
+    name: e2e-${{ matrix.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mode: idp-mode, browser: true, timeout: 45 }
+          - { mode: saml-mode, browser: true, timeout: 45 }
+          - { mode: password-mode, browser: false, timeout: 30 }
+          - { mode: auto-issue, browser: false, timeout: 30 }
+          - { mode: access-rules, browser: false, timeout: 30 }
+          - { mode: rate-limit, browser: false, timeout: 30 }
+          - { mode: apikey-issuer, browser: false, timeout: 30 }
+          - { mode: login-reuse, browser: true, timeout: 30 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: ロック済み依存を復元する
+        run: dotnet restore --locked-mode
+      - name: ラッパーを publish する
+        run: >-
+          dotnet publish --no-restore -c Release
+          src/VehicleVision.PleasanterTools.McpOAuthWrapper
+          -o "$RUNNER_TEMP/e2e/wrapper"
+      - name: 一括発行ツールと試験をビルドする
+        if: matrix.mode == 'apikey-issuer'
+        run: dotnet build --no-restore -c Release
+      - name: ブラウザーを用意する
+        if: matrix.browser
+        # CI の道具としてだけ入れる（リポジトリの依存には足さない）。版を固定し、インストールスクリプトは動かさない。
+        run: |
+          mkdir -p "$RUNNER_TEMP/e2e/browser"
+          cd "$RUNNER_TEMP/e2e/browser"
+          npm init -y >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+          npx playwright-core install --with-deps chromium
+      - name: 通し確認（${{ matrix.mode }}）
+        env:
+          E2E_BROWSER: chromium
+        run: |
+          export E2E_WRAPPER_USER="$(id -u):$(id -g)"
+          mkdir -p "$RUNNER_TEMP/e2e-diagnostics"
+          set -o pipefail
+          bash _development/tests/ci/run.sh "${{ matrix.mode }}" "$RUNNER_TEMP/e2e" 2>&1 \
+            | node _development/tests/ci/scrub.cjs "$RUNNER_TEMP/e2e" \
+            | tee "$RUNNER_TEMP/e2e-diagnostics/e2e.log"
+      - name: 失敗時の診断を集める（秘密は伏せる）
+        if: failure()
+        run: bash _development/tests/ci/collect-diagnostics.sh "${{ matrix.mode }}" "$RUNNER_TEMP/e2e" "$RUNNER_TEMP/e2e-diagnostics"
+      - name: 失敗時の診断を成果物へ残す
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-diagnostics-${{ matrix.mode }}
+          path: ${{ runner.temp }}/e2e-diagnostics
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: 片付け
+        if: always()
+        run: bash _development/tests/ci/run.sh "${{ matrix.mode }}" "$RUNNER_TEMP/e2e" down

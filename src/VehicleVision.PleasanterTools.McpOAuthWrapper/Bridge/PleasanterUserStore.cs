@@ -50,6 +50,8 @@ public interface IPleasanterConnectionFactory
     DbConnection Create();
     // ID／パスワードモードが Password などを読む接続。PasswordConnectionString が未設定なら通常の読み取り接続を使う。
     DbConnection CreatePasswordReader() => Create();
+    // TOTP の 2 段階目が SecretKey などを読む接続。TotpConnectionString が未設定なら通常の読み取り接続を使う。
+    DbConnection CreateTotpReader() => Create();
 }
 
 public sealed class PleasanterConnectionFactory(RdsOptions options) : IPleasanterConnectionFactory
@@ -58,6 +60,9 @@ public sealed class PleasanterConnectionFactory(RdsOptions options) : IPleasante
 
     public DbConnection CreatePasswordReader() => Create(string.IsNullOrWhiteSpace(options.PasswordConnectionString)
         ? options.UserConnectionString : options.PasswordConnectionString);
+
+    public DbConnection CreateTotpReader() => Create(string.IsNullOrWhiteSpace(options.TotpConnectionString)
+        ? options.UserConnectionString : options.TotpConnectionString);
 
     private DbConnection Create(string connectionString) => options.Dbms.ToLowerInvariant() switch
     {
@@ -84,7 +89,7 @@ public sealed class PleasanterUserStore(IPleasanterConnectionFactory factory, Rd
     : IPleasanterUserStore
 {
     // 組織（DeptId）は、許可・拒否リストが組織かグループを使うときだけ読む（列の権限を足さずに済む）。
-    private readonly bool readsDept = bridge?.AccessRules.NeedsDeptColumn == true;
+    private readonly bool readsDept = bridge?.ConnectionAccess.NeedsDeptColumn == true;
 
     public Task<PleasanterUser?> FindByApiKeyAsync(int tenantId, string apiKey, CancellationToken cancellationToken)
         => FindAsync(tenantId, "ApiKey", apiKey, cancellationToken);

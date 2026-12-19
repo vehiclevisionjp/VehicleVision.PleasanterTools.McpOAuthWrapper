@@ -38,6 +38,7 @@ internal sealed class CliApp(CliEnvironment env)
     public const string EnvConfig = "APIKEY_ISSUER_CONFIG";
     public const string EnvReadConnection = "APIKEY_ISSUER_READ_CONNECTION_STRING";
     public const string EnvWriteConnection = "APIKEY_ISSUER_WRITE_CONNECTION_STRING";
+    public const string EnvHmacSecret = "APIKEY_ISSUER_HMAC_SECRET_HEX";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -50,11 +51,11 @@ internal sealed class CliApp(CliEnvironment env)
         new("issue", "Issue API keys to eligible users whose key is empty. Dry run unless --execute is given.",
         [
             new("dbms", true, "NAME", "Database: " + DbmsNames.List + ". [env " + EnvDbms + "]", EnvDbms),
-            new("config", true, "FILE", "Config file (TenantId, DatabaseTimeZoneId, AccessRules). [env " + EnvConfig + "]", EnvConfig),
+            new("config", true, "FILE", "Config file (TenantId, DatabaseTimeZoneId, AccessRules, ConnectionAccess). [env " + EnvConfig + "]", EnvConfig),
             new("tenant-id", true, "N", "Tenant to process. Overrides TenantId in the config file."),
             new("execute", false, "", "Write the keys. Without it, only list the targets (dry run)."),
             new("expect-count", true, "N", "With --execute: the target count seen in the dry run. Nothing is written if it differs."),
-            new("audit-log", true, "FILE", "Audit log file (appended). Required with --execute."),
+            new("audit-log", true, "FILE", "Audit log file (appended hash chain). Required with --execute. Needs " + EnvHmacSecret + "."),
             new("read-connection-stdin", false, "", "Read the read-only connection string from the first line of stdin. [env " + EnvReadConnection + "]"),
             new("write-connection-stdin", false, "", "Read the write connection string from the first line of stdin. [env " + EnvWriteConnection + "]")
         ]),
@@ -118,7 +119,7 @@ internal sealed class CliApp(CliEnvironment env)
         {
             return Fail(output, (parsed?.Json ?? json), parsed?.Command ?? command, ExitCode.Usage, "ConfigInvalid", e.Message, usage: true);
         }
-        catch (AuditWriteException e)
+        catch (EvidenceWriteException e)
         {
             return Fail(output, (parsed?.Json ?? json), parsed?.Command ?? command, ExitCode.Failure, "AuditFailed", e.Message);
         }
@@ -215,15 +216,46 @@ internal sealed class CliApp(CliEnvironment env)
         var timeZone = TimeZoneInfo.FindSystemTimeZoneById(config.DatabaseTimeZoneId);
         var operatorName = CliOutput.Ascii(env.OperatorName);
 
-        using var audit = AuditLog.Open(auditPath, operatorName, env.Clock);
+        // 証左（ラッパーのログイン中の自動発行と同じ連鎖の形、#388）には HMAC の秘密が必須。キーはフィンガープリントだけを残す。
+        byte[]? fingerprintSecret = null;
+        if (auditPath is not null)
+        {
+            fingerprintSecret = KeyFingerprint.ParseSecret(NullIfEmpty(env.GetVariable(EnvHmacSecret)))
+                ?? throw new UsageException($"{EnvHmacSecret} ({KeyFingerprint.MinimumSecretBytes * 2} or more hexadecimal characters) is required with --audit-log.");
+        }
+
+        var runId = Guid.NewGuid().ToString("N");
+        var target = ConnectionFactory.Target(dbms, writeConnection ?? readString);
+        var store = execute ? env.CreateStore(dbms, writeConnection!) : null;
+        var core = auditPath is null
+            ? null
+            : new ApiKeyIssueCore(store ?? new NoWriteStore(), new EvidenceLog(auditPath, fingerprintSecret!), fingerprintSecret!, target,
+                $"{ToolName}/{Version()}", env.Clock);
+
+        // 実行単位の行（開始・予行・中止・終了・読み取りの失敗）も、1 件ごとの行と同じ連鎖へ書く。書けなければ EvidenceWriteException で止める。
+        async Task RunRowAsync(string name, params (string Name, object? Value)[] extra)
+        {
+            if (core is null)
+            {
+                return;
+            }
+
+            var row = core.CommonFields(runId, "run", execute ? "issue" : "dry_run", IssueRunner.Route, operatorName, null);
+            row.Add(new("event", name));
+            row.Add(new("tenantId", tenantId));
+            row.AddRange(extra.Select(e => new KeyValuePair<string, object?>(e.Name, e.Value)));
+            await core.Evidence.AppendAsync(row, CancellationToken.None);
+        }
 
         IReadOnlyList<UserRow> users;
+        TenantRow? tenant;
         GroupDirectory groups = GroupDirectory.None;
         try
         {
             var directory = env.CreateDirectory(dbms, readString);
             users = await directory.ReadUsersAsync(tenantId, cancellationToken);
-            if (config.AccessRules.UsesGroups)
+            tenant = await directory.ReadTenantAsync(tenantId, cancellationToken);
+            if (config.ConnectionAccess.UsesGroups)
             {
                 groups = await directory.ReadGroupsAsync(tenantId, cancellationToken);
             }
@@ -234,16 +266,14 @@ internal sealed class CliApp(CliEnvironment env)
         }
         catch (Exception e)
         {
-            audit.Write("failed-to-read", [new("mode", mode), new("tenantId", tenantId), new("errorType", e.GetType().Name)]);
+            await RunRowAsync("failed-to-read", ("errorType", e.GetType().Name));
             return Fail(output, parsed.Json, "issue", ExitCode.Failure, "DatabaseError", $"Reading the database failed ({e.GetType().Name}).");
         }
 
-        var now = TimeZoneInfo.ConvertTimeFromUtc(env.Clock.GetUtcNow().UtcDateTime, timeZone);
-        var plan = IssuePlanner.Plan(tenantId, users, groups, config.AccessRules, now);
+        var plan = IssuePlanner.Plan(tenantId, users, tenant, groups, config.ConnectionAccess, env.Clock.GetUtcNow().UtcDateTime, timeZone);
         var dbmsName = DbmsNames.Display(dbms);
-        audit.Write(execute ? "run-start" : "dry-run", [
-            new("mode", mode), new("dbms", dbmsName), new("tenantId", tenantId), new("targetCount", plan.TargetUserIds.Count),
-            new("expectCount", expectCount), new("targetUserIds", plan.TargetUserIds)]);
+        await RunRowAsync(execute ? "run-start" : "dry-run", ("dbms", dbmsName), ("targetCount", plan.TargetUserIds.Count),
+            ("expectCount", expectCount), ("targetUserIds", plan.TargetUserIds));
 
         var errors = new List<(string Code, string Message)>();
         var fields = new Dictionary<string, object?>
@@ -276,24 +306,36 @@ internal sealed class CliApp(CliEnvironment env)
 
         if (plan.TargetUserIds.Count != expectCount)
         {
-            audit.Write("aborted", [new("reason", "count-mismatch"), new("targetCount", plan.TargetUserIds.Count), new("expectCount", expectCount)]);
+            await RunRowAsync("aborted", ("reason", "count-mismatch"), ("targetCount", plan.TargetUserIds.Count), ("expectCount", expectCount));
             return Fail(output, parsed.Json, "issue", ExitCode.Failure, "CountMismatch",
                 $"The target count is {plan.TargetUserIds.Count}, not {expectCount}. Nothing was written. Run the dry run again and check the targets.");
         }
 
-        var store = env.CreateStore(dbms, writeConnection!);
-        var result = await IssueRunner.RunAsync(plan, store, audit, cancellationToken);
-        audit.Write("run-end", [new("issuedCount", result.Issued.Count), new("skippedCount", result.Skipped.Count),
-            new("failedCount", result.Failed.Count), new("notProcessed", result.NotProcessed), new("interrupted", result.Interrupted),
-            new("issuedUserIds", result.Issued), new("skippedUserIds", result.Skipped), new("failedUserIds", result.Failed)]);
+        var result = await IssueRunner.RunAsync(plan, core!, runId, operatorName, cancellationToken);
+        try
+        {
+            await RunRowAsync("run-end", ("issuedCount", result.Issued.Count), ("skippedCount", result.Skipped.Count),
+                ("failedCount", result.Failed.Count), ("notProcessed", result.NotProcessed), ("interrupted", result.Interrupted),
+                ("issuedUserIds", result.Issued), ("skippedUserIds", result.Skipped), ("failedUserIds", result.Failed));
+        }
+        catch (EvidenceWriteException) when (result.EvidenceStopped)
+        {
+            // 証左が書けないことは、下の AuditFailed で伝える。
+        }
 
         fields["issued"] = result.Issued;
         fields["skipped"] = result.Skipped;
         fields["failed"] = result.Failed;
         fields["notProcessed"] = result.NotProcessed;
         fields["auditLog"] = true;
+        fields["runId"] = runId;
         var exit = ExitCode.Success;
-        if (result.Interrupted)
+        if (result.EvidenceStopped)
+        {
+            exit = ExitCode.Failure;
+            errors.Add(("AuditFailed", $"The evidence log cannot be appended. Stopped. {result.NotProcessed} target(s) were not processed."));
+        }
+        else if (result.Interrupted)
         {
             exit = ExitCode.Interrupted;
             errors.Add(("Interrupted", $"Interrupted. {result.NotProcessed} target(s) were not processed."));
@@ -315,7 +357,7 @@ internal sealed class CliApp(CliEnvironment env)
             return exit;
         }
 
-        output.Info($"Executed by {operatorName}. Method: {AuditLog.Method}.");
+        output.Info($"Executed by {operatorName}. Route: {IssueRunner.Route}. Run: {runId}.");
         PrintPlan(output, plan, dbmsName);
         PrintIds(output, "Issued", result.Issued);
         PrintIds(output, "Skipped (already has a key)", result.Skipped);
@@ -371,6 +413,8 @@ internal sealed class CliApp(CliEnvironment env)
         ExclusionReason.LoginExpired => "loginExpired",
         ExclusionReason.ApiDisabled => "apiDisabled",
         ExclusionReason.RuleDenied => "ruleDenied",
+        ExclusionReason.ContractExpired => "contractExpired",
+        ExclusionReason.ContractApiDisabled => "contractApiDisabled",
         _ => "groupLimitExceeded"
     };
 
@@ -457,7 +501,19 @@ internal sealed class CliApp(CliEnvironment env)
         builder.Append($"  {"--json",-32}Write the result as one JSON object to stdout.\n");
         builder.Append("\nOptions can also be written as -name or /name, and as name=value or name:value.\n");
         builder.Append("\nCredentials are never accepted on the command line. Use the environment variables or stdin.\n");
+        builder.Append($"Set {EnvHmacSecret} ({KeyFingerprint.MinimumSecretBytes * 2} or more hex characters) when --audit-log is given. The audit log is a hash chain\n");
+        builder.Append("(seq, prev, mac) shared with the wrapper's sign-in auto-issue. It keeps only an HMAC fingerprint of each issued key.\n");
         builder.Append("\nExit codes:\n  0 success, 1 failure, 2 usage error, 130 interrupted.\n");
         return builder.ToString();
     }
+}
+
+// 予行で証左だけを書くときの中核のストア。予行は DB へ書かないため、呼ばれたら誤り。
+internal sealed class NoWriteStore : IApiKeyStore
+{
+    public Task<KeyState> ProbeAsync(int tenantId, int userId, CancellationToken cancellationToken) => throw new InvalidOperationException("Dry run.");
+
+    public Task<bool> KeyExistsAsync(string apiKey, CancellationToken cancellationToken) => throw new InvalidOperationException("Dry run.");
+
+    public Task<int> TrySetAsync(int tenantId, int userId, string apiKey, CancellationToken cancellationToken) => throw new InvalidOperationException("Dry run.");
 }

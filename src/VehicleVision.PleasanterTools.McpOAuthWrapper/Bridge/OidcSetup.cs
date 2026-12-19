@@ -12,7 +12,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 // IdP の結果をラッパーの同意へ引き渡す短命の票。数値の ID と使い捨ての値だけで、クレーム・メール・トークンは含めない。
-public sealed record IdpIdentityTicket(int TenantId, int UserId, string Nonce, string Route);
+public sealed record IdpIdentityTicket(int TenantId, int UserId, string Nonce, string Route, string Provider = "", string Binding = "");
 
 public sealed class IdpTicketProtector(IDataProtectionProvider protection)
 {
@@ -39,6 +39,7 @@ public static partial class OidcSetup
 {
     public const string RequestTicketItem = "req";
     public const string CultureItem = "culture";
+    public const string ProviderItem = "idp";
     public const string CompletePath = "/account/oidc/complete";
     public const string TicketIdPrefix = "idp:";
 
@@ -48,16 +49,30 @@ public static partial class OidcSetup
     [GeneratedRegex(@"error: '([a-z_]{1,40})'", RegexOptions.CultureInvariant)]
     private static partial Regex ProtocolError();
 
-    public static void AddOidcLogin(this WebApplicationBuilder builder, BridgeOptions options, bool allowHttp)
+    // Users を 1 行に決める共通の層（OIDC と Windows ログインが使う）。読み取りだけで、利用者は作らない。
+    public static void AddIdpUserResolution(this WebApplicationBuilder builder, BridgeOptions options)
     {
-        var oidc = options.Oidc;
         builder.Services.AddScoped<IPleasanterIdentityStore, PleasanterIdentityStore>();
         builder.Services.AddScoped(provider => new IdpUserResolver(options, provider.GetRequiredService<IPleasanterIdentityStore>(),
             provider.GetRequiredService<IPleasanterUserStore>()));
+    }
+
+    public static void AddOidcLogin(this WebApplicationBuilder builder, BridgeOptions options, bool allowHttp)
+    {
         builder.Services.AddSingleton<IdpTicketProtector>();
+        foreach (var provider in options.IdpProviders().Where(p => p.IsOidc))
+        {
+            AddOidcProvider(builder, options, provider, allowHttp);
+        }
+    }
+
+    private static void AddOidcProvider(WebApplicationBuilder builder, BridgeOptions options, IdpProvider provider, bool allowHttp)
+    {
+        var oidc = provider.Oidc!;
         // 名前の接頭辞: __Host- は Path=/ が必須だが、ハンドラーは Path をコールバックのパス（PathBase を含む）にするため、__Secure- を使う。
-        var cookiePrefix = allowHttp ? "McpBridge.Oidc" : "__Secure-McpBridge.Oidc";
-        builder.Services.AddAuthentication().AddOpenIdConnect(OidcLoginOptions.Scheme, o =>
+        // 追加の IdP は Id を名前に含め、別の IdP の Cookie を流用できないようにする。
+        var cookiePrefix = (allowHttp ? "McpBridge.Oidc" : "__Secure-McpBridge.Oidc") + provider.OidcCookieSuffix;
+        builder.Services.AddAuthentication().AddOpenIdConnect(provider.Scheme, o =>
         {
             o.Authority = oidc.NormalizedAuthority;
             o.ClientId = oidc.ClientId;
@@ -75,9 +90,9 @@ public static partial class OidcSetup
                 o.Scope.Add(scope);
             }
 
-            o.CallbackPath = OidcLoginOptions.CallbackPath;
-            o.SignedOutCallbackPath = "/account/oidc/signed-out";
-            o.RemoteSignOutPath = "/account/oidc/remote-signout";
+            o.CallbackPath = provider.OidcCallbackPath;
+            o.SignedOutCallbackPath = provider.OidcSignedOutPath;
+            o.RemoteSignOutPath = provider.OidcRemoteSignOutPath;
             o.SaveTokens = false;
             o.GetClaimsFromUserInfoEndpoint = false;
             // クレーム名を変換しない（sub が NameIdentifier などに化けると、対応付けの鍵がずれる）。
@@ -128,10 +143,18 @@ public static partial class OidcSetup
                 {
                     // 外部から与えられた Host で戻り先を作らず、設定した Issuer（PathBase を含む公開 URL）から組み立てる。
                     // IdP に登録する URL と一致させる（導入手順に示す）。
-                    context.ProtocolMessage.RedirectUri = CallbackUri(options);
+                    context.ProtocolMessage.RedirectUri = provider.OidcCallbackUri(options);
                     if (oidc.ForceReauthentication)
                     {
                         context.ProtocolMessage.Prompt = "login";
+                    }
+
+                    if (oidc.RequireRecentAuthentication)
+                    {
+                        // max_age=0 は prompt=login と同じ意味（OpenID Connect Core 1.0 の 3.1.2.1）で、max_age を付けると ID トークンに auth_time が必須になる。
+                        // 0 以外にすると、IdP が要求の発行より前の認証を再利用でき、下の検証（要求の発行時刻より後）と矛盾して正当な応答まで拒否するため、0 にする。
+                        context.ProtocolMessage.MaxAge = "0";
+                        context.Properties.Items[OidcAuthTimeRules.IssuedItem] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
                     }
 
                     return Task.CompletedTask;
@@ -150,18 +173,18 @@ public static partial class OidcSetup
                 // IdP が署名鍵を入れ替えた直後は、IdP の応答の鍵 ID がまだ手元の鍵一覧にない。検証の前に 1 回だけ取り直して待ち、
                 // 最初のログインから通す（取り直しは MinimumRefreshMinutes に 1 回までで、IdP の応答に含まれる鍵 ID だけが契機になる）。
                 OnTokenResponseReceived = context => EnsureSigningKeyAsync(context, context.HttpContext.RequestAborted),
-                OnTicketReceived = context => TicketReceivedAsync(context, options),
+                OnTicketReceived = context => TicketReceivedAsync(context, provider),
                 OnRemoteFailure = context =>
                 {
                     context.HandleResponse();
-                    LoggerFor(context.HttpContext).LogInformation("OIDC のログインに失敗しました（IdP {Idp}、分類 {Reason}）。",
-                        oidc.NormalizedAuthority, Classify(context.Failure));
+                    LoggerFor(context.HttpContext).LogInformation("OIDC のログインに失敗しました（IdP {Idp}、ID {ProviderId}、分類 {Reason}）。",
+                        oidc.NormalizedAuthority, provider.Id, Classify(context.Failure));
                     return CompleteAsync(context.HttpContext, context.Properties, null);
                 },
                 OnAccessDenied = context =>
                 {
                     context.HandleResponse();
-                    LoggerFor(context.HttpContext).LogInformation("OIDC のログインが IdP で完了しませんでした（IdP {Idp}、分類 access_denied）。", oidc.NormalizedAuthority);
+                    LoggerFor(context.HttpContext).LogInformation("OIDC のログインが IdP で完了しませんでした（IdP {Idp}、ID {ProviderId}、分類 access_denied）。", oidc.NormalizedAuthority, provider.Id);
                     return CompleteAsync(context.HttpContext, context.Properties, null);
                 },
                 // IdP 起点のログアウト通知は使わない（ラッパーは IdP のセッションを持たない）。
@@ -230,15 +253,53 @@ public static partial class OidcSetup
         return failure.GetType().Name + (idx.Success ? " " + idx.Value : "") + (error.Success ? " error=" + error.Groups[1].Value : "");
     }
 
-    private static async Task TicketReceivedAsync(TicketReceivedContext context, BridgeOptions options)
+    // 配列のクレームは値ごとの複数のクレームとして、文字列のクレームは 1 つのクレームとして届く。どちらも同じ一覧で扱う。
+    private static IReadOnlyList<string> ClaimValues(System.Security.Claims.ClaimsPrincipal principal, string claim, bool verifiedOnly)
+    {
+        if (verifiedOnly && claim == "email" && !string.Equals(principal.FindFirst("email_verified")?.Value, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        return principal.FindAll(claim).Select(c => c.Value).Where(v => v.Length > 0).ToList();
+    }
+
+    private static async Task TicketReceivedAsync(TicketReceivedContext context, IdpProvider provider)
     {
         context.HandleResponse();
-        var oidc = options.Oidc;
+        var oidc = provider.Oidc!;
         var services = context.HttpContext.RequestServices;
         var logger = LoggerFor(context.HttpContext);
         var principal = context.Principal;
-        if (principal is null)
+        // 開始した IdP と応答を受けた IdP が同じことを確かめる（取り違えの防止。state の保護の目的もスキームごとに分かれる）。
+        var started = context.Properties?.Items.TryGetValue(ProviderItem, out var item) == true ? item : null;
+        if (principal is null || (started ?? IdpProvider.LegacyOidcId) != provider.Id || (started is null && !provider.IsLegacy))
         {
+            await CompleteAsync(context.HttpContext, context.Properties, null);
+            return;
+        }
+
+        // 認証の新しさ（#345）。署名検証済みの ID トークンの auth_time だけを使い（UserInfo は取得しない）、属性の許可拒否・Users への対応付け・票の発行より前に評価する。
+        if (oidc.RequireRecentAuthentication)
+        {
+            var authTimes = principal.FindAll("auth_time").Select(c => c.Value).ToList();
+            var issued = context.Properties?.Items.TryGetValue(OidcAuthTimeRules.IssuedItem, out var issuedValue) == true ? issuedValue : null;
+            if (OidcAuthTimeRules.Check(authTimes, issued, TimeSpan.FromSeconds(oidc.ClockSkewSeconds), DateTimeOffset.UtcNow) is { } authTimeReason)
+            {
+                logger.LogInformation("OIDC のログインを拒否しました（IdP {Idp}、ID {ProviderId}、分類 {Reason}）。", oidc.NormalizedAuthority, provider.Id, authTimeReason);
+                await CompleteAsync(context.HttpContext, context.Properties, null);
+                return;
+            }
+        }
+
+        // IdP の属性による許可・拒否（#242）。署名検証済みの ID トークンのクレームだけを使い、Users への対応付けより前に評価する
+        // （拒否された人の Users を読まず、対応付けの成否で拒否の理由が変わらないため）。理由の分類は固定で、クレームの名前・値は残さない。
+        // メールは、許可の規則には email_verified が true のときだけ値として使う（未確認のメールで許可を得させない）。
+        // 拒否の規則には未確認の値も使う（メールが未確認であることで、拒否の規則をすり抜けさせない）。
+        var verdict = oidc.AttributeAccess.Evaluate(claim => ClaimValues(principal, claim, verifiedOnly: false), claim => ClaimValues(principal, claim, verifiedOnly: true), "email");
+        if (IdpAttributeAccessOptions.Reason(verdict) is { } attributeReason)
+        {
+            logger.LogInformation("OIDC のログインを拒否しました（IdP {Idp}、ID {ProviderId}、分類 {Reason}）。", oidc.NormalizedAuthority, provider.Id, attributeReason);
             await CompleteAsync(context.HttpContext, context.Properties, null);
             return;
         }
@@ -247,7 +308,7 @@ public static partial class OidcSetup
         if (oidc.RequireEmailVerified && oidc.MatchClaim == "email"
             && !string.Equals(principal.FindFirst("email_verified")?.Value, "true", StringComparison.OrdinalIgnoreCase))
         {
-            logger.LogInformation("OIDC のログインを拒否しました（IdP {Idp}、分類 メールが未確認）。", oidc.NormalizedAuthority);
+            logger.LogInformation("OIDC のログインを拒否しました（IdP {Idp}、ID {ProviderId}、分類 メールが未確認）。", oidc.NormalizedAuthority, provider.Id);
             await CompleteAsync(context.HttpContext, context.Properties, null);
             return;
         }
@@ -255,16 +316,17 @@ public static partial class OidcSetup
         var result = await services.GetRequiredService<IdpUserResolver>().ResolveAsync(values, oidc.Match, context.HttpContext.RequestAborted);
         if (result.Status != IdpResolveStatus.Success)
         {
-            logger.LogInformation("OIDC のログインを拒否しました（IdP {Idp}、分類 {Reason}）。", oidc.NormalizedAuthority, result.Reason);
+            logger.LogInformation("OIDC のログインを拒否しました（IdP {Idp}、ID {ProviderId}、分類 {Reason}）。", oidc.NormalizedAuthority, provider.Id, result.Reason);
             await CompleteAsync(context.HttpContext, context.Properties, null);
             return;
         }
 
         var user = result.User!;
         var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        await services.GetRequiredService<IBridgeState>().CreateConsentAsync(TicketIdPrefix + nonce, context.HttpContext.RequestAborted);
-        var ticket = services.GetRequiredService<IdpTicketProtector>().Protect(new IdpIdentityTicket(user.TenantId, user.UserId, nonce, "OIDC"));
-        logger.LogInformation("OIDC のログインを確認しました（IdP {Idp}、UserId {UserId}）。", oidc.NormalizedAuthority, user.UserId);
+        await services.GetRequiredService<IBridgeState>().CreateConsentAsync(IdpProvider.TicketMark(provider.Id, nonce), context.HttpContext.RequestAborted);
+        var binding = IdpBinding.Issue(context.HttpContext, nonce, CompletePath, SameSiteMode.Lax);
+        var ticket = services.GetRequiredService<IdpTicketProtector>().Protect(new IdpIdentityTicket(user.TenantId, user.UserId, nonce, "OIDC", provider.Id, binding));
+        logger.LogInformation("OIDC のログインを確認しました（IdP {Idp}、ID {ProviderId}、UserId {UserId}）。", oidc.NormalizedAuthority, provider.Id, user.UserId);
         await CompleteAsync(context.HttpContext, context.Properties, ticket);
     }
 

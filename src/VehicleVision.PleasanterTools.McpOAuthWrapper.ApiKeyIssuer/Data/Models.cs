@@ -2,53 +2,9 @@ using VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer.Data;
 
-/// <summary>対応する DBMS（ラッパーの Rds.json の Dbms と同じ名前）。</summary>
-public enum Dbms
-{
-    SqlServer,
-    PostgreSql,
-    MySql
-}
-
-public static class DbmsNames
-{
-    public const string List = "SQLServer | PostgreSQL | MySQL";
-
-    public static bool TryParse(string? value, out Dbms dbms)
-    {
-        switch (value?.Trim().ToLowerInvariant())
-        {
-            case "sqlserver":
-                dbms = Dbms.SqlServer;
-                return true;
-            case "postgresql":
-                dbms = Dbms.PostgreSql;
-                return true;
-            case "mysql":
-                dbms = Dbms.MySql;
-                return true;
-            default:
-                dbms = default;
-                return false;
-        }
-    }
-
-    public static string Display(Dbms dbms) => dbms switch
-    {
-        Dbms.SqlServer => "SQLServer",
-        Dbms.PostgreSql => "PostgreSQL",
-        _ => "MySQL"
-    };
-
-    public static string Quote(Dbms dbms, string identifier) => dbms switch
-    {
-        Dbms.SqlServer => $"[{identifier}]",
-        Dbms.MySql => $"`{identifier}`",
-        _ => $"\"{identifier}\""
-    };
-}
-
 /// <summary>対象の決定に使う Users の列。API キーの値は読まず、有無だけを持つ。</summary>
+/// <param name="AllowApi">Users.AllowApi（テナントの API 禁止を、この利用者だけ上書きして許す）。</param>
+/// <param name="TimeZone">Users.TimeZone（契約の期限の比較に使う時刻帯）。</param>
 public sealed record UserRow(
     int TenantId,
     int UserId,
@@ -59,7 +15,12 @@ public sealed record UserRow(
     DateTime? LoginExpirationLimit,
     int LoginExpirationPeriod,
     DateTime? LastLoginTime,
-    string? UserSettings);
+    string? UserSettings,
+    bool AllowApi = false,
+    string? TimeZone = null);
+
+/// <summary>API の可否の判定に使う Tenants の列。</summary>
+public sealed record TenantRow(bool DisableApi, string? ContractSettings, DateTime? ContractDeadline);
 
 /// <summary>グループの読み取り結果（テナント内）。</summary>
 /// <param name="Edges">親子関係（GroupChildren）。</param>
@@ -78,14 +39,8 @@ public interface IUserDirectory
 {
     Task<IReadOnlyList<UserRow>> ReadUsersAsync(int tenantId, CancellationToken cancellationToken);
 
-    Task<GroupDirectory> ReadGroupsAsync(int tenantId, CancellationToken cancellationToken);
-}
+    // テナントの行がなければ null（本体と同じく契約なし・期限なし・DisableApi 偽として扱う）。
+    Task<TenantRow?> ReadTenantAsync(int tenantId, CancellationToken cancellationToken);
 
-/// <summary>書き込み用の資格情報で動く部分。更新するのは Users.ApiKey だけ。</summary>
-public interface IApiKeyStore
-{
-    /// <summary>
-    /// ApiKey が空の行だけを更新する。更新したら true、すでにキーがある（または行がない）ときは false。
-    /// </summary>
-    Task<bool> TrySetAsync(int tenantId, int userId, string apiKey, CancellationToken cancellationToken);
+    Task<GroupDirectory> ReadGroupsAsync(int tenantId, CancellationToken cancellationToken);
 }

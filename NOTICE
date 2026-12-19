@@ -62,7 +62,15 @@ Microsoft.AspNetCore.Authentication.OpenIdConnect 10.0.15 — MIT（ASP.NET Core
 https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt
 Microsoft.IdentityModel.Protocols.OpenIdConnect 8.23.0 — MIT（既存の Microsoft.IdentityModel.* と同じ系列。推移的な下限 8.0.1 を直接参照で 8.23.0 に揃えた）
 https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/dev/LICENSE.txt
-SAML は未実装（#255）。部品の候補（Sustainsys.Saml2: MIT、ITfoxtec.Identity.Saml2: BSD-3-Clause。2026-12-01 に NuGet のメタデータで確認）は、採用を決めるまで依存に含めない。
+Windows ログインモード（#314、参照日: 2026-12-17）の直接依存:
+Microsoft.AspNetCore.Authentication.Negotiate 10.0.15 — MIT（ASP.NET Core。NuGet の .nuspec の license 式は MIT。推移的に System.DirectoryServices.Protocols 10.0.15 も MIT）
+https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt
+Kestrel で統合 Windows 認証（Negotiate／Kerberos／NTLM）を受けるために使う。IIS 配下では登録せず、IIS の Windows 認証を使う（このときは追加の依存はない）。
+
+SAML 連携モード（#255、参照日: 2026-12-17）の直接依存:
+ITfoxtec.Identity.Saml2 4.23.1 — BSD-3-Clause（NuGet の .nuspec の license 式は BSD-3-Clause）
+https://github.com/ITfoxtec/ITfoxtec.Identity.Saml2/blob/master/LICENSE
+推移的に Microsoft.IdentityModel.Tokens.Saml 8.23.0・Microsoft.IdentityModel.Xml 8.23.0・System.ServiceModel.Primitives 10.1.0（いずれも MIT）を伴う。SAML 2.0 の XML の署名検証とアサーションの読み取りに使う。ラッパーは前後の規則（署名の必須化・Audience・Destination・InResponseTo・期限・再生の防止・構造の事前検査）を自前で持つ。
 
 推移的な依存の固定（#286、参照日 2026-12-12）:
 Microsoft.Bcl.Cryptography 10.0.16 — MIT（Microsoft.Data.SqlClient と Microsoft.IdentityModel.Tokens が推移的に伴う。脆弱性 GHSA-jhxf-6qff-p2jg の修正版へ固定している）
@@ -92,13 +100,19 @@ Zen Old Mincho・Myrica M（コード用）・Material Symbols は同梱しな�
 API キーの一括発行ツール（src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer、参照日: 2026-11-30。#215）:
 管理者が実行する別プロセスの CLI で、配布 ZIP（scripts/package.ps1）には含めず、NuGet などでも公開しない（今後、公開する場合は、このファイルと ThirdPartyNotices.txt を更新する）。
 直接依存は、上の「アプリの直接依存」と同じ版の Npgsql（PostgreSQL License）・MySqlConnector（MIT）・Microsoft.Data.SqlClient（MIT。推移的に SNI.runtime を伴う）だけで、新しい依存は足していない。
-許可・拒否リストの評価部品（...AccessRules）は外部への依存を持たない。引数の解析・出力・補完は、DesignReference の CLI の共通定義に合わせた自前の実装で、Core.Cli などの外部パッケージは使っていない。
+許可・拒否リストの評価部品（...AccessRules）は、当社の共通部品 Core.Security だけに依存する（下の「許可・拒否リストの評価（#315）」）。引数の解析・出力・補完は、DesignReference の CLI の共通定義に合わせた自前の実装で、Core.Cli などの外部パッケージは使っていない。
 Pleasanter 本体のコードは取り込んでいない（形式と挙動を参照ソースで確認しただけ）。
 
 ログイン再利用モード（PleasanterSession）の直接依存（#283、参照日: 2026-12-16）:
-VehicleVision.PleasanterTools.SessionLink 0.6.0 — 当社の共通部品（Copyright (C) PMC Co., Ltd. IT Solution Div.。LGPL-3.0-or-later OR AGPL-3.0-or-later OR LicenseRef-PMC-Commercial）
+VehicleVision.PleasanterTools.SessionLink 0.7.0 — 当社の共通部品（Copyright (C) PMC Co., Ltd. IT Solution Div.。LGPL-3.0-or-later OR AGPL-3.0-or-later OR LicenseRef-PMC-Commercial）
 https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink
-LICENSING.md の「当社の共通部品との組み合わせ」のとおり、ラッパーと一体として扱い、ラッパーの利用条件（AGPL または商用ライセンス）で提供する。外部への依存は持たない。
+LICENSING.md の SessionLink の例外の節と「当社の共通部品との組み合わせ」のとおり、ラッパーと一体として扱い、ラッパーの利用条件（AGPL または商用ライセンス）で提供する。外部への依存は持たない。
+
+許可・拒否リストの評価（#315）と Windows ログイン名の規則（#316）の直接依存（参照日: 2026-12-17）:
+VehicleVision.PleasanterTools.Core.Security 0.8.0 — 当社の共通部品（Copyright (C) PMC Co., Ltd. IT Solution Div.。AGPL-3.0-or-later OR LicenseRef-PMC-Commercial）
+https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.Core
+LICENSING.md の Core.Security の例外の節と「当社の共通部品との組み合わせ」のとおり、ラッパーと一体として扱い、ラッパーの利用条件（AGPL または商用ライセンス）で提供する。外部への依存は持たない。
+ラッパー本体と評価部品（...AccessRules）が参照し、一括発行ツールも評価部品を通じて同じ版を使う。
 
 テスト用の直接依存（配布する Web アプリには含めない）:
 Microsoft.AspNetCore.Mvc.Testing — MIT（上記 ASP.NET Core）

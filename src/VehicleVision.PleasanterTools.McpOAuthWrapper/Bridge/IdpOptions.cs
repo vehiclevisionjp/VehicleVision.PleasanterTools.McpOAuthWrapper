@@ -18,12 +18,28 @@ public sealed class IdpMatchOptions
     // 値がメールアドレス形式のとき、@ より前だけを使う（user@example.com → user）。既定は無効。
     // ドメインを捨てるため、別ドメインの同名の利用者と区別できない。IdP が単一の組織のものである場合にだけ使う。
     public bool StripEmailDomain { get; set; }
+    // 照合する値の先頭に付ける接頭辞（例 corp-a:）。IdP の値（StripEmailDomain の後）へ付けた「接頭辞 + 値」を Users の列と照合し、接頭辞のない値は照合しない。
+    // 複数の IdP（IdentityProviders）が同じ列で照合するとき、別の IdP の同じ値の人と取り違えないための名前空間。既定は空（接頭辞なし）。
+    public string ValuePrefix { get; set; } = "";
+    // 複数の IdP が同じ列で照合するのを、接頭辞なしで許す明示の同意。既定 false。
+    // 同じ列を使うすべての IdP が true のときだけ成り立つ（IdP 同士が同じ名前空間の値を返すと、管理者が確かめた場合に限る。例: 新旧の IdP の併用）。
+    public bool AllowSharedColumn { get; set; }
 
     internal void Validate(string prefix)
     {
         if (!Column.Equals(LoginIdColumn, StringComparison.Ordinal) && !Column.Equals(ScimExternalIdColumn, StringComparison.Ordinal))
         {
             throw new InvalidOperationException($"{prefix}:Column は LoginId または ScimExternalId を指定してください。");
+        }
+
+        if (ValuePrefix.Length > 64 || ValuePrefix.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)))
+        {
+            throw new InvalidOperationException($"{prefix}:ValuePrefix は 64 文字以内で、空白・制御文字を含めないでください。");
+        }
+
+        if (AllowSharedColumn && ValuePrefix.Length > 0)
+        {
+            throw new InvalidOperationException($"{prefix}:AllowSharedColumn と ValuePrefix は同時に指定できません（接頭辞で分けるか、同じ値の空間を共有するかのどちらかです）。");
         }
     }
 }
@@ -44,6 +60,8 @@ public sealed partial class OidcLoginOptions
     public IdpMatchOptions Match { get; set; } = new();
     // MatchClaim が email のとき、email_verified が true であることを要求する（既定 true）。
     public bool RequireEmailVerified { get; set; } = true;
+    // ID トークンのクレームによる許可・拒否（#242）。この IdP の規則だけが、この IdP の応答に当たる。既定は規則なし（現状と同じ）。
+    public IdpAttributeAccessOptions AttributeAccess { get; set; } = new();
     // ログイン画面のボタンに出す名前。空なら既定の文言。
     public string DisplayName { get; set; } = "";
     // IdP との通信（メタデータ・鍵・トークン）のタイムアウト（秒）。
@@ -59,6 +77,10 @@ public sealed partial class OidcLoginOptions
     public string CaCertificatePath { get; set; } = "";
     // true なら IdP へ prompt=login を付け、IdP のセッションがあっても再認証させる。
     public bool ForceReauthentication { get; set; }
+    // true なら、認可要求に max_age=0 を付け、ID トークンの auth_time が、このラッパーが認可要求を出した時刻（から ClockSkewSeconds を引いた時刻）より
+    // 後であることを求める（古い認証をそのまま返す IdP を拒否する。#345）。ForceReauthentication が true であることが前提。既定は無効（検証せず、認可要求も変えない）。
+    // 実在の IdP が再認証を守って auth_time を返すかは未確認のため、返さない IdP では、有効にするとログインできなくなる。
+    public bool RequireRecentAuthentication { get; set; }
 
     internal const string Scheme = "WrapperOidc";
     internal const string CallbackPath = "/account/oidc/callback";
@@ -72,6 +94,9 @@ public sealed partial class OidcLoginOptions
     internal string[] RequestedScopes => ["openid", .. Scopes.Where(s => s != "openid")];
 
     internal string NormalizedAuthority => Authority.TrimEnd('/');
+
+    // 旧来の単一の Oidc セクションが使われているか（IdentityProviders と併用するとき、空のままなら使わない）。
+    internal bool IsConfigured => Authority.Length > 0 || ClientId.Length > 0 || ClientSecret.Length > 0;
 
     internal void Validate(bool allowHttp)
     {
@@ -117,6 +142,12 @@ public sealed partial class OidcLoginOptions
             throw new InvalidOperationException("Oidc の CaCertificatePath のファイルが見つかりません。");
         }
 
+        if (RequireRecentAuthentication && !ForceReauthentication)
+        {
+            throw new InvalidOperationException("Oidc:RequireRecentAuthentication を使うには Oidc:ForceReauthentication を true にしてください（prompt=login を送らないと、IdP は正当に既存のセッションを再利用するため、常に拒否されます）。");
+        }
+
         Match.Validate("Oidc:Match");
+        AttributeAccess.Validate("Oidc:AttributeAccess", ClaimName(), "email");
     }
 }

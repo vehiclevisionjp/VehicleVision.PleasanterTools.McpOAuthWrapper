@@ -1,4 +1,5 @@
 using VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules;
+using VehicleVision.PleasanterTools.SessionLink;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
@@ -9,9 +10,8 @@ public sealed class BridgeOptions
     public string PleasanterUrl { get; set; } = "https://localhost/";
     public int TenantId { get; set; } = 1;
     public string DatabaseTimeZoneId { get; set; } = "UTC";
+    [System.Text.Json.Serialization.JsonIgnore]
     public DateTime DatabaseNow => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(DatabaseTimeZoneId));
-    // 共通キーも値は保存せず、Users の所有者 ID だけを設定する。
-    public int? SharedApiKeyUserId { get; set; }
     public string StateStore { get; set; } = "Sqlite";
     public string KvsConnectionString { get; set; } = "";
     public string KvsKeyPrefix { get; set; } = "pleasanter-mcp-oauth";
@@ -43,13 +43,20 @@ public sealed class BridgeOptions
     public List<string> TrustedProxyNetworks { get; set; } = [];
     // 転送ヘッダーを右（直近のプロキシ）から辿る最大の段数。既定の 1 は従来と同じ。信頼外のアドレスに当たった時点で止まる。
     public int ForwardLimit { get; set; } = 1;
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesTrustedProxy => TrustedProxyAddresses.Count > 0 || TrustedProxyNetworks.Count > 0;
     public List<string> AllowedOrigins { get; set; } = [];
+    // ブラウザ上の MCP クライアント向けに CORS の応答ヘッダーとプリフライトへの応答を返す（#392）。許可する Origin は AllowedOrigins。
+    public bool EnableCors { get; set; }
     public List<OAuthClient> Clients { get; set; } = [];
     public List<string> AllowedRedirectUris { get; set; } = [];
     public bool AllowDynamicClientRegistration { get; set; }
     // 動的登録で作るクライアントの上限。同じ名前と redirect URI は同じクライアントを返す。
     public int MaxDynamicClients { get; set; } = 100;
+    // アクセストークンの有効分数（1～1440）。失効・無効化は有効期間によらず次の MCP リクエストで効く。
+    public int AccessTokenMinutes { get; set; } = 15;
+    // リフレッシュトークンの有効日数（1～90）。
+    public int RefreshTokenDays { get; set; } = 1;
 
     // 有効にするログインモード（ApiKey／PleasanterSession）。未指定は ApiKey だけ。
     // 設定の結合は既定値へ追記されるため、既定を持たせず、読み取り側で補う。
@@ -59,24 +66,83 @@ public sealed class BridgeOptions
     public PasswordLoginOptions PasswordLogin { get; set; } = new();
     // 許可・拒否リスト（#213）。テナント・組織・グループ・利用者の ID で、ラッパーへ入れる人を許可または拒否する。
     // 許可が未設定なら全員を許可し、拒否が許可に勝つ。全ログインモード共通。
-    public BridgeAccessRulesOptions AccessRules { get; set; } = new();
+    public BridgeAccessRulesOptions ConnectionAccess { get; set; } = new();
     // IdP 連携モード（OIDC。#214）の設定。LoginModes に Oidc を含めたときだけ使う。
     public OidcLoginOptions Oidc { get; set; } = new();
+    // Windows ログインモード（統合 Windows 認証。#314）の設定。LoginModes に Windows を含めたときだけ使う。
+    public WindowsLoginOptions Windows { get; set; } = new();
+    // API キーモードの 2 段階目（Pleasanter 登録済みの TOTP。#298）。既定は無効。
+    public TotpOptions Totp { get; set; } = new();
+    // SAML 連携ログインモード（#255）の設定。LoginModes に Saml を含めたときだけ使う。
+    public SamlLoginOptions Saml { get; set; } = new();
+    // 追加の IdP の一覧（#297）。IdP 連携（Oidc・Saml）を複数登録するときに使う。単一の Oidc・Saml は、そのまま読める（URL も変わらない）。
+    // LoginModes に、使う Protocol（Oidc または Saml）を含めたときだけ有効。
+    public List<IdentityProviderOptions> IdentityProviders { get; set; } = [];
     // MCP 通信の流量制限（#250）。既定は無効。
     public McpRateLimitOptions McpRateLimit { get; set; } = new();
     public BridgeAdminOptions Admin { get; set; } = new();
+    // ログイン中の API キーの自動発行（規約 7 の特例 2(c)、#388）。既定は無効。
+    public AutoIssueApiKeyOptions AutoIssueApiKey { get; set; } = new();
     public List<McpToolSetOptions> ToolSets { get; set; } = [];
 
     public const string ApiKeyMode = "ApiKey";
     public const string PleasanterSessionMode = "PleasanterSession";
-    public const string PasswordMode = "Password";
+    // 名前に Password を含めない（CodeQL が、ログインモードの名前を機密情報と誤検知するため。#328）。設定に書く値は "Password" のまま。
+    public const string IdPassMode = "Password";
     public const string OidcMode = "Oidc";
+    public const string WindowsMode = "Windows";
+    public const string SamlMode = "Saml";
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesApiKeyLogin => LoginModes.Count == 0 || LoginModes.Contains(ApiKeyMode, StringComparer.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesPleasanterSessionLogin => LoginModes.Contains(PleasanterSessionMode, StringComparer.OrdinalIgnoreCase);
-    public bool UsesPasswordLogin => LoginModes.Contains(PasswordMode, StringComparer.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesPasswordLogin => LoginModes.Contains(IdPassMode, StringComparer.OrdinalIgnoreCase);
+    // ID／パスワードモードの 2 段階目（#239）が有効か。Password を LoginModes に含めたときだけ意味を持つ。
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool PasswordTotpEnabled => UsesPasswordLogin && PasswordLogin.Totp.Enabled;
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesOidcLogin => LoginModes.Contains(OidcMode, StringComparer.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesWindowsLogin => LoginModes.Contains(WindowsMode, StringComparer.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesSamlLogin => LoginModes.Contains(SamlMode, StringComparer.OrdinalIgnoreCase);
+
+    // 有効な IdP（OIDC・SAML）を、画面に並べる順（旧来の Oidc、旧来の Saml、IdentityProviders の順）で返す。
+    // 旧来の Oidc・Saml は、IdentityProviders に同じプロトコルがあり、かつ旧来の設定が空のときだけ使わない
+    // （併用しないなら従来どおり必ず使い、設定漏れは起動時に拒否する）。
+    public IReadOnlyList<IdpProvider> IdpProviders()
+    {
+        var providers = new List<IdpProvider>();
+        if (UsesOidcLogin && (Oidc.IsConfigured || !IdentityProviders.Any(p => p.Protocol == OidcMode)))
+        {
+            providers.Add(new IdpProvider(IdpProvider.LegacyOidcId, OidcMode, Oidc.DisplayName, true, Oidc, null));
+        }
+
+        if (UsesSamlLogin && (Saml.IsConfigured || !IdentityProviders.Any(p => p.Protocol == SamlMode)))
+        {
+            providers.Add(new IdpProvider(IdpProvider.LegacySamlId, SamlMode, Saml.DisplayName, true, null, Saml));
+        }
+
+        foreach (var entry in IdentityProviders)
+        {
+            if (entry.Protocol == OidcMode && UsesOidcLogin && entry.Oidc is { } oidc)
+            {
+                oidc.DisplayName = entry.DisplayName;
+                providers.Add(new IdpProvider(entry.Id, OidcMode, entry.DisplayName, false, oidc, null));
+            }
+            else if (entry.Protocol == SamlMode && UsesSamlLogin && entry.Saml is { } saml)
+            {
+                saml.DisplayName = entry.DisplayName;
+                providers.Add(new IdpProvider(entry.Id, SamlMode, entry.DisplayName, false, null, saml));
+            }
+        }
+
+        return providers;
+    }
     // 利用者へ見せるリンクと表示用の接続先。内部の経路を PleasanterUrl に指定した構成では PublicUrl を使う。
+    [System.Text.Json.Serialization.JsonIgnore]
     public string PleasanterDisplayUrl => string.IsNullOrWhiteSpace(PleasanterSession.PublicUrl) ? PleasanterUrl : PleasanterSession.PublicUrl;
 
     // Issuer のパス（例 https://example.com/wrapper/）を許可する。IIS のサブアプリ・App Service の仮想アプリケーション・
@@ -84,6 +150,7 @@ public sealed class BridgeOptions
     public bool AllowIssuerSubPath { get; set; }
 
     // Issuer のパス部分（末尾の / なし。ルートなら空）。起動時の検証後に使う。
+    [System.Text.Json.Serialization.JsonIgnore]
     public string PathBase => new Uri(Issuer).AbsolutePath.TrimEnd('/');
 
     // ラッパーの公開 MCP エンドポイントのパス（Issuer のサブパスからの相対）。既定は /mcp。
@@ -93,6 +160,7 @@ public sealed class BridgeOptions
 
     public bool EnableSse { get; set; } = true;
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public string Resource => new Uri(new Uri(Issuer), McpPath.TrimStart('/')).AbsoluteUri;
 }
 
@@ -150,6 +218,11 @@ public sealed class PleasanterSessionOptions
     // 規約 7 の特例 2(b)（#221）。API キーが未発行の利用者が、確認画面で明示して実行したときだけ、本体の createapikey を
     // 利用者の Cookie で呼ぶ。既定は無効。既存のキーがある利用者には呼ばない。
     public bool AllowCreateApiKey { get; set; }
+    public LoginPolicyRules? LoginPolicy { get; set; }
+    public bool RequireTenantManager { get; set; }
+    public bool TenantManagerOrLoginPolicy { get; set; }
+    public int PrivilegedTenantId { get; set; }
+    public List<string> PrivilegedUsers { get; set; } = [];
 }
 
 public sealed class CloudCertificateOptions
@@ -167,6 +240,18 @@ public sealed class OAuthClient
     public string ClientId { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public List<string> RedirectUris { get; set; } = [];
+
+    // public（既定。PKCE だけ）か confidential（PKCE に加えてクライアントシークレットで認証する）。大文字小文字は区別しない。
+    public string ClientType { get; set; } = PublicType;
+
+    // confidential のシークレット。General.json に書かず、環境変数 MCP_GENERAL_Clients__{番号}__ClientSecret だけで渡す（書くと起動しない）。
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string ClientSecret { get; set; } = "";
+
+    public const string PublicType = "public";
+    public const string ConfidentialType = "confidential";
+
+    internal bool IsConfidential => (ClientType ?? "").Trim().Equals(ConfidentialType, StringComparison.OrdinalIgnoreCase);
 }
 
 // App_Data/Parameters/Rds.json は本体と同じフラットなレイアウト。
@@ -178,5 +263,7 @@ public sealed class RdsOptions
     // 任意。ID／パスワードモードが Users の Password などを読むための、別の読み取り専用の接続文字列。
     // 未設定なら UserConnectionString を使う。設定すると、ほかのモードの接続（UserConnectionString）に Password 列の権限を与えずに済む。
     public string PasswordConnectionString { get; set; } = "";
+    // 任意。TOTP の 2 段階目が Users の SecretKey などを読むための、別の読み取り専用の接続文字列。未設定なら UserConnectionString を使う。
+    public string TotpConnectionString { get; set; } = "";
     public int SqlCommandTimeOut { get; set; } = 30;
 }

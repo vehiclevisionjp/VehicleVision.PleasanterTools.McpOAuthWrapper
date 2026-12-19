@@ -18,6 +18,7 @@ try {
         $names += $name
         $env:SMOKE_ADMIN_PASSWORD = 'Vv1!' + [Guid]::NewGuid().ToString('N')
         $env:SMOKE_READER_PASSWORD = 'Vv2!' + [Guid]::NewGuid().ToString('N')
+        $env:SMOKE_ISSUER_PASSWORD = 'Vv3!' + [Guid]::NewGuid().ToString('N')
         $envFile = Join-Path $taskRoot ($case.Dbms + '.env')
         @($case.UserVariable + '=' + $env:SMOKE_ADMIN_PASSWORD) + $case.Extra | Set-Content -LiteralPath $envFile -Encoding utf8NoBOM
         docker run -d --name $name --env-file $envFile -p "127.0.0.1::$($case.Port)" $case.Image | Out-Null
@@ -30,7 +31,7 @@ try {
     }
 } finally {
     foreach($name in $names) { docker rm -f $name 2>$null | Out-Null }
-    Remove-Item Env:SMOKE_ADMIN_PASSWORD,Env:SMOKE_READER_PASSWORD,Env:SMOKE_PORT -ErrorAction SilentlyContinue
+    Remove-Item Env:SMOKE_ADMIN_PASSWORD,Env:SMOKE_READER_PASSWORD,Env:SMOKE_ISSUER_PASSWORD,Env:SMOKE_PORT -ErrorAction SilentlyContinue
     $resolved = [IO.Path]::GetFullPath($taskRoot)
     if(!$resolved.StartsWith([IO.Path]::GetFullPath((Join-Path $repoRoot 'temp')) + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw '削除対象が一時領域の外です。' }
     Remove-Item -LiteralPath $resolved -Recurse -Force

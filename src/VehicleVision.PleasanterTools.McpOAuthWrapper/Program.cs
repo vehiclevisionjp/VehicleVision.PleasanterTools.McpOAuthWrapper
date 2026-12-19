@@ -14,13 +14,29 @@ builder.Services.AddHealthChecks();
 var general = new ConfigurationBuilder().SetBasePath(builder.Environment.ContentRootPath)
     .AddJsonFile("App_Data/Parameters/General.json", optional: true)
     .AddEnvironmentVariables("MCP_GENERAL_").Build();
-var bridge = general.Get<BridgeOptions>() ?? new();
+var bridge = BridgeOptionsLoader.Load(general);
 if (bridge.Enabled)
 {
     AccessRulesConfigCheck.Validate(general);
+    LegacyAccessRulesConfigCheck.Validate(general);
+    SharedApiKeyConfigCheck.Validate(general);
     OidcConfigCheck.Validate(general);
+    IdentityProvidersConfigCheck.Validate(general);
+    IdpAttributeAccessConfigCheck.ValidateScope(general);
+    WindowsLoginConfigCheck.Validate(general);
+    TotpConfigCheck.Validate(general);
+    SamlConfigCheck.Validate(general);
     McpRateLimitConfigCheck.Validate(general);
     TrustedProxySettings.ValidateRaw(general);
+    GeneralConfigCheck.Validate(general);
+    PasswordLoginConfigCheck.Validate(general);
+    PleasanterSessionConfigCheck.Validate(general);
+    AdminConfigCheck.Validate(general);
+    // 秘密（自動発行の書き込み用の接続文字列・HMAC の秘密、クライアントシークレット）が General.json に書かれていないかを、ファイルだけの設定で確かめる。
+    var fileOnly = new ConfigurationBuilder().SetBasePath(builder.Environment.ContentRootPath)
+        .AddJsonFile("App_Data/Parameters/General.json", optional: true).Build();
+    AutoIssueApiKeyConfigCheck.Validate(general, fileOnly);
+    GeneralConfigCheck.ValidateSecretsNotInFile(fileOnly);
     builder.AddBridge(bridge);
 }
 
@@ -66,16 +82,13 @@ else
         // 外部から与えられた Host で OAuth の URL を構成しない。
         var issuer = new Uri(bridge.Issuer);
         // 上位ホストが PathBase/Path を復元した後でも、MCP の 401 に探索先を返す。
-        var isMcpPath = string.Equals(
-            (context.Request.Path.Value ?? "").TrimEnd('/'), bridge.McpPath.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+        var isMcpPath = CorsSupport.IsMcpPath(context.Request.Path, bridge);
         if (isMcpPath && context.Request.Query.ContainsKey("access_token"))
         {
             context.Response.StatusCode = 400;
             return;
         }
-        if (isMcpPath && context.Request.Headers.TryGetValue("Origin", out var origin)
-            && (origin.Count != 1 || (origin.ToString() != issuer.GetLeftPart(UriPartial.Authority)
-                && !bridge.AllowedOrigins.Contains(origin.ToString(), StringComparer.Ordinal))))
+        if (isMcpPath && context.Request.Headers.TryGetValue("Origin", out var origin) && !CorsSupport.IsAllowedOrigin(origin, bridge))
         {
             context.Response.StatusCode = 403;
             return;
@@ -84,6 +97,26 @@ else
             (!string.Equals(context.Request.Host.Value, issuer.Authority, StringComparison.OrdinalIgnoreCase)
              || context.Request.Scheme != issuer.Scheme))
         { context.Response.StatusCode = 400; return; }
+        // CORS（#392）。プリフライトは認証・レート制限より前に、ここで応答して終える。
+        var corsOrigin = "";
+        if (bridge.EnableCors && CorsSupport.IsTarget(context.Request.Path, bridge))
+        {
+            if (CorsSupport.IsPreflight(context.Request))
+            {
+                if (!CorsSupport.WritePreflight(context, bridge))
+                {
+                    app.Logger.LogDebug("許可しない Origin からの CORS のプリフライトを拒否しました（Origin: {Origin}）。",
+                        CorsSupport.ForLog(context.Request.Headers.Origin));
+                }
+
+                return;
+            }
+
+            if (context.Request.Headers.TryGetValue("Origin", out var requestOrigin) && CorsSupport.IsAllowedOrigin(requestOrigin, bridge))
+            {
+                corsOrigin = requestOrigin.ToString();
+            }
+        }
         // パスワードは、ラッパーのログイン画面の POST だけで受ける。OAuth のエンドポイントへ送られた場合は、処理せず拒否する（規約 7 の特例 1）。
         if (context.Request.Path.StartsWithSegments("/connect")
             && (context.Request.Query.ContainsKey("password")
@@ -98,6 +131,12 @@ else
             if (context.Response.StatusCode == 401 && isMcpPath)
             {
                 context.Response.Headers.WWWAuthenticate = $"Bearer resource_metadata=\"{new Uri(new Uri(bridge.Issuer), ".well-known/oauth-protected-resource")}\", scope=\"mcp\"";
+            }
+
+            // 例外処理などで応答ヘッダーが消されても付くよう、送信の直前に付ける。
+            if (corsOrigin.Length > 0)
+            {
+                CorsSupport.AddResponseHeaders(context.Response, corsOrigin);
             }
 
             return Task.CompletedTask;

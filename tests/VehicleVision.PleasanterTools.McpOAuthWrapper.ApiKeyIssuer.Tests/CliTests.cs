@@ -84,13 +84,16 @@ public sealed class CliTests
 
         Assert.DoesNotContain("WRITE-SECRET", everything);
         Assert.DoesNotContain("READ-SECRET", everything);
+        // 証左はログイン中の自動発行と同じ連鎖（seq・prev・mac）。1 件ごとに attempt と result の 2 行。
         var lines = h.AuditText.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.All(lines, l => Assert.Contains("\"method\":\"bulk-issue-tool\"", l));
-        Assert.All(lines, l => Assert.Contains("\"operator\":\"tester\"", l));
+        Assert.All(lines, l => Assert.Contains("\"route\":\"admin_tool\"", l));
+        Assert.All(lines, l => Assert.Contains("\"actor\":\"tester\"", l));
         Assert.Contains("\"event\":\"run-start\"", lines[0]);
-        Assert.Contains("\"time\":\"2026-11-30T12:00:00Z\"", lines[0]);
-        Assert.Contains("\"event\":\"issued\"", h.AuditText);
+        Assert.Contains("\"time\":\"2026-11-30T12:00:00.0000000Z\"", lines[0]);
+        Assert.Equal(2, lines.Count(l => l.Contains("\"phase\":\"attempt\"")));
+        Assert.Equal(2, lines.Count(l => l.Contains("\"outcome\":\"Issued\"")));
         Assert.Contains("\"event\":\"run-end\"", lines[^1]);
+        Assert.Null(ApiKeyIssuance.EvidenceLog.Verify(h.AuditPath, HmacSecret));
         Assert.True(IsAscii(h.AuditText));
     }
 
@@ -105,7 +108,49 @@ public sealed class CliTests
         Assert.Equal(0, exit);
         Assert.Equal([1], ((FakeStore)h.Store).Written.Select(w => w.UserId));
         Assert.Contains("Skipped (already has a key): 1", h.Stdout.ToString());
-        Assert.Contains("\"event\":\"skipped\"", h.AuditText);
+        Assert.Contains("\"outcome\":\"AlreadyIssued\"", h.AuditText);
+    }
+
+    [Fact]
+    public async Task 発行したキーのフィンガープリントを監査に残す()
+    {
+        using var h = Standard();
+        h.Variables[WriteVariable] = "Server=write-secret";
+        const string secretHex = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+        h.Variables["APIKEY_ISSUER_HMAC_SECRET_HEX"] = secretHex;
+        var exit = await h.RunAsync(h.Issue("--execute", "--expect-count", "2", "--audit-log", h.AuditPath));
+        Assert.Equal(0, exit);
+        var secret = Convert.FromHexString(secretHex);
+        foreach (var (userId, key) in ((FakeStore)h.Store).Written)
+        {
+            var line = h.AuditText.Split('\n').Single(l => l.Contains("\"outcome\":\"Issued\"") && l.Contains($"\"userId\":{userId},"));
+            Assert.Contains($"\"fingerprint\":\"{KeyFingerprint.Compute(secret, key)}\"", line);
+            Assert.DoesNotContain(key, h.AuditText);
+        }
+
+        Assert.DoesNotContain(secretHex, h.Stdout + h.Stderr.ToString() + h.AuditText);
+    }
+
+    [Fact]
+    public async Task 監査ログには秘密が必須で無ければ使い方の誤りで何も書かない()
+    {
+        using var h = Standard();
+        h.Variables[WriteVariable] = "Server=write-secret";
+        h.Variables.Remove("APIKEY_ISSUER_HMAC_SECRET_HEX");
+        Assert.Equal(2, await h.RunAsync(h.Issue("--execute", "--expect-count", "2", "--audit-log", h.AuditPath)));
+        Assert.Equal(0, h.Store.Calls);
+        Assert.False(File.Exists(h.AuditPath));
+    }
+
+    [Fact]
+    public async Task 短い秘密は使い方の誤りで何も書かない()
+    {
+        using var h = Standard();
+        h.Variables[WriteVariable] = "Server=write-secret";
+        h.Variables["APIKEY_ISSUER_HMAC_SECRET_HEX"] = "abcd";
+        Assert.Equal(2, await h.RunAsync(h.Issue("--execute", "--expect-count", "2", "--audit-log", h.AuditPath)));
+        Assert.Equal(0, h.Store.Calls);
+        Assert.DoesNotContain("abcd", h.Stderr.ToString());
     }
 
     [Fact]
@@ -159,14 +204,16 @@ public sealed class CliTests
             User(1), User(2, hasKey: true), User(3, disabled: true), User(4, lockout: true),
             User(5, expiry: past), User(6, period: 30, last: new DateTime(2026, 10, 1)),
             User(7, settings: "{\"DisableApi\":true}"), User(8, settings: "{\"DisableApi\":false}"),
-            User(9, settings: "not json"), User(10), User(11, period: 30, last: new DateTime(2026, 11, 25))
+            User(9, settings: "not json"), User(10), User(11, period: 30, last: new DateTime(2026, 11, 25)),
+            User(12, settings: "{\"DisableApi\":\"true\"}")
         };
-        using var h = new CliHarness(users, "{ \"TenantId\": 1, \"AccessRules\": { \"Deny\": { \"UserIds\": [10] } } }");
+        using var h = new CliHarness(users, "{ \"TenantId\": 1, \"ConnectionAccess\": { \"Deny\": { \"UserIds\": [10] } } }");
         var exit = await h.RunAsync(h.Issue("--json"));
         Assert.Equal(0, exit);
         using var json = JsonDocument.Parse(h.Stdout.ToString());
         var root = json.RootElement;
-        Assert.Equal([1, 8, 11], root.GetProperty("targetUserIds").EnumerateArray().Select(e => e.GetInt32()));
+        // 壊れた UserSettings は本体と同じく既定値（禁止しない）として扱う（#388）。
+        Assert.Equal([1, 8, 9, 11], root.GetProperty("targetUserIds").EnumerateArray().Select(e => e.GetInt32()));
         var excluded = root.GetProperty("excluded");
         Assert.Equal(1, excluded.GetProperty("hasApiKey").GetInt32());
         Assert.Equal(1, excluded.GetProperty("disabled").GetInt32());
@@ -174,7 +221,43 @@ public sealed class CliTests
         Assert.Equal(2, excluded.GetProperty("loginExpired").GetInt32());
         Assert.Equal(2, excluded.GetProperty("apiDisabled").GetInt32());
         Assert.Equal(1, excluded.GetProperty("ruleDenied").GetInt32());
-        Assert.Equal(11, root.GetProperty("totalUsers").GetInt32());
+        Assert.Equal(12, root.GetProperty("totalUsers").GetInt32());
+    }
+
+    [Fact]
+    public async Task テナントのAPI禁止は利用者のAllowApiで上書きでき契約とテナントの行も確かめる()
+    {
+        var users = new[] { User(1), User(2, allowApi: true) };
+        using var h = new CliHarness(users);
+        h.Directory.Tenant = new TenantRow(true, null, null);
+        Assert.Equal(0, await h.RunAsync(h.Issue("--json")));
+        using (var json = JsonDocument.Parse(h.Stdout.ToString()))
+        {
+            Assert.Equal([2], json.RootElement.GetProperty("targetUserIds").EnumerateArray().Select(e => e.GetInt32()));
+            Assert.Equal(1, json.RootElement.GetProperty("excluded").GetProperty("apiDisabled").GetInt32());
+        }
+
+        foreach (var (tenant, name) in new[] { (new TenantRow(false, "{\"Api\":false}", null), "contractApiDisabled"),
+            (new TenantRow(false, null, new DateTime(2026, 1, 1)), "contractExpired") })
+        {
+            using var other = new CliHarness(users);
+            other.Directory.Tenant = tenant;
+            Assert.Equal(0, await other.RunAsync(other.Issue("--json")));
+            using var json = JsonDocument.Parse(other.Stdout.ToString());
+            Assert.Empty(json.RootElement.GetProperty("targetUserIds").EnumerateArray());
+            Assert.Equal(2, json.RootElement.GetProperty("excluded").GetProperty(name).GetInt32());
+        }
+    }
+
+    [Fact]
+    public async Task テナントの行がない既定テナントの利用者も発行の対象になる()
+    {
+        using var h = new CliHarness([User(1), User(2, allowApi: true)]);
+        h.Directory.Tenant = null;
+        Assert.Equal(0, await h.RunAsync(h.Issue("--json")));
+        using var json = JsonDocument.Parse(h.Stdout.ToString());
+        Assert.Equal([1, 2], json.RootElement.GetProperty("targetUserIds").EnumerateArray().Select(e => e.GetInt32()));
+        Assert.False(json.RootElement.GetProperty("excluded").TryGetProperty("tenantNotFound", out _));
     }
 
     [Fact]
@@ -182,7 +265,7 @@ public sealed class CliTests
     {
         var users = new[] { User(1, dept: 5), User(2, dept: 5), User(3, dept: 6), User(4) };
         using var h = new CliHarness(users,
-            "{ \"TenantId\": 1, \"AccessRules\": { \"Allow\": { \"DeptIds\": [5] }, \"Deny\": { \"UserIds\": [2] } } }");
+            "{ \"TenantId\": 1, \"ConnectionAccess\": { \"Allow\": { \"DeptIds\": [5] }, \"Deny\": { \"UserIds\": [2] } } }");
         Assert.Equal(0, await h.RunAsync(h.Issue("--json")));
         using var json = JsonDocument.Parse(h.Stdout.ToString());
         Assert.Equal([1], json.RootElement.GetProperty("targetUserIds").EnumerateArray().Select(e => e.GetInt32()));
@@ -198,7 +281,7 @@ public sealed class CliTests
             [],
             [(3, 0, 1), (4, 7, 0)]);
         var users = new[] { User(1), User(2, dept: 7), User(3) };
-        using var h = new CliHarness(users, "{ \"TenantId\": 1, \"AccessRules\": { \"Allow\": { \"GroupIds\": [1] } } }", groups: groups);
+        using var h = new CliHarness(users, "{ \"TenantId\": 1, \"ConnectionAccess\": { \"Allow\": { \"GroupIds\": [1] } } }", groups: groups);
         Assert.Equal(0, await h.RunAsync(h.Issue("--json")));
         using var json = JsonDocument.Parse(h.Stdout.ToString());
         Assert.Equal([1, 2], json.RootElement.GetProperty("targetUserIds").EnumerateArray().Select(e => e.GetInt32()));
@@ -312,7 +395,9 @@ public sealed class CliTests
     [Fact]
     public async Task 設定ファイルの誤りは2で値を出さない()
     {
-        using var h = new CliHarness([User(1)], "{ \"AccessRules\": { \"Deny\": { \"UserIds\": [0] } } }");
+        using var h = new CliHarness([User(1)], "{ \"ConnectionAccess\": { \"Deny\": { \"UserIds\": [0] } } }");
+        Assert.Equal(2, await h.RunAsync(h.Issue("--tenant-id", "1")));
+        File.WriteAllText(h.ConfigPath, "{ \"TenantId\": 1, \"accessrules\": { \"Deny\": { \"UserIds\": [10] } } }");
         Assert.Equal(2, await h.RunAsync(h.Issue("--tenant-id", "1")));
         File.WriteAllText(h.ConfigPath, "{ broken");
         Assert.Equal(2, await h.RunAsync(h.Issue("--tenant-id", "1")));
@@ -401,16 +486,50 @@ public sealed class CliTests
         Assert.Equal(100, keys.Distinct().Count());
     }
 
+    // 本体の UserSettings の読み方（大文字小文字を区別しない、文字列の "true" も真、壊れた JSON は既定値）と同じ結果にする（#388）。
     [Theory]
     [InlineData(null, false)]
     [InlineData("", false)]
     [InlineData("{}", false)]
     [InlineData("{\"DisableApi\":true}", true)]
     [InlineData("{\"disableapi\":true}", true)]
+    [InlineData("{\"DisableApi\":\"true\"}", true)]
     [InlineData("{\"DisableApi\":false}", false)]
     [InlineData("{\"DisableApi\":null}", false)]
-    [InlineData("{broken", true)]
-    [InlineData("[1]", true)]
+    [InlineData("{broken", false)]
+    [InlineData("[1]", false)]
     public void 利用者のAPI禁止を判定する(string? settings, bool expected)
-        => Assert.Equal(expected, IssuePlanner.IsApiDisabled(settings));
+    {
+        var facts = new ApiAccessFacts(false, false, false, settings, null, false, null, null);
+        Assert.Equal(expected ? ApiAccessVerdict.ApiDisabled : ApiAccessVerdict.Allowed, ApiAccessRule.Evaluate(facts, DateTime.UtcNow, TimeZoneInfo.Utc));
+    }
+
+    // テナントの DisableApi は利用者の AllowApi で上書きでき、利用者の DisableApi と契約は上書きできない（本体・McpServer と同じ）。
+    [Theory]
+    [InlineData(false, false, null, null, null, ApiAccessVerdict.Allowed)]
+    [InlineData(true, false, null, null, null, ApiAccessVerdict.ApiDisabled)]
+    [InlineData(true, true, null, null, null, ApiAccessVerdict.Allowed)]
+    [InlineData(false, true, "{\"DisableApi\":true}", null, null, ApiAccessVerdict.ApiDisabled)]
+    [InlineData(false, true, null, "{\"Api\":false}", null, ApiAccessVerdict.ContractApiDisabled)]
+    [InlineData(false, true, null, null, "2026-11-30 11:59:59", ApiAccessVerdict.ContractExpired)]
+    [InlineData(false, true, null, null, "2026-11-30 12:00:01", ApiAccessVerdict.Allowed)]
+    [InlineData(false, false, null, null, "1899-12-31 00:00:00", ApiAccessVerdict.Allowed)]
+    public void テナントと契約と利用者のAPI可否を本体と同じ順に判定する(bool tenantDisableApi, bool allowApi, string? userSettings,
+        string? contractSettings, string? deadline, ApiAccessVerdict expected)
+    {
+        var facts = new ApiAccessFacts(false, false, allowApi, userSettings, null, tenantDisableApi, contractSettings,
+            deadline is null ? null : DateTime.Parse(deadline, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(expected, ApiAccessRule.Evaluate(facts, CliHarness.Now, TimeZoneInfo.Utc));
+    }
+
+    [Fact]
+    public void 契約の期限は利用者の時刻帯で比べる()
+    {
+        // 期限は時刻帯の現地時刻で、UTC の 12:00 は東京では 21:00。期限 20:00 は過ぎている。
+        var tokyo = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo");
+        var facts = new ApiAccessFacts(false, false, false, null, "Asia/Tokyo", false, null, new DateTime(2026, 11, 30, 20, 0, 0));
+        Assert.Equal(ApiAccessVerdict.ContractExpired, ApiAccessRule.Evaluate(facts, CliHarness.Now, TimeZoneInfo.Utc));
+        Assert.Equal(ApiAccessVerdict.Allowed, ApiAccessRule.Evaluate(facts with { UserTimeZone = null }, CliHarness.Now, TimeZoneInfo.Utc));
+        Assert.Equal(ApiAccessVerdict.ContractExpired, ApiAccessRule.Evaluate(facts with { UserTimeZone = null }, CliHarness.Now, tokyo));
+    }
 }

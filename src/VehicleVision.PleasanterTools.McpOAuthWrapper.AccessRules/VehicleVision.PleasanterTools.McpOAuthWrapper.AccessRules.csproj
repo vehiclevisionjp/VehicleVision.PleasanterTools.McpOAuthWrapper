@@ -1,9 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- 許可・拒否リストの評価部品。外部への依存を持たず、DB も読まない（入力は呼び出し側が渡す）。
+    <!-- 許可・拒否リストの評価部品。DB も読まない（入力は呼び出し側が渡す）。依存は当社の共通部品 Core.Security だけ（#315）。
          一括発行ツール（#215）と、ラッパー本体の許可・拒否リスト（#213）で共有する。単独のパッケージとしては出さない -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="VehicleVision.PleasanterTools.Core.Security" Version="0.8.0" />
+  </ItemGroup>
 
 </Project>

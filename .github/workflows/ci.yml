@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [develop, master]
   workflow_dispatch:
+    inputs:
+      heavy:
+        description: 実際の Windows 認証と IIS を通す重い試験（windows-login-tests・iis-tests。使い捨ての Windows ランナーにローカル利用者と IIS を用意する）も実行する
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -109,6 +114,154 @@ jobs:
       - run: dotnet restore --locked-mode
       - run: dotnet build --no-restore -c Release
       - run: dotnet test --no-build --no-restore -c Release
+  ldap-tests:
+    name: ldap-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: OpenLDAP を起動する（試験用の CA・証明書と資格情報はこの場で生成する）
+        run: |
+          mkdir -p "$RUNNER_TEMP/ldap"
+          bash _development/tests/password-mode/ldap-up.sh "$RUNNER_TEMP/ldap"
+      - run: dotnet restore --locked-mode
+      - run: dotnet build --no-restore -c Release
+      - name: LDAP の統合試験を実行する
+        env:
+          MCP_TEST_LDAP_DIR: ${{ runner.temp }}/ldap
+        run: dotnet test --no-build --no-restore -c Release --filter "FullyQualifiedName~LdapIntegrationTests" --logger trx --results-directory TestResults
+      - name: スキップされず 7 件が成功したことを確かめる
+        run: |
+          counters=$(grep -ho '<Counters [^>]*>' TestResults/*.trx)
+          echo "$counters"
+          for want in 'total="7"' 'executed="7"' 'passed="7"' 'failed="0"'; do
+            echo "$counters" | grep -q "$want" || { echo "::error::LDAP の統合試験の件数が期待と異なります（$want）。"; exit 1; }
+          done
+      - name: コンテナの状態を残す
+        if: failure()
+        run: docker logs --tail 50 vv216-ldap 2>&1 | grep -v -i 'password' || true
+  windows-login-tests:
+    # 手動起動（heavy=true）のときだけ。使い捨ての Windows ランナーにローカル利用者を作り、実際の Windows 認証（NTLM／Negotiate）を通す。
+    name: windows-login-tests
+    if: github.event_name == 'workflow_dispatch' && inputs.heavy
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      EXPECTED_CHECKS: '15'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: ロック済み依存を復元する
+        run: dotnet restore --locked-mode
+      - name: Windows ログインを実際の Windows 認証で試験する（利用者は終了時に必ず削除する）
+        shell: pwsh
+        run: ./_development/tests/windows-login/ci.ps1 -ResultsFile "$env:RUNNER_TEMP/windows-login-results.txt"
+      - name: ローカル利用者を後始末する（途中で失敗しても必ず実行する）
+        if: always()
+        shell: pwsh
+        run: ./_development/tests/windows-login/ci.ps1 -CleanupOnly
+      - name: スキップされず期待した件数が成功したことを確かめる
+        if: always()
+        shell: pwsh
+        run: |
+          $path = Join-Path $env:RUNNER_TEMP 'windows-login-results.txt'
+          if (-not (Test-Path $path)) { throw '結果のファイルがありません。試験が実行されていません。' }
+          $lines = @(Get-Content $path | Where-Object { $_ })
+          $passed = @($lines | Where-Object { $_ -like 'PASS|*' }).Count
+          $failed = @($lines | Where-Object { $_ -like 'FAIL|*' }).Count
+          Write-Host "total=$($lines.Count) passed=$passed failed=$failed expected=$env:EXPECTED_CHECKS"
+          if ($failed -ne 0 -or $passed -ne [int]$env:EXPECTED_CHECKS -or $lines.Count -ne [int]$env:EXPECTED_CHECKS) {
+            Write-Host "::error::Windows ログインの試験の件数が期待と異なります（成功 $passed、失敗 $failed、期待 $env:EXPECTED_CHECKS）。"
+            exit 1
+          }
+  iis-tests:
+    # 手動起動（heavy=true）のときだけ。使い捨ての Windows ランナーで IIS を有効にし、ラッパーのサブアプリ配置・IIS の Windows 認証・URL Rewrite + ARR の振り分けを通す。
+    name: iis-tests
+    if: github.event_name == 'workflow_dispatch' && inputs.heavy
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      EXPECTED_CHECKS: '16'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: ロック済み依存を復元する
+        run: dotnet restore --locked-mode
+      - name: IIS への配置を試験する（Microsoft の取得物は SHA-256 を検証してから実行する。利用者・サイトは終了時に必ず削除する）
+        shell: pwsh
+        run: ./_development/tests/iis/ci.ps1 -ResultsFile "$env:RUNNER_TEMP/iis-results.txt"
+      - name: ローカル利用者と IIS のサイトを後始末する（途中で失敗しても必ず実行する）
+        if: always()
+        shell: pwsh
+        run: ./_development/tests/iis/ci.ps1 -CleanupOnly
+      - name: スキップされず期待した件数が成功したことを確かめる
+        if: always()
+        shell: pwsh
+        run: |
+          $path = Join-Path $env:RUNNER_TEMP 'iis-results.txt'
+          if (-not (Test-Path $path)) { throw '結果のファイルがありません。試験が実行されていません。' }
+          $lines = @(Get-Content $path | Where-Object { $_ })
+          $passed = @($lines | Where-Object { $_ -like 'PASS|*' }).Count
+          $failed = @($lines | Where-Object { $_ -like 'FAIL|*' }).Count
+          Write-Host "total=$($lines.Count) passed=$passed failed=$failed expected=$env:EXPECTED_CHECKS"
+          if ($failed -ne 0 -or $passed -ne [int]$env:EXPECTED_CHECKS -or $lines.Count -ne [int]$env:EXPECTED_CHECKS) {
+            Write-Host "::error::IIS の試験の件数が期待と異なります（成功 $passed、失敗 $failed、期待 $env:EXPECTED_CHECKS）。"
+            exit 1
+          }
+  keycloak-tests:
+    name: keycloak-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Keycloak を起動する（試験用の資格情報はこの場で生成する）
+        run: |
+          mkdir -p "$RUNNER_TEMP/keycloak"
+          bash _development/tests/keycloak-ci/up.sh "$RUNNER_TEMP/keycloak"
+      - run: dotnet restore --locked-mode
+      - run: dotnet build --no-restore -c Release
+      - name: Keycloak の SAML・OIDC の統合試験を実行する
+        env:
+          MCP_TEST_KEYCLOAK_DIR: ${{ runner.temp }}/keycloak
+        run: dotnet test --no-build --no-restore -c Release --filter "FullyQualifiedName~Keycloak_" --logger trx --results-directory TestResults
+      - name: スキップされず 6 件が成功したことを確かめる
+        run: |
+          counters=$(grep -ho '<Counters [^>]*>' TestResults/*.trx)
+          echo "$counters"
+          for want in 'total="6"' 'executed="6"' 'passed="6"' 'failed="0"'; do
+            echo "$counters" | grep -q "$want" || { echo "::error::Keycloak の統合試験の件数が期待と異なります（$want）。"; exit 1; }
+          done
+      - name: コンテナの状態を残す
+        if: failure()
+        run: docker logs --tail 100 vv367-keycloak 2>&1 | grep -v -i 'password' || true
+      - name: コンテナを片づける
+        if: always()
+        run: bash _development/tests/keycloak-ci/up.sh "$RUNNER_TEMP/keycloak" down
   database-tests:
     name: database-tests / ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -147,6 +300,7 @@ jobs:
     env:
       SMOKE_ADMIN_PASSWORD: Vv1!ci0dummy0admin0password
       SMOKE_READER_PASSWORD: Vv2!ci0dummy0reader0password
+      SMOKE_ISSUER_PASSWORD: Vv3!ci0dummy0issuer0password
       SMOKE_PORT: ${{ matrix.port }}
     steps:
       - uses: actions/checkout@v7
@@ -161,4 +315,27 @@ jobs:
       - name: 検証プログラムをビルドする
         run: dotnet build _development/tests/database-smoke/DatabaseSmoke.csproj --no-restore -c Release
       - name: 実 DB で検証する（起動待ちは検証プログラムが 60 秒まで行う）
-        run: dotnet _development/tests/database-smoke/bin/Release/net10.0/DatabaseSmoke.dll ${{ matrix.dbms }}
+        run: |
+          set +e
+          smoke() { dotnet _development/tests/database-smoke/bin/Release/net10.0/DatabaseSmoke.dll ${{ matrix.dbms }}; }
+          smoke
+          code=$?
+          if [ "$code" -eq 3 ]; then
+            # 起動待ちの時間切れ。コンテナの状態とログの末尾を残す（docker inspect は State だけを出し、環境変数は出さない）。
+            ids=$(docker ps -a --filter "ancestor=${{ matrix.image }}" -q)
+            docker ps -a --filter "ancestor=${{ matrix.image }}"
+            for id in $ids; do
+              docker inspect --format '{{json .State}}' "$id"
+              docker logs --tail 50 "$id" 2>&1
+            done
+            # コンテナが終了していた場合だけ 1 回起動し直して再試行する（起動時のクラッシュ対策。#359）。
+            for id in $ids; do
+              if [ "$(docker inspect --format '{{.State.Running}}' "$id")" = "false" ]; then
+                echo "コンテナが終了していたため、起動し直して 1 回だけ再試行します。"
+                docker start "$id"
+                smoke
+                code=$?
+              fi
+            done
+          fi
+          exit $code

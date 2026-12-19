@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    API キーの発行の中核（#388）。Users.ApiKey の条件付き UPDATE（キーが空のときだけ）、キーの生成、証左（追記のみの監査ログ）を
+    1 か所に置き、一括発行ツール（規約 7 の特例 2(a)、#215）とラッパーのログイン中の自動発行（特例 2(c)、#388）の両方から使う。
+    ラッパー本体の DB 読み取りのコードへ書き込みを混ぜないため、書き込みの SQL はこのプロジェクトにだけ置く。単独のパッケージとしては出さない。
+    DB ドライバーはラッパー本体と同じ版（新しい依存は足さない）。
+  -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageReference Include="MySqlConnector" Version="3.0.0" />
+    <PackageReference Include="Npgsql" Version="11.0.0" />
+    <!-- 推移的な依存の固定（Issue #286）。Microsoft.Data.SqlClient 8.0.0 と Microsoft.IdentityModel.Tokens が
+         Microsoft.Bcl.Cryptography 10.0.15 を引き込み、GHSA-jhxf-6qff-p2jg（影響 10.0.0〜10.0.15、修正 10.0.16）に当たる。
+         TreatWarningsAsErrors で NU1903 がエラーになるため、修正版へ固定する。
+         このプロジェクトを参照するプロジェクトへは、参照を通じて伝わる。
+         SqlClient や IdentityModel 側が 10.0.16 以上を要求するようになったら、この固定は外してよい -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+
+</Project>

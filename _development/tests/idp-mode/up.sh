@@ -5,7 +5,7 @@
 # 構成: nginx（localhost:18214）が Pleasanter とラッパーへ振り分ける。Keycloak（localhost:18215）は、ラッパーと同じネットワークの名前空間を共有し、
 #   ブラウザーとラッパーの両方から同じ URL（http://localhost:18215/realms/vv214）で届く（Authority を 1 つにするため）。
 # 環境変数: TRUSTED_PROXY_NETWORKS（CIDR。指定すると TrustedProxyAddresses の代わりに TrustedProxyNetworks を使う）、ALLOW_CREATE_API_KEY（空でなければ createapikey を許可）、SUB（空ならルート配置、/wrapper ならサブパス）、LOGIN_MODES（既定 Oidc）、WRAPPER_ENV（docker run へ渡す -e の並び）、
-#   ACCESS_RULES_JSON（AccessRules の JSON。既定なし）、OIDC_EXTRA_JSON（Oidc に足す JSON の断片。例 ,"Match":{"CaseInsensitive":true}）
+#   ACCESS_RULES_JSON（ConnectionAccess の JSON。既定なし）、OIDC_EXTRA_JSON（Oidc に足す JSON の断片。例 ,"Match":{"CaseInsensitive":true}）
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 HERE="$(cd "$(dirname "$0")" && pwd -W 2>/dev/null || pwd)"
@@ -40,7 +40,7 @@ start_db() {
   net; params
   docker rm -f ${VV}-pg >/dev/null 2>&1 || true
   docker run -d --name ${VV}-pg --network $NET -e POSTGRES_PASSWORD="$PG_PASSWORD" postgres:17 >/dev/null
-  for i in $(seq 1 40); do docker exec ${VV}-pg pg_isready -U postgres >/dev/null 2>&1 && break; sleep 2; done; sleep 3
+  for i in $(seq 1 40); do docker exec ${VV}-pg pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break; sleep 2; done; sleep 3
   dbenv > "$WORK/dbenv.tmp"
   docker run --rm --network $NET --env-file "$WORK/dbenv.tmp" -v "$WORK/Parameters:/app/Implem.Pleasanter/App_Data/Parameters:ro" implem/pleasanter:codedefiner _rds /y
   rm -f "$WORK/dbenv.tmp"
@@ -60,11 +60,12 @@ start_keycloak() {
     -e KC_BOOTSTRAP_ADMIN_USERNAME=kcadmin -e KC_BOOTSTRAP_ADMIN_PASSWORD="$KC_ADMIN_PASSWORD" -e KC_HTTP_PORT=$KCPORT \
     -e KC_HOSTNAME="http://localhost:$KCPORT" -e KC_HTTP_ENABLED=true -e KC_HEALTH_ENABLED=true \
     quay.io/keycloak/keycloak:26.4 start-dev >/dev/null
-  for i in $(seq 1 60); do curl -s -o /dev/null "http://localhost:$KCPORT/realms/master" && break; sleep 3; done
+  for i in $(seq 1 60); do curl -s "http://localhost:$KCPORT/realms/master" >/dev/null && break; sleep 3; done
+  curl -s "http://localhost:$KCPORT/realms/master" >/dev/null || { echo "Keycloak が応答しません" >&2; exit 1; }
 }
 start_wrapper() {
   modes='["Oidc"]'; [ -n "${LOGIN_MODES_JSON:-}" ] && modes="$LOGIN_MODES_JSON"
-  rules=""; [ -n "${ACCESS_RULES_JSON:-}" ] && rules="\"AccessRules\": $ACCESS_RULES_JSON,"
+  rules=""; [ -n "${ACCESS_RULES_JSON:-}" ] && rules="\"ConnectionAccess\": $ACCESS_RULES_JSON,"
   extra="${OIDC_EXTRA_JSON:-}"
   proxy="\"TrustedProxyAddresses\": [\"$NGINX_IP\"],"; [ -n "${TRUSTED_PROXY_NETWORKS:-}" ] && proxy="\"TrustedProxyNetworks\": [\"$TRUSTED_PROXY_NETWORKS\"],"
   createkey=""; [ -n "${ALLOW_CREATE_API_KEY:-}" ] && createkey="\"AllowCreateApiKey\": true,"
@@ -74,8 +75,7 @@ start_wrapper() {
   "AllowIssuerSubPath": $([ -n "$SUB" ] && echo true || echo false),
   "AllowDynamicClientRegistration": true, "AllowedRedirectUris": ["http://localhost:18299/callback"], "StateDirectory": "App_Data/Wrapper",
   $proxy
-  $createkey
-  "PleasanterSession": { "AllowInternalHttp": true, "PublicUrl": "$BASE/" },
+  "PleasanterSession": { "AllowInternalHttp": true, $createkey "PublicUrl": "$BASE/" },
   "LoginModes": $modes,
   $rules
   "Oidc": { "Authority": "http://localhost:$KCPORT/realms/vv214", "ClientId": "vv214-wrapper", "Scopes": ["profile"], "MatchClaim": "preferred_username"$extra } }
@@ -85,7 +85,7 @@ JSON
 JSON
   docker rm -f ${VV}-wrapper >/dev/null 2>&1 || true
   # クライアントシークレットは環境変数で渡す（設定ファイルに書かない）。
-  docker run -d --name ${VV}-wrapper --network container:${VV}-keycloak -v "$WORK/wrapper:/app" -w /app \
+  docker run -d ${E2E_WRAPPER_USER:+--user $E2E_WRAPPER_USER -e HOME=/tmp} --name ${VV}-wrapper --network container:${VV}-keycloak -v "$WORK/wrapper:/app" -w /app \
     -e MCP_GENERAL_Oidc__ClientSecret="$KC_CLIENT_SECRET" ${WRAPPER_ENV:-} \
     -e ASPNETCORE_ENVIRONMENT=Development -e ASPNETCORE_URLS=http://0.0.0.0:8080 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     mcr.microsoft.com/dotnet/sdk:10.0 dotnet VehicleVision.PleasanterTools.McpOAuthWrapper.dll >/dev/null
@@ -96,7 +96,7 @@ start_nginx() {
   sed -E "s/vv212-(pg|pleasanter|wrapper|nginx)/${VV}-\1/g" "$LR/$conf" > "$WORK/nginx.generated.conf"
   docker rm -f ${VV}-nginx >/dev/null 2>&1 || true
   docker run -d --name ${VV}-nginx --network $NET --ip $NGINX_IP -p "127.0.0.1:$PORT:80" \
-    -v "$WORK/nginx.generated.conf:/etc/nginx/conf.d/default.conf:ro" -v "$LR/vv212-proxy.inc:/etc/nginx/vv212-proxy.inc:ro" nginx:stable >/dev/null
+    -v "$WORK/nginx.generated.conf:/etc/nginx/conf.d/default.conf:ro" -v "$LR/vv212-proxy.inc:/etc/nginx/vv212-proxy.inc:ro" nginx:1.30 >/dev/null
 }
 down() {
   for c in ${VV}-nginx ${VV}-wrapper ${VV}-keycloak ${VV}-pleasanter ${VV}-pg; do docker rm -f "$c" >/dev/null 2>&1 || true; done

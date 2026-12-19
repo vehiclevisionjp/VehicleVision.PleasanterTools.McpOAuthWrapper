@@ -47,7 +47,7 @@ server {
 }
 `);
   try { docker('rm', '-f', LB); } catch { /* なし */ }
-  docker('run', '-d', '--name', LB, '--network', NET, '--ip', `${subnetBase()}.0.50`, '-p', `127.0.0.1:${PORT}:80`, '-v', `${path.join(dir, 'default.conf')}:/etc/nginx/conf.d/default.conf:ro`, 'nginx:stable');
+  docker('run', '-d', '--name', LB, '--network', NET, '--ip', `${subnetBase()}.0.50`, '-p', `127.0.0.1:${PORT}:80`, '-v', `${path.join(dir, 'default.conf')}:/etc/nginx/conf.d/default.conf:ro`, 'nginx:1.30');
 }
 const lbIp = () => `${subnetBase()}.0.50`;
 

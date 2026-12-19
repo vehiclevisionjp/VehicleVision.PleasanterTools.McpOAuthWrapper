@@ -75,8 +75,8 @@ AGPL の義務（ソースコード開示・コピーレフト）を負わずに
 **著作権者である株式会社ピー・エム・シー ITソリューション事業部が自由に決定できます。
 これがデュアルライセンスを成立させている前提です。**
 
-> **AGPL 側だけを見て「どうせ AGPL なのだから本体を取り込んでもよい」と考えないこと。**
-> Pleasanter の著作権は当社にないため、**取り込んだ瞬間に B（商用ライセンス）を
+> **AGPL 側だけを見て「どうせ AGPL なのだから本体を組み込んでもよい」と考えないこと。**
+> Pleasanter の著作権は当社にないため、**組み込んだ瞬間に B（商用ライセンス）を
 > 提供できなくなります。** デュアルの片方が壊れます。
 
 <!-- license:begin pleasanter-note=free -->
@@ -133,15 +133,42 @@ Microsoft 独自の許諾です。**選択肢 A・B のどちらでも**、こ�
 条件の正本は、パッケージ内の `LICENSE.txt` です。
 <!-- license:end sni -->
 
-<!-- license:begin core=off -->
+<!-- license:begin core=on -->
+### 例外: 当社の共通部品 Core.Security（AGPL／商用のデュアルライセンス）
+
+本ソフトウェアは、当社の共通部品 Core のうち Core.Security（`VehicleVision.PleasanterTools.Core.Security` の NuGet パッケージ）を利用します。
+Core は寛容ライセンスではなく、**AGPL-3.0-or-later と商用ライセンスのデュアルライセンス**で提供されます。
+著作権者は本ソフトウェアと同じ、当社です。
+
+- **A（AGPL）を選ぶ場合**: Core.Security も AGPL で利用します
+- **B（商用）を選ぶ場合**: 本ソフトウェアの商用ライセンスは、本ソフトウェアに組み込まれた Core.Security を含みます。
+  Core を単体で利用する場合と、VehicleVision.PleasanterTools 以外へ組み込む場合は、Core の条件によります
+
+Core の条件は、次を参照してください。
+[Core の LICENSING.md](https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.Core/blob/develop/LICENSING.md)
 <!-- license:end core -->
 
 <!-- license:begin dotnetclient=off -->
 <!-- license:end dotnetclient -->
 
+<!-- license:begin sessionlink=on -->
+### 例外: 当社の共通部品 SessionLink（LGPL／AGPL／商用のトリプルライセンス）
+
+本ソフトウェアは、当社の共通部品 SessionLink（`VehicleVision.PleasanterTools.SessionLink` の NuGet パッケージ）を利用します。
+SessionLink は寛容ライセンスではなく、**LGPL-3.0-or-later・AGPL-3.0-or-later・商用ライセンスの 3 層**で提供されます。
+著作権者は本ソフトウェアと同じ、当社です。
+
+- **A（AGPL）を選ぶ場合**: SessionLink も AGPL で利用します
+- **B（商用）を選ぶ場合**: 本ソフトウェアの商用ライセンスは、本ソフトウェアに組み込まれた SessionLink を含みます。
+  SessionLink を単体で利用する場合と、VehicleVision.PleasanterTools 以外へ組み込む場合は、SessionLink の条件によります
+
+SessionLink の条件は、次を参照してください。
+[SessionLink の LICENSING.md](https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink/blob/develop/LICENSING.md)
+<!-- license:end sessionlink -->
+
 ## 当社の共通部品との組み合わせ
 
-VehicleVision.PleasanterTools の各ツールと、当社の共通部品（Core・DotNetClient）を組み合わせて使う場合は、
+VehicleVision.PleasanterTools の各ツールと、当社の共通部品（Core・DotNetClient・SessionLink）を組み合わせて使う場合は、
 **呼ぶ側のツールと、呼ばれる側の共通部品を、一体として扱います。**
 共通部品は、呼ぶ側のツールの一部として、そのツールの利用条件（AGPL または商用ライセンス）で提供します。
 当社のツール以外（外部のアプリケーション）が共通部品を使う場合と、共通部品を単体で使う場合は、
@@ -152,7 +179,7 @@ VehicleVision.PleasanterTools の各ツールと、当社の共通部品（Core�
 **デュアルライセンスを保つには、貢献者からの許諾が要る。**
 他人の著作物を商用ライセンスで再頒布する権利は、その人から貰わない限り無い。
 
-**署名のない貢献を 1 つでも取り込むと、その部分だけ商用ライセンスで提供できなくなる。**
+**署名のない貢献を 1 つでもマージすると、その部分だけ商用ライセンスで提供できなくなる。**
 後から気付いても、当人全員から同意を集め直すか、該当コードを書き直すしかない。
 
 手続きは [`CLA.md`](CLA.md) と [`CONTRIBUTING.md`](CONTRIBUTING.md) を参照してください。

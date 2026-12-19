@@ -8,10 +8,7 @@
   <data name="Scope" xml:space="preserve"><value>Permiso: usar Pleasanter MCP con los permisos de la cuenta seleccionada.</value></data>
   <data name="Return" xml:space="preserve"><value>Dirección de retorno tras la autorización</value></data>
   <data name="ApiKey" xml:space="preserve"><value>Clave API</value></data>
-  <data name="KeyHelp" xml:space="preserve"><value>Introduzca una clave API emitida por Pleasanter. Una clave compartida identifica la cuenta compartida, no a la persona.</value></data>
-  <data name="Account" xml:space="preserve"><value>Cuenta que se utilizará</value></data>
-  <data name="Personal" xml:space="preserve"><value>Mi cuenta</value></data>
-  <data name="Shared" xml:space="preserve"><value>Cuenta compartida</value></data>
+  <data name="KeyHelp" xml:space="preserve"><value>Introduzca una clave API emitida por Pleasanter. Se conectará como la cuenta propietaria de la clave.</value></data>
   <data name="Login" xml:space="preserve"><value>Iniciar sesión y revisar</value></data>
   <data name="User" xml:space="preserve"><value>Usuario conectado</value></data>
   <data name="Permissions" xml:space="preserve"><value>Permisos que se utilizarán</value></data>
@@ -22,7 +19,6 @@
   <data name="LoginFailed" xml:space="preserve"><value>No se puede iniciar sesión. Compruebe la clave API e inténtelo más tarde.</value></data>
   <data name="MissingKey" xml:space="preserve"><value>La cuenta seleccionada no tiene una clave API disponible. Créela en Pleasanter e inicie sesión de nuevo.</value></data>
   <data name="PersonalPermission" xml:space="preserve"><value>Mi cuenta de Pleasanter</value></data>
-  <data name="SharedPermission" xml:space="preserve"><value>Cuenta compartida de Pleasanter configurada por el administrador</value></data>
   <data name="Unavailable" xml:space="preserve"><value>La clave API de Pleasanter no está disponible.</value></data>
   <data name="UnavailableHelp" xml:space="preserve"><value>Cree una clave API en Pleasanter y compruebe el estado de la cuenta.</value></data>
   <data name="NotConfigured" xml:space="preserve"><value>El adaptador de autenticación MCP no está configurado.</value></data>
@@ -83,4 +79,25 @@
   <data name="CreateKeyForbidden" xml:space="preserve"><value>Pleasanter no permitió emitir la clave API. Es posible que el uso de la API esté desactivado para su cuenta o inquilino. Póngase en contacto con su administrador.</value></data>
   <data name="CreateKeyFailed" xml:space="preserve"><value>No se pudo emitir la clave API o no se pudo confirmar el resultado. No se emite nada dos veces: compruebe el estado y vuelva a intentarlo. Si sigue fallando, póngase en contacto con su administrador.</value></data>
   <data name="CreateKeyNotIssued" xml:space="preserve"><value>Pleasanter aceptó la solicitud, pero no se encontró ninguna clave API para su cuenta. Póngase en contacto con su administrador.</value></data>
+  <data name="StepLoginWindows" xml:space="preserve"><value>Continuar con la cuenta de Windows</value></data>
+  <data name="LoginWithWindows" xml:space="preserve"><value>Continuar con la cuenta de Windows</value></data>
+  <data name="WindowsFailed" xml:space="preserve"><value>No se pudo confirmar el inicio de sesión de Windows. Inténtelo de nuevo o pida a su administrador que revise la autenticación de Windows y su registro de usuario en Pleasanter.</value></data>
+  <data name="MissingKeyWindows" xml:space="preserve"><value>Ha iniciado sesión, pero no se ha emitido ninguna clave de API. Emítala en Pleasanter o pídasela a su administrador y vuelva a intentarlo.</value></data>
+  <data name="SecurityNoteWindows" xml:space="preserve"><value>Windows verifica su cuenta de Windows. El wrapper no recibe su contraseña ni almacena claves de API. Puede desconectarse desde la aplicación en cualquier momento.</value></data>
+  <data name="StepTotp" xml:space="preserve"><value>Introduzca el código de verificación</value></data>
+  <data name="TotpCode" xml:space="preserve"><value>Código de 6 dígitos</value></data>
+  <data name="TotpHelp" xml:space="preserve"><value>Introduzca el código de 6 dígitos que muestra la aplicación de autenticación registrada en Pleasanter. Cada código solo se puede usar una vez.</value></data>
+  <data name="TotpVerify" xml:space="preserve"><value>Verificar y continuar</value></data>
+  <data name="TotpFailed" xml:space="preserve"><value>El código no es válido. Compruebe el código en su aplicación de autenticación e inténtelo de nuevo.</value></data>
+  <data name="TotpNotRegistered" xml:space="preserve"><value>Su cuenta no tiene ninguna aplicación de autenticación registrada. Regístrela primero en Pleasanter y vuelva a intentarlo.</value></data>
+  <data name="TotpLimited" xml:space="preserve"><value>Demasiados intentos. Espere un momento e inténtelo de nuevo.</value></data>
+  <data name="TotpUnavailable" xml:space="preserve"><value>Ahora mismo no se puede verificar el código. Pida a su administrador que revise la configuración.</value></data>
+  <data name="SecurityNoteTotp" xml:space="preserve"><value>El wrapper solo compara el código con la aplicación de autenticación registrada en Pleasanter. No guarda la clave secreta ni el código, ni guarda claves de API. Puede desconectarse de la aplicación en cualquier momento.</value></data>
+  <data name="SecurityNoteTotpPassword" xml:space="preserve"><value>El wrapper solo compara el código con la aplicación de autenticación registrada en Pleasanter. No guarda la clave secreta, el código, la contraseña ni las claves de API. Puede desconectarse de la aplicación en cualquier momento.</value></data>
+  <data name="StepLoginSaml" xml:space="preserve"><value>Iniciar sesión con la cuenta de la organización (SAML)</value></data>
+  <data name="LoginWithSaml" xml:space="preserve"><value>Iniciar sesión con la cuenta de la organización (SAML)</value></data>
+  <data name="SamlFailed" xml:space="preserve"><value>No se pudo confirmar el inicio de sesión. Inténtelo de nuevo o pida a su administrador que revise la configuración de SAML y su registro de usuario en Pleasanter.</value></data>
+  <data name="MissingKeySaml" xml:space="preserve"><value>Ha iniciado sesión, pero no se ha emitido ninguna clave de API. Emítala en Pleasanter o pídasela a su administrador y vuelva a iniciar sesión.</value></data>
+  <data name="SecurityNoteSaml" xml:space="preserve"><value>El proveedor de identidad de su organización verifica su cuenta mediante SAML. El wrapper no recibe su contraseña ni almacena claves de API. Puede desconectarse desde la aplicación en cualquier momento.</value></data>
+  <data name="SamlUnavailable" xml:space="preserve"><value>No se puede conectar con el servicio de inicio de sesión. Inténtelo más tarde o póngase en contacto con su administrador.</value></data>
 </root>

@@ -29,7 +29,7 @@
 | F5 再生 | 使用済みのコールバックを同じブラウザーで再送しても、同意に進めない |
 | F6 別のブラウザー | 開始していない別のブラウザー（Cookie なし）へコールバックを渡しても、同意に進めない |
 | F7 受け口 | IdP 起点のログアウト通知の受け口は 404。開始していない状態のコールバック（IdP 起点相当）は 400 で、コード交換をしない |
-| A1 許可・拒否リスト | 拒否リスト（`AccessRules:Deny:UserIds`）に入れた利用者は、同意の前で止まる（理由を区別しない案内）。ログに地点（consent）・モード（Oidc）・対象・分類・UserId が残る |
+| A1 許可・拒否リスト | 拒否リスト（`ConnectionAccess:Deny:UserIds`）に入れた利用者は、同意の前で止まる（理由を区別しない案内）。ログに地点（consent）・モード（Oidc）・対象・分類・UserId が残る |
 | F8 秘密 | ラッパーのログ（Information）と OAuth の状態（SQLite・鍵）に、クライアントシークレット・Keycloak の利用者のパスワード・IdP の ID トークン（RS256 のヘッダー）・メールアドレスが 0 件。ログに「経路（OIDC）・IdP の識別子・数値の UserId・分類」が残る |
 
 `e2e.cjs rotate`（IdP の署名鍵のローテーション。Keycloak の鍵の提供者を、優先度の高い新しい RSA 鍵で追加・廃止）:
@@ -66,6 +66,7 @@ Release ビルドで 310 件中 298 件が成功（KVS・LDAP 専用の 12 件�
 
 ## 未検証
 
+- `RequireRecentAuthentication`（#345。`auth_time` の新しさの検証）は自動試験（`FakeIdp`）だけで確認した。Keycloak を含め、実在の IdP が `max_age=0` に応えて `auth_time` を更新して返すかは未確認（実機は触っていない）
 - 実際の IdP 固有の挙動（Microsoft Entra ID・Okta・AD FS・Google・Auth0 など）。Keycloak だけ確認した
 - IIS のサブアプリ・IIS の URL Rewrite + ARR・Azure App Service の仮想アプリケーション（この環境に IIS がなく、Azure の実機確認もない）。導入手順は第 11 節の一次情報に基づく条件と整合させ、未検証と明記した
 - HTTPS 公開での Cookie（`__Secure-` の名前。Docker の確認はすべて HTTP）
@@ -91,3 +92,20 @@ OIDC の `redirect_uri` は `Issuer` から組み立てるため、信頼プロ�
 ## 後片付け
 
 試験の終了時に、`vv214-` 名のコンテナ 5 つ（nginx・ラッパー・Keycloak・Pleasanter・PostgreSQL）、ネットワーク 1 つ、PostgreSQL の匿名ボリューム 1 つを削除しました（残りは 0）。統合後の再実行でも同じ数（コンテナ 5・ネットワーク 1・匿名ボリューム 1）を削除し、残りは 0 を確認しました。ほかの名前のコンテナ・ネットワーク・ボリュームには触れていません。イメージは既存のものだけを使い、新しく取得していません。
+
+## Cookie 結び付けと認証の新しさの Docker 確認（Issue #372 段階2、2026-12-18）
+
+Issue #330（完了の票の Cookie 結び付け）・#345（`Oidc:RequireRecentAuthentication`）を、E2E の通し確認（`run.sh idp-mode`）へ加えました。Docker の Keycloak 26.4・Playwright の Chromium・Linux 上のラッパーで、手元の Docker Desktop で通しました（CI の `e2e-idp-mode` ジョブでの結果は、このブランチでは未確認です）。
+
+| 確認 | 結果 |
+| --- | --- |
+| `bind`（7 項目） | 戻りの応答で `McpBridge.Bind.*` の Cookie が付く（Path は完了の受け口、HttpOnly、SameSite=Lax、2 分以内、値は 64 桁の 16 進）。Cookie なし・値の違う Cookie の別のブラウザーは拒否され、そのあとでも本人は完了できる。完了後に Cookie は消え、使用済みの URL は本人でも拒否される。7/7 成功 |
+| `recent-off`（3 項目） | 既定では、Keycloak のセッションがあるブラウザーの 2 回目の認可要求に `max_age`・`prompt` が付かず、資格情報を求められない。3/3 成功 |
+| `recent-on`（5 項目） | `ForceReauthentication` と `RequireRecentAuthentication` を有効にすると、要求に `max_age=0`・`prompt=login` が付き、Keycloak が資格情報を再び求め、`auth_time` の検証を通って同意の画面に着く。ログに `oidc_auth_time_` の拒否は残らない。5/5 成功 |
+| 全体（`run.sh idp-mode`） | `flow` 25・`rotate` 5・`bind` 7・`recent-off` 3・`recent-on` 5・`rules` 2・サブパス `flow` 25、いずれも全件成功 |
+
+確かめていないこと:
+
+- IdP が再認証を無視して古い `auth_time` を返す場合の拒否（`oidc_auth_time_*`）。Keycloak は `max_age=0` に従うため Docker では作れず、`OidcAuthTimeRules` の単体試験だけです
+- Entra ID など、実際の IdP 製品での `max_age`・`auth_time` の扱い
+- HTTPS 越しの Cookie の属性（`__Secure-` の接頭辞）。この構成は HTTP の localhost です

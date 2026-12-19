@@ -29,17 +29,16 @@ function authorizationUrl(culture='ja') {
  const params = new URLSearchParams({client_id:'demo-client',response_type:'code',scope:'mcp offline_access',redirect_uri:'https://client.example/callback',state:'verification',resource:wrapper+'/mcp',code_challenge_method:'S256',code_challenge:crypto.createHash('sha256').update(verifier).digest('base64url'),culture});
  return {url:wrapper+'/connect/authorize?'+params,verifier};
 }
-async function authorize(browser,key,mode,shot) {
+async function authorize(browser,key,shot) {
  const context = await browser.newContext({viewport:{width:1100,height:800}});
  await context.route('https://client.example/callback?*', route => route.fulfill({status:200,contentType:'text/plain',body:'検証用コールバック'}));
  const page = await context.newPage(); const auth=authorizationUrl();
  await page.goto(auth.url);
  if(shot) await page.screenshot({path:path.join(images,'login.png'),fullPage:true});
  await page.locator('[name=apiKey]').fill(key);
- await page.locator(`[name=keyMode][value=${mode}]`).check();
  await page.locator('[name=decision][value=login]').click();
  await page.locator('[name=ticket]').waitFor({state:'attached'});
- if(shot) await page.screenshot({path:path.join(images,'consent-'+mode+'.png'),fullPage:true});
+ if(shot) await page.screenshot({path:path.join(images,'consent-personal.png'),fullPage:true});
  await page.locator('[name=decision][value=approve]').click();
  await page.waitForURL(url=>url.hostname==='client.example');
  const code=new URL(page.url()).searchParams.get('code'); check(code,'認可コードがありません。');
@@ -77,8 +76,7 @@ async function mcp(client) {
   if(!apiKey('demo-user')) { await user.page.locator('#CreateApiKey').click(); await user.page.waitForFunction(()=>document.querySelector('#ApiKey')?.textContent.trim().length>20); }
   const personalKey=apiKey('demo-user'); check(personalKey.length>20,'利用者の API キーを発行できませんでした。');
   result.checks.push('標準ログイン・管理者と利用者のAPIキー発行');
-  console.log('個人キー認可確認'); const personal=await authorize(browser,personalKey,'personal',true); await mcp(personal); result.checks.push('個人キーでOAuth認可・PKCE交換・MCP初期化とツール一覧');
-  const shared=await authorize(browser,personalKey,'shared',true); await mcp(shared); result.checks.push('共通権限でOAuth認可・MCP初期化とツール一覧');
+  console.log('個人キー認可確認'); const personal=await authorize(browser,personalKey,true); await mcp(personal); result.checks.push('個人キーでOAuth認可・PKCE交換・MCP初期化とツール一覧');
   const view=await browser.newPage({viewport:{width:1100,height:800}});
   await view.goto(authorizationUrl().url); await view.locator('[name=apiKey]').fill('invalid-test-key'); await view.locator('[name=decision][value=login]').click(); await view.locator('[role=alert]').waitFor(); await view.screenshot({path:path.join(images,'login-error.png'),fullPage:true});
   for(const culture of ['ja','en','zh','de','ko','es','vi']) { await view.goto(authorizationUrl(culture).url); check(await view.locator('html').getAttribute('lang')===culture,'言語が一致しません。'); await view.screenshot({path:path.join(images,'login-'+culture+'.png'),fullPage:true}); }
