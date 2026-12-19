@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 通し確認（Docker の Pleasanter・Keycloak・nginx・LDAP・DB とブラウザー）を、モードごとに最初から最後まで通す。CI（.github/workflows/e2e.yml）と手元で同じ手順を使う。
 # 使い方: bash run.sh <mode> <workdir> [down]
-#   mode: idp-mode | saml-mode | password-mode | access-rules | rate-limit | apikey-issuer | login-reuse
+#   mode: idp-mode | saml-mode | password-mode | auto-issue | access-rules | rate-limit | apikey-issuer | login-reuse
 #   workdir: Git 管理外の作業ディレクトリー（CI は $RUNNER_TEMP 配下。手元は temp/yyyyMMdd_内容/work）。
 #   down: 通さずに、そのモードのコンテナ・ネットワーク（各モードの接頭辞のものだけ）を削除する。
 # 前提:
@@ -35,7 +35,8 @@ if [ "${3:-}" = down ]; then
     idp-mode) bash "$T/idp-mode/up.sh" "$W" down ;;
     saml-mode) bash "$T/saml-mode/up.sh" "$W" down ;;
     login-reuse) bash "$T/login-reuse/up.sh" "$W" down ;;
-    password-mode|access-rules|rate-limit|apikey-issuer) bash "$T/$MODE/down.sh" ;;
+    password-mode|auto-issue) bash "$T/password-mode/down.sh" ;;
+    access-rules|rate-limit|apikey-issuer) bash "$T/$MODE/down.sh" ;;
     *) echo "unknown mode: $MODE" >&2; exit 2 ;;
   esac
   exit 0
@@ -102,6 +103,11 @@ case "$MODE" in
     step "DB・Pleasanter（PostgreSQL）"; ENABLE_MCP_SERVER=1 bash "$U/up.sh" "$W" pg
     step "OpenLDAP"; bash "$U/ldap-up.sh" "$W"
     for c in setup local limit apikey ldap totp config; do step "e2e $c"; node "$U/e2e.cjs" "$W" pg "$c"; done
+    ;;
+  auto-issue)
+    U=$T/password-mode
+    step "DB・Pleasanter（PostgreSQL）"; ENABLE_MCP_SERVER=1 bash "$U/up.sh" "$W" pg
+    for c in setup autoissue; do step "e2e $c"; node "$U/e2e.cjs" "$W" pg "$c"; done
     ;;
   access-rules)
     U=$T/access-rules
