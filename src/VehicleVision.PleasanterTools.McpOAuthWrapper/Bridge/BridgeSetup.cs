@@ -471,7 +471,7 @@ public static class BridgeSetup
         var publicHost = new Uri(options.PleasanterDisplayUrl).Host;
         if (!string.Equals(issuerHost, publicHost, StringComparison.OrdinalIgnoreCase))
         {
-            app.Logger.LogWarning("Pleasanter ログイン再利用モードでは、Issuer のホスト（{IssuerHost}）と Pleasanter の公開ホスト（{PublicHost}）が"
+            app.Logger.LogWarning("Pleasanter 統合認証モードでは、Issuer のホスト（{IssuerHost}）と Pleasanter の公開ホスト（{PublicHost}）が"
                 + "同じ名前でないと Cookie が届かず、本人確認が常に失敗します。同じホスト名でパスにより振り分けてください。"
                 + "PleasanterUrl に内部の URL を指定する場合は PleasanterSession:PublicUrl に公開 URL を指定してください。", issuerHost, publicHost);
         }
