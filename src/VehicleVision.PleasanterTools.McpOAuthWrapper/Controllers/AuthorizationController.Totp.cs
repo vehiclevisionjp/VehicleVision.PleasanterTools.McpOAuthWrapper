@@ -64,7 +64,7 @@ public sealed partial class AuthorizationController
             case TotpRegistration.Registered:
                 return TotpPrompt(info, user, mode: mode, idPassRoute: idPassRoute);
             case TotpRegistration.NotRegistered when TotpAllowsUnregistered(mode):
-                logger.LogInformation("TOTP が未登録の利用者のため、設定により 2 段階目なしで進めます（モード {Mode}、UserId {UserId}）。", mode, user.UserId);
+                logger.LogInformation("TOTP が未登録の利用者のため、設定により 2 段階認証なしで進めます（モード {Mode}、UserId {UserId}）。", mode, user.UserId);
                 return await ConsentViewAsync(info, user, mode, cancellationToken, totpWaived: true, idPassRoute: idPassRoute);
             case TotpRegistration.NotRegistered:
                 logger.LogWarning("TOTP が未登録の利用者のため、{Kind}ログインを拒否しました（UserId {UserId}）。",

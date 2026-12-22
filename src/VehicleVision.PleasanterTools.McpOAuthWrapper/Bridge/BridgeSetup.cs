@@ -648,12 +648,12 @@ public static class BridgeSetup
         options.Totp.Validate();
         if (options.PasswordLogin.Totp.Enabled && !options.UsesPasswordLogin)
         {
-            throw new InvalidOperationException("PasswordLogin:Totp:Enabled は ID／パスワードモード（LoginModes の Password）の 2 段階目です。LoginModes に Password を含めてください。");
+            throw new InvalidOperationException("PasswordLogin:Totp:Enabled は ID／パスワードモード（LoginModes の Password）の 2 段階認証です。LoginModes に Password を含めてください。");
         }
 
         if (options.Windows.Totp.Enabled && !options.UsesWindowsLogin)
         {
-            throw new InvalidOperationException("Windows:Totp:Enabled は Windows ログインモード（LoginModes の Windows）の 2 段階目です。LoginModes に Windows を含めてください。");
+            throw new InvalidOperationException("Windows:Totp:Enabled は Windows ログインモード（LoginModes の Windows）の 2 段階認証です。LoginModes に Windows を含めてください。");
         }
 
         if (options.Windows.Totp.AllowUnregistered && !options.Windows.Totp.Enabled)
@@ -668,7 +668,7 @@ public static class BridgeSetup
 
         if (!options.UsesApiKeyLogin)
         {
-            throw new InvalidOperationException("Totp:Enabled は API キーモード（LoginModes の ApiKey）の 2 段階目です。LoginModes に ApiKey を含めてください。");
+            throw new InvalidOperationException("Totp:Enabled は API キーモード（LoginModes の ApiKey）の 2 段階認証です。LoginModes に ApiKey を含めてください。");
         }
 
         if (options.Totp.Required)
@@ -676,7 +676,7 @@ public static class BridgeSetup
             var others = options.LoginModes.Where(x => !x.Equals(BridgeOptions.ApiKeyMode, StringComparison.OrdinalIgnoreCase)).ToList();
             if (others.Count > 0 || options.Admin.Enabled || options.IdentityProviders.Count > 0)
             {
-                throw new InvalidOperationException("Totp:Required を true にすると、2 段階目を通らない経路が残るため、LoginModes は ApiKey だけにしてください"
+                throw new InvalidOperationException("Totp:Required を true にすると、2 段階認証を通らない経路が残るため、LoginModes は ApiKey だけにしてください"
                     + "（Password・PleasanterSession・Oidc・Saml・Windows、IdentityProviders で追加した IdP、およびそれを前提にする Admin は併用できません）。");
             }
         }

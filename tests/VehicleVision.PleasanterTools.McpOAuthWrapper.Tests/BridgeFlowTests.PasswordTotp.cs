@@ -199,7 +199,7 @@ public sealed partial class BridgeFlowTests
         if (allow)
         {
             Assert.Contains("name=\"ticket\"", page);
-            Assert.Contains("2 段階目なしで進めます", logText);
+            Assert.Contains("2 段階認証なしで進めます", logText);
             var approval = await PostAsync(browser, AuthorizationUrl(), page, new() { ["decision"] = "approve", ["ticket"] = Hidden(page, "ticket") });
             Assert.Equal(HttpStatusCode.Redirect, approval.StatusCode);
             var finalStep = await browser.GetAsync(approval.Headers.Location);
