@@ -88,6 +88,12 @@ public sealed partial class AuthorizationController
         }
 
         logger.LogInformation("Windows ログインを確認しました（UserId {UserId}）。", user.UserId);
+        // TOTP の 2 段階目が有効なら、同意の前にコードの入力を挟む（AuthorizationController.Totp.cs）。
+        if (options.WindowsTotpEnabled)
+        {
+            return await SecondFactorStepAsync(info, user, BridgeOptions.WindowsMode, cancellationToken);
+        }
+
         return await ConsentViewAsync(info, user, BridgeOptions.WindowsMode, cancellationToken);
     }
 }

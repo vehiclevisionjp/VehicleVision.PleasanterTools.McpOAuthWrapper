@@ -326,7 +326,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         // TOTP の 2 段階目が有効なら、同意の前にコードの入力を挟む（AuthorizationController.Totp.cs）。
         if (options.PasswordTotpEnabled)
         {
-            return await PasswordTotpStepAsync(info, user, result.Route, cancellationToken);
+            return await SecondFactorStepAsync(info, user, BridgeOptions.IdPassMode, cancellationToken, result.Route);
         }
 
         return await ConsentViewAsync(info, user, BridgeOptions.IdPassMode, cancellationToken, idPassRoute: result.Route);
@@ -345,7 +345,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         string mode, CancellationToken cancellationToken, bool totpVerified = false, string provider = "", bool totpWaived = false,
         string idPassRoute = "")
     {
-        // 2 段階目を通っていない API キー・ID／パスワードのログインは、同意へ進ませない。
+        // 2 段階目を通っていない API キー・ID／パスワード・Windows のログインは、同意へ進ませない。
         if (!TotpSatisfied(mode, totpVerified, totpWaived))
         {
             return View("Consent", ViewFor(info, text["LoginFailed"].Value));
@@ -438,7 +438,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
         else if (identity.LoginMode == BridgeOptions.WindowsMode)
         {
-            if (!options.UsesWindowsLogin)
+            if (!options.UsesWindowsLogin || !TotpSatisfied(identity.LoginMode, identity.TotpVerified, identity.TotpWaived))
             {
                 await state.ConsumeConsentAsync(identity.Nonce, cancellationToken);
                 return BadRequest();

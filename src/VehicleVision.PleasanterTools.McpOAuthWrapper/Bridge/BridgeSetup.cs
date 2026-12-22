@@ -237,7 +237,7 @@ public static class BridgeSetup
             protection.PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(directory, "keys")));
         }
         builder.Services.AddSingleton<LoginGuard>();
-        if (options.Totp.Enabled || options.PasswordTotpEnabled)
+        if (options.Totp.Enabled || options.PasswordTotpEnabled || options.WindowsTotpEnabled)
         {
             builder.Services.AddSingleton<ITotpSecretStore, PleasanterTotpSecretStore>();
             builder.Services.AddSingleton(provider => new TotpVerifier(provider.GetRequiredService<ITotpSecretStore>(),
@@ -649,6 +649,16 @@ public static class BridgeSetup
         if (options.PasswordLogin.Totp.Enabled && !options.UsesPasswordLogin)
         {
             throw new InvalidOperationException("PasswordLogin:Totp:Enabled は ID／パスワードモード（LoginModes の Password）の 2 段階目です。LoginModes に Password を含めてください。");
+        }
+
+        if (options.Windows.Totp.Enabled && !options.UsesWindowsLogin)
+        {
+            throw new InvalidOperationException("Windows:Totp:Enabled は Windows ログインモード（LoginModes の Windows）の 2 段階目です。LoginModes に Windows を含めてください。");
+        }
+
+        if (options.Windows.Totp.AllowUnregistered && !options.Windows.Totp.Enabled)
+        {
+            throw new InvalidOperationException("Windows:Totp:AllowUnregistered を true にするときは Windows:Totp:Enabled も true にしてください。");
         }
 
         if (!options.Totp.Enabled)

@@ -45,6 +45,8 @@ public sealed class WindowsLoginOptions
     public List<string> AllowedDomains { get; set; } = [];
     // 既定は大文字小文字を区別する完全一致。true にすると lower() 同士で比べる（大文字小文字だけが違う行が複数あれば曖昧として拒否）。
     public bool CaseInsensitive { get; set; }
+    // 2 段階目（Pleasanter 登録済みの TOTP）。既定は無効。
+    public WindowsTotpOptions Totp { get; set; } = new();
 
     internal IdpMatchOptions Match => new() { Column = IdpMatchOptions.LoginIdColumn, CaseInsensitive = CaseInsensitive };
 
@@ -95,6 +97,16 @@ public sealed class WindowsLoginOptions
         return WindowsLoginNameRules.Resolve(identity?.IsAuthenticated == true, identity?.AuthenticationType, anonymousOrGuest, identity?.Name,
             AllowedDomains, LoginIdFormat, out failure);
     }
+}
+
+// Windows ログインモードの 2 段階目。検証と試行制限は API キーモードの Totp（#298）と同じ部品で、
+// 許容幅と試行制限の値は最上位の Totp の DriftSteps・MaxAttemptsPerUser・MaxAttemptsPerIp を共有する。
+public sealed class WindowsTotpOptions
+{
+    // true のときだけ、Windows の本人確認の後に 6 桁のコードの入力画面を出す。TOTP を登録済みの利用者には必ず求める。
+    public bool Enabled { get; set; }
+    // TOTP を未登録の利用者の扱い。false（既定）は拒否する。true にすると、未登録の利用者だけ 2 段階目なしで通す。
+    public bool AllowUnregistered { get; set; }
 }
 
 // ログイン名の対応規則。判定は共通部品 Core.Security の WindowsLoginResolver（#316）に任せる。
