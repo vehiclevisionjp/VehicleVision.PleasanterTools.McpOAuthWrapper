@@ -1,6 +1,7 @@
 {
   "Enabled": false,
   "EnableSse": true,
+  "ForwardClientIpToMcp": false,
   "Admin": {
     "Enabled": false,
     "EnableConnectorExport": false,

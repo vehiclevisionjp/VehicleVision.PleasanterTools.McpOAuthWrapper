@@ -118,7 +118,7 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
 
             var error = await forwarder.SendAsync(context, options.PleasanterUrl, client,
                 new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromMinutes(10) },
-                new KeyTransformer(user.ApiKey, upstreamSession, binding, sessions, convertResponse, requestId, listTools), forwardToken);
+                new KeyTransformer(user.ApiKey, ForwardedClientIp(context), upstreamSession, binding, sessions, convertResponse, requestId, listTools), forwardToken);
             if (error == ForwarderError.None && context.Response.StatusCode is >= 200 and < 300)
             {
                 var response = context.Response;
@@ -167,7 +167,18 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
             && int.TryParse(principal.FindFirstValue("key_owner_id"), out owner) && owner > 0;
     }
 
-    private sealed class KeyTransformer(string key, string? session, string binding, SessionBinding sessions,
+    // クライアントが送った X-Forwarded-For は引き継がず、信頼するプロキシの設定を反映した接続元（プロキシがなければ直接の接続元）を 1 つだけ渡す。
+    private string? ForwardedClientIp(HttpContext context)
+    {
+        if (!options.ForwardClientIpToMcp || context.Connection.RemoteIpAddress is not { } address)
+        {
+            return null;
+        }
+
+        return (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
+    }
+
+    private sealed class KeyTransformer(string key, string? clientIp, string? session, string binding, SessionBinding sessions,
         bool convertResponse, JsonElement? requestId, HashSet<string>? listTools) : HttpTransformer
     {
         public override async ValueTask TransformRequestAsync(HttpContext context, HttpRequestMessage request,
@@ -194,6 +205,11 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
                 request.Headers.AcceptEncoding.ParseAdd("identity");
             }
             request.Headers.TryAddWithoutValidation("X-API-Key", key);
+            if (clientIp is not null)
+            {
+                request.Headers.TryAddWithoutValidation("X-Forwarded-For", clientIp);
+            }
+
             if (session is not null)
             {
                 request.Headers.TryAddWithoutValidation("Mcp-Session-Id", session);

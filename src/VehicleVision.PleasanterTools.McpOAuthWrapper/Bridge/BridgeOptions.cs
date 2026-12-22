@@ -160,6 +160,10 @@ public sealed class BridgeOptions
 
     public bool EnableSse { get; set; } = true;
 
+    // true のとき、MCP の中継で利用者の接続元 IP を X-Forwarded-For として Pleasanter へ渡す（API キーの IP 制限の評価に使われる。#424）。
+    // 既定は false（ラッパーの IP を許可している環境が、急に拒否されないようにするため）。
+    public bool ForwardClientIpToMcp { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public string Resource => new Uri(new Uri(Issuer), McpPath.TrimStart('/')).AbsoluteUri;
 }

@@ -986,6 +986,7 @@ public sealed partial class BridgeFlowTests
         public List<string> Keys { get; } = [];
         public bool ReceivedAuthorization { get; private set; }
         public bool ReceivedCookie { get; private set; }
+        public string? LastForwardedFor { get; private set; }
         public string? LastSession { get; private set; }
         public string[] LastAccept { get; private set; } = [];
         public HttpMethod? LastMethod { get; private set; }
@@ -995,6 +996,7 @@ public sealed partial class BridgeFlowTests
             Keys.Add(request.Headers.GetValues("X-API-Key").Single());
             ReceivedAuthorization |= request.Headers.Contains("Authorization");
             ReceivedCookie |= request.Headers.Contains("Cookie");
+            LastForwardedFor = request.Headers.TryGetValues("X-Forwarded-For", out var forwardedFor) ? string.Join(",", forwardedFor) : null;
             LastSession = request.Headers.TryGetValues("Mcp-Session-Id", out var ids) ? ids.Single() : null;
             LastAccept = request.Headers.Accept.Select(value => value.MediaType!).ToArray();
             LastMethod = request.Method;
