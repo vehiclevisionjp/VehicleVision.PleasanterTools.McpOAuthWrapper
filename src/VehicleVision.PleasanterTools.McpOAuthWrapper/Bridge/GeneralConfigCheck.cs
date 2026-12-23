@@ -35,7 +35,8 @@ public static class GeneralConfigCheck
         ("ConnectionAccess", ConfigKind.Section), ("Oidc", ConfigKind.Section), ("Windows", ConfigKind.Section),
         ("Totp", ConfigKind.Section), ("Saml", ConfigKind.Section), ("IdentityProviders", ConfigKind.Section),
         ("McpRateLimit", ConfigKind.Section), ("Admin", ConfigKind.Section), ("AutoIssueApiKey", ConfigKind.Section), ("ToolSets", ConfigKind.Section),
-        ("AllowIssuerSubPath", ConfigKind.Bool), ("McpPath", ConfigKind.Text), ("EnableSse", ConfigKind.Bool));
+        ("AllowIssuerSubPath", ConfigKind.Bool), ("McpPath", ConfigKind.Text), ("EnableSse", ConfigKind.Bool),
+        ("AuditToolCalls", ConfigKind.Bool));
 
     internal static readonly IReadOnlyDictionary<string, ConfigKind> CloudCertificateKeys = ConfigShape.Keys(
         ("Provider", ConfigKind.Text), ("SecretId", ConfigKind.Text), ("Version", ConfigKind.Text), ("Region", ConfigKind.Text),
