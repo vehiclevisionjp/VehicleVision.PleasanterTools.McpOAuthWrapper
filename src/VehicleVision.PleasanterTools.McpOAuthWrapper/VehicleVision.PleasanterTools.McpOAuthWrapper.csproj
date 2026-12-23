@@ -41,7 +41,7 @@
     <!-- ログイン再利用モード（PleasanterSession）の Cookie の選別と本人確認（#283）。当社の共通部品で、ラッパーと一体として扱う。 -->
     <PackageReference Include="VehicleVision.PleasanterTools.SessionLink" Version="0.8.0" />
     <!-- 許可・拒否リストの評価（#315）と Windows ログイン名の規則（#316）。当社の共通部品で、ラッパーと一体として扱う。 -->
-    <PackageReference Include="VehicleVision.PleasanterTools.Core.Security" Version="0.8.0" />
+    <PackageReference Include="VehicleVision.PleasanterTools.Core.Security" Version="0.9.0" />
     <!-- ID／パスワードモードの LDAP の検証（#419）。Novell.Directory.Ldap.NETStandard はこのパッケージ経由で入る。当社の共通部品で、ラッパーと一体として扱う。 -->
     <PackageReference Include="VehicleVision.PleasanterTools.Core.Ldap" Version="0.9.0" />
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />

@@ -2,6 +2,8 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using AttemptGuard = VehicleVision.PleasanterTools.Core.Security.AttemptGuard;
+using AttemptRule = VehicleVision.PleasanterTools.Core.Security.AttemptRule;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
@@ -29,7 +31,7 @@ public sealed record IdpButton(string Id, string Protocol, string Url, string La
 [EnableRateLimiting("oauth")]
 [RequestSizeLimit(16384)]
 public sealed partial class AuthorizationController(BridgeOptions options, IPleasanterUserStore users,
-    IOpenIddictApplicationManager applications, LoginGuard guard, IBridgeState state, IDataProtectionProvider protection,
+    IOpenIddictApplicationManager applications, AttemptGuard guard, IBridgeState state, IDataProtectionProvider protection,
     Microsoft.Extensions.Localization.IStringLocalizer<UiText> text, PleasanterSsoClient sso, IPleasanterApiKeyCreator creator,
     ILogger<AuthorizationController> logger, IAccessGate access, PasswordLoginService? passwordLogin = null, TotpVerifier? totp = null)
     : Controller
@@ -213,9 +215,10 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         }
 
         var attemptId = "api-key-ip:" + (HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
-        if (decision != "login"
-            || string.IsNullOrEmpty(apiKey) || apiKey.Length > 1024
-            || !await guard.TryAttemptAsync(options.TenantId, attemptId, cancellationToken))
+        var lease = decision != "login" || string.IsNullOrEmpty(apiKey) || apiKey.Length > 1024
+            ? null
+            : await guard.TryAcquireAsync(LoginAttempts.ApiKey(options.TenantId, attemptId), cancellationToken);
+        if (lease is null || apiKey is null)
         {
             return View("Consent", ViewFor(info, text["LoginFailed"].Value));
         }
@@ -226,7 +229,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
             return View("Consent", ViewFor(info, text["LoginFailed"].Value));
         }
 
-        await guard.ReleaseAsync(options.TenantId, attemptId, cancellationToken);
+        await lease.ReleaseAsync(cancellationToken);
         // TOTP の 2 段階目が有効なら、同意の前にコードの入力を挟む（AuthorizationController.Totp.cs）。
         if (options.Totp.Enabled)
         {
@@ -266,24 +269,17 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         var limits = options.PasswordLogin;
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         var normalized = loginId.Trim().ToLowerInvariant();
-        var keys = new List<string> { $"pw-ip:{ip}" };
-        var capacities = new List<int> { limits.MaxAttemptsPerIp };
+        var rules = new List<AttemptRule> { new($"pw-ip:{ip}", limits.MaxAttemptsPerIp) };
         if (normalized.Length is > 0 and <= 256)
         {
             // 存在しない ID も同じ鍵で数える（ID の存在を応答で区別させない）。
-            keys.Add($"pw-idip:{options.TenantId}:{normalized}|{ip}");
-            capacities.Add(limits.MaxAttemptsPerLoginIdAndIp);
-            keys.Add($"pw-id:{options.TenantId}:{normalized}");
-            capacities.Add(limits.MaxAttemptsPerLoginId);
+            rules.Add(new($"pw-idip:{options.TenantId}:{normalized}|{ip}", limits.MaxAttemptsPerLoginIdAndIp));
+            rules.Add(new($"pw-id:{options.TenantId}:{normalized}", limits.MaxAttemptsPerLoginId));
         }
 
-        var allowed = true;
-        for (var i = 0; i < keys.Count && allowed; i++)
-        {
-            allowed = await guard.TryAttemptKeyAsync(keys[i], capacities[i], cancellationToken);
-        }
-
-        if (!allowed)
+        // どれか 1 つでも上限なら、どの鍵も数えずに拒否する。
+        var lease = await guard.TryAcquireAsync(rules, cancellationToken);
+        if (lease is null)
         {
             logger.LogWarning("パスワードログインの試行回数が上限に達しました（接続元 {Ip}）。", ip);
             return View("Consent", ViewFor(info, text["PasswordLimited"].Value));
@@ -303,10 +299,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
             return View("Consent", ViewFor(info, text["PasswordLoginFailed"].Value));
         }
 
-        foreach (var key in keys)
-        {
-            await guard.ReleaseKeyAsync(key, cancellationToken);
-        }
+        await lease.ReleaseAsync(cancellationToken);
 
         if (result.Status == PasswordLoginStatus.PasswordExpired)
         {

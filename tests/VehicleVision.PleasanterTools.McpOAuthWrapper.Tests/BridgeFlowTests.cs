@@ -1,3 +1,4 @@
+using VehicleVision.PleasanterTools.Core.Security;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge.Kvs;
 using System.Net;
 using System.Net.Http.Json;
@@ -51,17 +52,17 @@ public sealed partial class BridgeFlowTests
         await left.CreateConsentAsync("race", CancellationToken.None);
         var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(i => (i % 2 == 0 ? left : right).ConsumeConsentAsync("race", CancellationToken.None)));
         Assert.Equal(1, results.Count(x => x));
-        var attempts = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => (i % 2 == 0 ? left : right).TryAttemptAsync("attempt", CancellationToken.None)));
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => (i % 2 == 0 ? left : right).TryAcquireAsync("attempt", 5, TimeSpan.FromMinutes(15)).AsTask()));
         Assert.Equal(5, attempts.Count(x => x));
         // 成功した試行を戻しても、過去の失敗は残る。
         for (var i = 0; i < 5; i++)
         {
-            Assert.True(await left.TryAttemptAsync("release", CancellationToken.None));
+            Assert.True(await left.TryAcquireAsync("release", 5, TimeSpan.FromMinutes(15)));
         }
 
         await right.ReleaseAsync("release", CancellationToken.None);
-        Assert.True(await left.TryAttemptAsync("release", CancellationToken.None));
-        Assert.False(await right.TryAttemptAsync("release", CancellationToken.None));
+        Assert.True(await left.TryAcquireAsync("release", 5, TimeSpan.FromMinutes(15)));
+        Assert.False(await right.TryAcquireAsync("release", 5, TimeSpan.FromMinutes(15)));
     }
 
     [KvsFact]
@@ -425,12 +426,29 @@ public sealed partial class BridgeFlowTests
         var state = factory.Services.GetRequiredService<IBridgeState>();
         for (var i = 0; i < 5; i++)
         {
-            Assert.True(await state.TryAttemptAsync("release", CancellationToken.None));
+            Assert.True(await state.TryAcquireAsync("release", 5, TimeSpan.FromMinutes(15)));
         }
 
         await state.ReleaseAsync("release", CancellationToken.None);
-        Assert.True(await state.TryAttemptAsync("release", CancellationToken.None));
-        Assert.False(await state.TryAttemptAsync("release", CancellationToken.None));
+        Assert.True(await state.TryAcquireAsync("release", 5, TimeSpan.FromMinutes(15)));
+        Assert.False(await state.TryAcquireAsync("release", 5, TimeSpan.FromMinutes(15)));
+    }
+
+    [Fact]
+    public async Task 上限で拒否した試行は数えず戻した分だけ再び試せる()
+    {
+        using var factory = new BridgeFactory();
+        using var browser = factory.Browser();
+        var state = factory.Services.GetRequiredService<IBridgeState>();
+        var window = TimeSpan.FromMinutes(15);
+        Assert.True(await state.TryAcquireAsync("limit", 1, window));
+        Assert.False(await state.TryAcquireAsync("limit", 1, window));
+        Assert.False(await state.TryAcquireAsync("limit", 1, window));
+        await state.ReleaseAsync("limit");
+        // 拒否した 2 回は数えていないので、1 回分の返却で再び試せる。0 より下には戻さない。
+        await state.ReleaseAsync("limit");
+        Assert.True(await state.TryAcquireAsync("limit", 1, window));
+        Assert.False(await state.TryAcquireAsync("limit", 1, window));
     }
 
     [Fact]
