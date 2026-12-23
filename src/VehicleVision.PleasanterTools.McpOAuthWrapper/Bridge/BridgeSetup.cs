@@ -1,4 +1,5 @@
 using StackExchange.Redis;
+using VehicleVision.PleasanterTools.Core.Ldap;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge.Kvs;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography;
@@ -167,7 +168,8 @@ public static class BridgeSetup
             builder.Services.AddScoped<IPleasanterCredentialStore, PleasanterCredentialStore>();
             if (options.PasswordLogin.UsesLdap)
             {
-                builder.Services.AddSingleton<ILdapAuthenticator, NovellLdapAuthenticator>();
+                builder.Services.AddSingleton<ILdapAuthenticator>(provider => new NovellLdapAuthenticator(
+                    options.PasswordLogin.Ldap.ToConnectionSettings(), provider.GetRequiredService<ILogger<NovellLdapAuthenticator>>()));
             }
 
             builder.Services.AddScoped<PasswordLoginService>(provider => new PasswordLoginService(options,
