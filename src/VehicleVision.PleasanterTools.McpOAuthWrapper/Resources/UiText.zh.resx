@@ -100,4 +100,7 @@
   <data name="MissingKeySaml" xml:space="preserve"><value>已确认登录，但尚未颁发 API 密钥。请在 Pleasanter 中颁发或联系管理员，然后重新登录。</value></data>
   <data name="SecurityNoteSaml" xml:space="preserve"><value>组织账户由 IdP 通过 SAML 验证。包装器不会接收密码，也不会保存 API 密钥。您可以随时在应用中断开连接。</value></data>
   <data name="SamlUnavailable" xml:space="preserve"><value>无法连接到登录服务。请稍后重试，或联系管理员。</value></data>
+  <data name="McpGuideTitle" xml:space="preserve"><value>这是 MCP 连接地址</value></data>
+  <data name="McpGuideBody" xml:space="preserve"><value>此地址供 AI 助手等 MCP 客户端连接使用。在浏览器中打开无法进行任何操作。</value></data>
+  <data name="McpGuideRegister" xml:space="preserve"><value>请在 MCP 客户端中注册本页面的地址。</value></data>
 </root>

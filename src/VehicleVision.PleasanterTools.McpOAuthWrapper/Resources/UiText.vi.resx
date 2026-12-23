@@ -100,4 +100,7 @@
   <data name="MissingKeySaml" xml:space="preserve"><value>Bạn đã đăng nhập nhưng chưa có khóa API nào được cấp. Hãy cấp trong Pleasanter hoặc nhờ quản trị viên, rồi đăng nhập lại.</value></data>
   <data name="SecurityNoteSaml" xml:space="preserve"><value>Tài khoản của tổ chức được nhà cung cấp danh tính xác minh bằng SAML. Wrapper không nhận mật khẩu và không lưu khóa API. Bạn có thể ngắt kết nối từ ứng dụng bất cứ lúc nào.</value></data>
   <data name="SamlUnavailable" xml:space="preserve"><value>Không thể kết nối đến dịch vụ đăng nhập. Hãy thử lại sau hoặc liên hệ quản trị viên.</value></data>
+  <data name="McpGuideTitle" xml:space="preserve"><value>Đây là điểm kết nối MCP</value></data>
+  <data name="McpGuideBody" xml:space="preserve"><value>Địa chỉ này dành cho các ứng dụng MCP như trợ lý AI. Bạn không thể thao tác khi mở bằng trình duyệt.</value></data>
+  <data name="McpGuideRegister" xml:space="preserve"><value>Hãy đăng ký địa chỉ của trang này vào ứng dụng MCP của bạn.</value></data>
 </root>

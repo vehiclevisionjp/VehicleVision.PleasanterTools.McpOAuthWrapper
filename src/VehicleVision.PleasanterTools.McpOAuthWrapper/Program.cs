@@ -142,6 +142,11 @@ else
             return Task.CompletedTask;
         });
         await next();
+        // ブラウザで /mcp を開いた人には、401 のまま案内の画面を返す（#447）。MCP クライアントの応答は変えない。
+        if (isMcpPath && McpBrowserGuide.IsNeeded(context))
+        {
+            await McpBrowserGuide.WriteAsync(context);
+        }
     });
     app.UseRouting();
     app.UseRateLimiter();
