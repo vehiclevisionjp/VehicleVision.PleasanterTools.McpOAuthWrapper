@@ -171,8 +171,21 @@ public static class BridgeSetup
             builder.Services.AddScoped<IPleasanterCredentialStore, PleasanterCredentialStore>();
             if (options.PasswordLogin.UsesLdap)
             {
-                builder.Services.AddSingleton<ILdapAuthenticator>(provider => new NovellLdapAuthenticator(
-                    options.PasswordLogin.Ldap.ToConnectionSettings(), provider.GetRequiredService<ILogger<NovellLdapAuthenticator>>()));
+                if (options.PasswordLogin.Ldap.UsesAdsi)
+                {
+                    // 起動時の検査で Windows 以外は拒否している。
+                    if (OperatingSystem.IsWindows())
+                    {
+                        var directory = new SystemAdsiDirectory(options.PasswordLogin.Ldap);
+                        builder.Services.AddSingleton<ILdapAuthenticator>(provider => new AdsiLdapAuthenticator(options.PasswordLogin.Ldap,
+                            directory, provider.GetRequiredService<ILogger<AdsiLdapAuthenticator>>()));
+                    }
+                }
+                else
+                {
+                    builder.Services.AddSingleton<ILdapAuthenticator>(provider => new NovellLdapAuthenticator(
+                        options.PasswordLogin.Ldap.ToConnectionSettings(), provider.GetRequiredService<ILogger<NovellLdapAuthenticator>>()));
+                }
             }
 
             builder.Services.AddScoped<PasswordLoginService>(provider => new PasswordLoginService(options,
@@ -446,7 +459,7 @@ public static class BridgeSetup
         {
             foreach (var name in options.PasswordLogin.Ldap.IgnoredSettings())
             {
-                app.Logger.LogWarning("PasswordLogin:Ldap の {Name} は、本体では ADSI（Windows）だけが使う項目で、ラッパーは使いません（検索用アカウントで DN を引いて再バインドします）。", name);
+                app.Logger.LogWarning("PasswordLogin:Ldap の {Name} は、選んでいる方式（DsProvider）では使いません。", name);
             }
         }
 

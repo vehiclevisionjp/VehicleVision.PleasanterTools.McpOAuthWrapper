@@ -1358,6 +1358,11 @@
         "resolved": "10.0.15",
         "contentHash": "d1ynyO/BvCyi8SI1m6/xASazxrZm20V/mTDJay4qmL947RsA5MEiMk1JWvafw6JX005VVBAHvjWQP1dRRBvYKw=="
       },
+      "System.DirectoryServices": {
+        "type": "Transitive",
+        "resolved": "10.0.15",
+        "contentHash": "XSBOrvvXRiFQBj1B5eydEpiuifGSmeub9NHMWVdWN91KII5wYdk6SLQeL9yJWANOCJp1m7MeWgF4xOJlJGA+kQ=="
+      },
       "System.DirectoryServices.Protocols": {
         "type": "Transitive",
         "resolved": "10.0.15",
@@ -1531,6 +1536,7 @@
           "OpenIddict.AspNetCore": "[7.9.0, )",
           "OpenIddict.EntityFrameworkCore": "[7.9.0, )",
           "StackExchange.Redis": "[3.4.35, )",
+          "System.DirectoryServices": "[10.0.15, )",
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )",
           "VehicleVision.PleasanterTools.Core.Ldap": "[0.9.0, )",
           "VehicleVision.PleasanterTools.Core.Passkey": "[0.9.0, )",

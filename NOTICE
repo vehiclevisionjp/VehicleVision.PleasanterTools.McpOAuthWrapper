@@ -129,6 +129,10 @@ https://github.com/passwordless-lib/fido2-net-lib
 https://nsec.rocks/
 https://libsodium.org/
 
+LDAP の ADSI 方式（#417。Windows のみ）の直接依存（参照日: 2026-12-23）:
+System.DirectoryServices 10.0.15 — MIT（.NET。NuGet の .nuspec の license 式は MIT）
+https://github.com/dotnet/runtime
+
 テスト用の直接依存（配布する Web アプリには含めない）:
 Microsoft.AspNetCore.Mvc.Testing — MIT（上記 ASP.NET Core）
 Microsoft.NET.Test.Sdk — MIT
