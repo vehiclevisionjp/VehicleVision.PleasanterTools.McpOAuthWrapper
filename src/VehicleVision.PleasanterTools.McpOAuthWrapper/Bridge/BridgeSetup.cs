@@ -29,6 +29,39 @@ public static class BridgeSetup
         }
     }
 
+    internal static void ValidateAccessTokenFormat(BridgeOptions options)
+    {
+        if (!options.UsesJwtAccessTokens
+            && !string.Equals(options.AccessTokenFormat, BridgeOptions.ReferenceTokenFormat, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("AccessTokenFormat は Reference か Jwt を指定してください。");
+        }
+    }
+
+    // 直接接続は API キーのログインと同じ強さの入口なので、API キーでの接続を認めていない構成や、2 段階目を迂回する構成では拒否する。
+    internal static void ValidateDirectApiKey(BridgeOptions options)
+    {
+        if (!options.DirectApiKey.Enabled)
+        {
+            return;
+        }
+
+        if (options.DirectApiKey.MaxFailedAttemptsPerIp is < 1 or > DirectApiKeyOptions.MaxLimit)
+        {
+            throw new InvalidOperationException($"DirectApiKey:MaxFailedAttemptsPerIp は 1～{DirectApiKeyOptions.MaxLimit} で設定してください。");
+        }
+
+        if (!options.UsesApiKeyLogin)
+        {
+            throw new InvalidOperationException("DirectApiKey:Enabled は、LoginModes に ApiKey を含めたときだけ指定できます（IdP などのログインを迂回させないため）。");
+        }
+
+        if (options.Totp.Enabled)
+        {
+            throw new InvalidOperationException("DirectApiKey:Enabled は Totp:Enabled と併用できません（2 段階目を通らずに接続できるため）。");
+        }
+    }
+
     public static void AddBridge(this WebApplicationBuilder builder, BridgeOptions options)
     {
         var root = builder.Environment.ContentRootPath;
@@ -58,6 +91,8 @@ public static class BridgeSetup
         }
 
         ValidateTokenLifetimes(options);
+        ValidateAccessTokenFormat(options);
+        ValidateDirectApiKey(options);
         ValidateLoginModes(options);
         ValidateTotp(options);
         ValidateAccessRules(options);
@@ -343,7 +378,18 @@ public static class BridgeSetup
                 server.SetAccessTokenLifetime(TimeSpan.FromMinutes(options.AccessTokenMinutes));
                 server.SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(2));
                 server.SetRefreshTokenLifetime(TimeSpan.FromDays(options.RefreshTokenDays));
-                server.UseReferenceAccessTokens().UseReferenceRefreshTokens();
+                server.UseReferenceRefreshTokens();
+                if (options.UsesJwtAccessTokens)
+                {
+                    // 暗号化せず署名だけの JWT にする。認可コードと更新トークンは従来どおり暗号化する。
+                    server.DisableAccessTokenEncryption();
+                    server.AddEventHandler(AccessTokenStamps.Handler.Descriptor);
+                }
+                else
+                {
+                    server.UseReferenceAccessTokens();
+                }
+
                 server.AddSigningCertificate(signing).AddEncryptionCertificate(encryption);
                 if (previousSigning is not null)
                 {
@@ -368,9 +414,18 @@ public static class BridgeSetup
                 validation.EnableTokenEntryValidation();
                 validation.UseAspNetCore();
             });
-        builder.Services.AddAuthentication()
+        var authentication = builder.Services.AddAuthentication()
             .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AdminAuthenticationHandler>(
                 AdminAuthenticationHandler.SchemeName, _ => { });
+        if (options.DirectApiKey.Enabled)
+        {
+            authentication.AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, DirectApiKeyAuthenticationHandler>(
+                DirectApiKeyAuthenticationHandler.SchemeName, _ => { });
+        }
+
+        // 形式を切り替えても発行済みの JWT を読めるように、読み取りは常に登録する。
+        builder.Services.AddSingleton<AccessTokenStamps>();
+        builder.Services.AddSingleton<AccessTokenStamps.Handler>();
         builder.Services.AddAuthorization();
         builder.Services.AddControllersWithViews(mvc => mvc.Filters.Add<AntiforgeryFailureFilter>());
         builder.Services.AddHttpForwarder();

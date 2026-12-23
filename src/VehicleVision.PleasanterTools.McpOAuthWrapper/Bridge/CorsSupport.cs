@@ -60,7 +60,7 @@ public static class CorsSupport
         headers.AccessControlAllowOrigin = origin.ToString();
         headers.Append("Vary", "Origin");
         headers.AccessControlAllowMethods = AllowMethods;
-        var allowed = AllowedRequestHeaders(context.Request.Headers.AccessControlRequestHeaders);
+        var allowed = AllowedRequestHeaders(context.Request.Headers.AccessControlRequestHeaders, options.DirectApiKey.Enabled);
         if (allowed.Length > 0)
         {
             headers.AccessControlAllowHeaders = allowed;
@@ -79,11 +79,14 @@ public static class CorsSupport
         response.Headers.AccessControlExposeHeaders = ExposeHeaders;
     }
 
-    public static string AllowedRequestHeaders(StringValues requested)
+    public static string AllowedRequestHeaders(StringValues requested, bool allowApiKey = false)
     {
         var names = requested.SelectMany(value => (value ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return string.Join(", ", AllowedHeaderVocabulary.Where(names.Contains));
+        // X-API-Key は、API キーでの直接接続（#428）を有効にしたときだけ許可する。
+        IEnumerable<string> vocabulary = allowApiKey
+            ? AllowedHeaderVocabulary.Append(DirectApiKeyAuthenticationHandler.HeaderName) : AllowedHeaderVocabulary;
+        return string.Join(", ", vocabulary.Where(names.Contains));
     }
 
     /// <summary>ログに出す Origin。改行などの制御文字を除き、長さを抑える（ログの偽装を防ぐ）。</summary>

@@ -163,7 +163,11 @@ else
     {
         await proxy.ForwardAsync(context);
     }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute
-    { AuthenticationSchemes = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme });
+    {
+        // API キーでの直接接続（#428）を有効にしたときだけ、API キーも受ける認証にする。
+        AuthenticationSchemes = bridge.DirectApiKey.Enabled
+            ? DirectApiKeyAuthenticationHandler.SchemeName : OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme
+    });
 }
 
 app.Run();

@@ -79,6 +79,11 @@
   "AllowDynamicClientRegistration": false,
   "MaxDynamicClients": 100,
   "AccessTokenMinutes": 15,
+  "AccessTokenFormat": "Reference",
+  "DirectApiKey": {
+    "Enabled": false,
+    "MaxFailedAttemptsPerIp": 20
+  },
   "RefreshTokenDays": 1,
   "AllowedRedirectUris": []
 }
