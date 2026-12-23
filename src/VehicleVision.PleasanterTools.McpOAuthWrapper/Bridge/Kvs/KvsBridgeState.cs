@@ -3,30 +3,27 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge.Kvs;
 
 public sealed class KvsBridgeState(KvsBackend backend) : IBridgeState
 {
-    public async Task<bool> TryAttemptAsync(string id, CancellationToken ct, int limit = 5)
+    // 上限に達した試行は数えない。窓の終わりは最初の試行で決まり、戻しても変わらない。
+    public async ValueTask<bool> TryAcquireAsync(string key, int limit, TimeSpan window, CancellationToken cancellationToken = default)
     {
-        const string script = "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('PEXPIRE',KEYS[1],900000) end; return n";
-        return (long)await backend.Database.ScriptEvaluateAsync(script, [backend.Key("attempt:" + id)]).WaitAsync(ct) <= limit;
+        const string script = "local n=tonumber(redis.call('GET',KEYS[1]) or '0'); if n>=tonumber(ARGV[1]) then return 0 end; redis.call('INCR',KEYS[1]); if redis.call('PTTL',KEYS[1])<0 then redis.call('PEXPIRE',KEYS[1],ARGV[2]) end; return 1";
+        return (long)await backend.Database.ScriptEvaluateAsync(script, [backend.Key("attempt:" + key)], [limit, (long)window.TotalMilliseconds]).WaitAsync(cancellationToken) == 1;
     }
     // 成功した試行の 1 回分だけを戻す。過去の失敗は残し、成功で制限を回避させない。
-    public async Task ReleaseAsync(string id, CancellationToken ct)
+    public async ValueTask ReleaseAsync(string key, CancellationToken cancellationToken = default)
     {
-        const string script = "if redis.call('EXISTS',KEYS[1])==1 then if redis.call('DECR',KEYS[1])<=0 then redis.call('DEL',KEYS[1]) end end return 1";
-        await backend.Database.ScriptEvaluateAsync(script, [backend.Key("attempt:" + id)]).WaitAsync(ct);
+        const string script = "if tonumber(redis.call('GET',KEYS[1]) or '0')>0 then redis.call('DECR',KEYS[1]) end return 1";
+        await backend.Database.ScriptEvaluateAsync(script, [backend.Key("attempt:" + key)]).WaitAsync(cancellationToken);
     }
-    public async Task CreateConsentAsync(string id, CancellationToken ct, TimeSpan? lifetime = null)
-    {
-        if (!await backend.Database.StringSetAsync(backend.Key("consent:" + id), "1", lifetime ?? IBridgeState.DefaultConsentLifetime, When.NotExists).WaitAsync(ct))
-        {
-            throw new InvalidOperationException("同意の識別子が重複しました。");
-        }
-    }
-    public async Task<bool> ConsumeConsentAsync(string id, CancellationToken ct) => !(await backend.Database.StringGetDeleteAsync(backend.Key("consent:" + id)).WaitAsync(ct)).IsNull;
+    public async ValueTask<bool> TryCreateAsync(string id, TimeSpan lifetime, CancellationToken cancellationToken = default)
+        => await backend.Database.StringSetAsync(backend.Key("consent:" + id), "1", lifetime, When.NotExists).WaitAsync(cancellationToken);
+    public async ValueTask<bool> ConsumeAsync(string id, CancellationToken cancellationToken = default)
+        => !(await backend.Database.StringGetDeleteAsync(backend.Key("consent:" + id)).WaitAsync(cancellationToken)).IsNull;
 
-    // TOTP の使用済み時間窓。窓の番号が記録より大きいときだけ進める（原子的）。15 分で失効する。
-    public async Task<bool> TryAdvanceStepAsync(string id, long step, CancellationToken ct)
+    // TOTP の使用済み時間窓。窓の番号が記録より大きいときだけ進める（原子的）。15 分で失効する（expires より長く残す）。
+    public async ValueTask<bool> TryAdvanceAsync(string key, long timeStep, DateTimeOffset expires, CancellationToken cancellationToken = default)
     {
         const string script = "local v=redis.call('GET',KEYS[1]); if v and tonumber(v)>=tonumber(ARGV[1]) then return 0 end; redis.call('SET',KEYS[1],ARGV[1],'PX',900000); return 1";
-        return (long)await backend.Database.ScriptEvaluateAsync(script, [backend.Key("totp-step:" + id)], [step]).WaitAsync(ct) == 1;
+        return (long)await backend.Database.ScriptEvaluateAsync(script, [backend.Key("totp-step:" + key)], [timeStep]).WaitAsync(cancellationToken) == 1;
     }
 }

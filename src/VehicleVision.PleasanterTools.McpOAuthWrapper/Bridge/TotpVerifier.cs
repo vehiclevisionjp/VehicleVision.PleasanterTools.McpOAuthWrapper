@@ -1,4 +1,5 @@
 using System.Data.Common;
+using VehicleVision.PleasanterTools.Core.Security;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
@@ -28,7 +29,7 @@ public enum TotpRegistration
 /// 利用者ごとの試行制限・未登録の拒否・使用済みの時間窓の再利用の拒否までを担う（クライアント IP の制限は呼び出し側）。
 /// 状態へ持つのは利用者ごとの「最後に通った時間窓の番号」だけで、秘密もコードも保存・記録しない。
 /// </summary>
-public sealed class TotpVerifier(ITotpSecretStore store, IBridgeState state, LoginGuard guard, TotpOptions options,
+public sealed class TotpVerifier(ITotpSecretStore store, ITotpStepStore steps, AttemptGuard guard, TotpOptions options,
     ILogger<TotpVerifier> logger, TimeProvider? time = null)
 {
     // 利用者が TOTP を登録済み（EnableSecretKey が true で秘密がある）かを調べる。試行は数えず、秘密は返さない。
@@ -49,7 +50,8 @@ public sealed class TotpVerifier(ITotpSecretStore store, IBridgeState state, Log
     public async Task<TotpStatus> VerifyAsync(int tenantId, int userId, string? code, CancellationToken cancellationToken)
     {
         var userKey = $"totp-user:{tenantId}:{userId}";
-        if (!await guard.TryAttemptKeyAsync(userKey, options.MaxAttemptsPerUser, cancellationToken))
+        var lease = await guard.TryAcquireAsync([new(userKey, options.MaxAttemptsPerUser)], cancellationToken);
+        if (lease is null)
         {
             return TotpStatus.Limited;
         }
@@ -71,27 +73,27 @@ public sealed class TotpVerifier(ITotpSecretStore store, IBridgeState state, Log
             return TotpStatus.NotRegistered;
         }
 
-        var key = TotpCode.DecodeBase32(secret.SecretKey);
+        var key = TotpCode.DecodeSecret(secret.SecretKey);
         if (key is null)
         {
             logger.LogError("TOTP の秘密の形式が不正です（UserId {UserId}）。", userId);
             return TotpStatus.Unavailable;
         }
 
-        var step = TotpCode.Verify(key, code, (time ?? TimeProvider.System).GetUtcNow(), options.DriftSteps);
+        var step = TotpCode.FindTimeStep(key, code, (time ?? TimeProvider.System).GetUtcNow(), options.DriftSteps);
         if (step is not { } matched)
         {
             return TotpStatus.Invalid;
         }
 
         // 同じ時間窓（またはそれ以前）のコードは再利用として拒否する。
-        if (!await state.TryAdvanceStepAsync($"totp-step:{tenantId}:{userId}", matched, cancellationToken))
+        if (!await steps.TryAdvanceAsync($"totp-step:{tenantId}:{userId}", matched, TotpCode.AcceptanceEnd(matched, options.DriftSteps), cancellationToken))
         {
             return TotpStatus.Replayed;
         }
 
         // 成功した試行の 1 回分だけを戻す。過去の失敗は残し、成功で制限を回避させない。
-        await guard.ReleaseKeyAsync(userKey, cancellationToken);
+        await lease.ReleaseAsync(cancellationToken);
         return TotpStatus.Verified;
     }
 }
