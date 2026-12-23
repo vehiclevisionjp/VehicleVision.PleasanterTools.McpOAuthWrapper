@@ -134,10 +134,11 @@ Microsoft 独自の許諾です。**選択肢 A・B のどちらでも**、こ�
 <!-- license:end sni -->
 
 <!-- license:begin core=on -->
-### 例外: 当社の共通部品 Core.Security・Core.Ldap（AGPL／商用のデュアルライセンス）
+### 例外: 当社の共通部品 Core.Security・Core.Ldap・Core.Passkey（AGPL／商用のデュアルライセンス）
 
-本ソフトウェアは、当社の共通部品 Core のうち Core.Security（`VehicleVision.PleasanterTools.Core.Security` の NuGet パッケージ）と
-Core.Ldap（`VehicleVision.PleasanterTools.Core.Ldap` の NuGet パッケージ）を利用します。
+本ソフトウェアは、当社の共通部品 Core のうち Core.Security（`VehicleVision.PleasanterTools.Core.Security` の NuGet パッケージ）、
+Core.Ldap（`VehicleVision.PleasanterTools.Core.Ldap` の NuGet パッケージ）、
+Core.Passkey（`VehicleVision.PleasanterTools.Core.Passkey` の NuGet パッケージ）を利用します。
 Core は寛容ライセンスではなく、**AGPL-3.0-or-later と商用ライセンスのデュアルライセンス**で提供されます。
 著作権者は本ソフトウェアと同じ、当社です。
 
