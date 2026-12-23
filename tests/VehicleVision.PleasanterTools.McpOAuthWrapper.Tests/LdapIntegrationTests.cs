@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using VehicleVision.PleasanterTools.Core.Ldap;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
@@ -39,7 +40,7 @@ public sealed class LdapIntegrationTests
         ldap.CaCertificatePath = ca is null ? "" : Path.Combine(Directory_!, "ldap-certs", ca);
         ldap.TimeoutSeconds = 10;
         configure?.Invoke(ldap);
-        return new NovellLdapAuthenticator(options, logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<NovellLdapAuthenticator>.Instance);
+        return new NovellLdapAuthenticator(ldap.ToConnectionSettings(), logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<NovellLdapAuthenticator>.Instance);
     }
 
     private static string Ldaps(Setup s, string host = "127.0.0.1") => $"ldaps://{host}:{s.Ports["LDAPS_PORT"]}/dc=example,dc=test";

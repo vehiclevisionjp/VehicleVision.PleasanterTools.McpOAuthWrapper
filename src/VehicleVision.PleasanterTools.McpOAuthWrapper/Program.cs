@@ -31,6 +31,7 @@ if (bridge.Enabled)
     TrustedProxySettings.ValidateRaw(general);
     GeneralConfigCheck.Validate(general);
     PasswordLoginConfigCheck.Validate(general);
+    PasskeyLoginConfigCheck.Validate(general);
     PleasanterSessionConfigCheck.Validate(general);
     AdminConfigCheck.Validate(general);
     // 秘密（自動発行の書き込み用の接続文字列・HMAC の秘密、クライアントシークレット）が General.json に書かれていないかを、ファイルだけの設定で確かめる。

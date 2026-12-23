@@ -132,7 +132,7 @@ public static class AutoIssueApiKeySetup
             throw new InvalidOperationException("AutoIssueApiKey の書き込み用の接続文字列には、DB ユーザーを明示してください。");
         }
 
-        foreach (var read in new[] { rds.UserConnectionString, rds.PasswordConnectionString, rds.TotpConnectionString })
+        foreach (var read in new[] { rds.UserConnectionString, rds.PasswordConnectionString, rds.TotpConnectionString, rds.PasskeyConnectionString })
         {
             if (string.IsNullOrWhiteSpace(read))
             {

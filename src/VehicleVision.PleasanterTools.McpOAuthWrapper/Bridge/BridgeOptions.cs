@@ -69,6 +69,8 @@ public sealed class BridgeOptions
     public BridgeAccessRulesOptions ConnectionAccess { get; set; } = new();
     // IdP 連携モード（OIDC。#214）の設定。LoginModes に Oidc を含めたときだけ使う。
     public OidcLoginOptions Oidc { get; set; } = new();
+    // パスキーログインモード（#421）の設定。LoginModes に Passkey を含めたときだけ使う（既定は無効）。
+    public PasskeyLoginOptions PasskeyLogin { get; set; } = new();
     // Windows ログインモード（統合 Windows 認証。#314）の設定。LoginModes に Windows を含めたときだけ使う。
     public WindowsLoginOptions Windows { get; set; } = new();
     // API キーモードの 2 段階目（Pleasanter 登録済みの TOTP。#298）。既定は無効。
@@ -93,6 +95,7 @@ public sealed class BridgeOptions
     public const string IdPassMode = "Password";
     public const string OidcMode = "Oidc";
     public const string WindowsMode = "Windows";
+    public const string PasskeyMode = "Passkey";
     public const string SamlMode = "Saml";
 
     [System.Text.Json.Serialization.JsonIgnore]
@@ -108,6 +111,8 @@ public sealed class BridgeOptions
     public bool UsesOidcLogin => LoginModes.Contains(OidcMode, StringComparer.OrdinalIgnoreCase);
     [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesWindowsLogin => LoginModes.Contains(WindowsMode, StringComparer.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesPasskeyLogin => LoginModes.Contains(PasskeyMode, StringComparer.OrdinalIgnoreCase);
     [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesSamlLogin => LoginModes.Contains(SamlMode, StringComparer.OrdinalIgnoreCase);
 
@@ -161,6 +166,9 @@ public sealed class BridgeOptions
     public string McpPath { get; set; } = "/mcp";
 
     public bool EnableSse { get; set; } = true;
+
+    // 成功した MCP のツール呼び出しを監査ログに残す（#438）。既定は無効。
+    public bool AuditToolCalls { get; set; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string Resource => new Uri(new Uri(Issuer), McpPath.TrimStart('/')).AbsoluteUri;
@@ -267,5 +275,7 @@ public sealed class RdsOptions
     public string PasswordConnectionString { get; set; } = "";
     // 任意。TOTP の 2 段階目が Users の SecretKey などを読むための、別の読み取り専用の接続文字列。未設定なら UserConnectionString を使う。
     public string TotpConnectionString { get; set; } = "";
+    // パスキーログイン（#421）が Passkeys を読む接続。未設定なら UserConnectionString。
+    public string PasskeyConnectionString { get; set; } = "";
     public int SqlCommandTimeOut { get; set; } = 30;
 }

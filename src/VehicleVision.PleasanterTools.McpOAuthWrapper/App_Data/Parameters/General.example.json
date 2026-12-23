@@ -1,6 +1,7 @@
 {
   "Enabled": false,
   "EnableSse": true,
+  "AuditToolCalls": false,
   "Admin": {
     "Enabled": false,
     "EnableConnectorExport": false,
