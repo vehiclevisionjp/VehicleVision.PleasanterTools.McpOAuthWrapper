@@ -21,7 +21,6 @@
     <PackageReference Include="Azure.Security.KeyVault.Secrets" Version="4.12.0" />
     <PackageReference Include="AWSSDK.SecretsManager" Version="4.1.1.2" />
     <PackageReference Include="Google.Cloud.SecretManager.V1" Version="3.0.0" />
-    <PackageReference Include="Novell.Directory.Ldap.NETStandard" Version="4.0.0" />
     <PackageReference Include="OCI.DotNetSDK.Secrets" Version="154.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" Version="10.0.15" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.15" />
@@ -42,7 +41,13 @@
     <!-- ログイン再利用モード（PleasanterSession）の Cookie の選別と本人確認（#283）。当社の共通部品で、ラッパーと一体として扱う。 -->
     <PackageReference Include="VehicleVision.PleasanterTools.SessionLink" Version="0.8.0" />
     <!-- 許可・拒否リストの評価（#315）と Windows ログイン名の規則（#316）。当社の共通部品で、ラッパーと一体として扱う。 -->
-    <PackageReference Include="VehicleVision.PleasanterTools.Core.Security" Version="0.8.0" />
+    <PackageReference Include="VehicleVision.PleasanterTools.Core.Security" Version="0.9.0" />
+    <!-- ID／パスワードモードの LDAP の検証（#419）。Novell.Directory.Ldap.NETStandard はこのパッケージ経由で入る。当社の共通部品で、ラッパーと一体として扱う。 -->
+    <PackageReference Include="VehicleVision.PleasanterTools.Core.Ldap" Version="0.9.0" />
+    <!-- パスキーログインモード（#421）の検証。Fido2 はこのパッケージ経由で入る。当社の共通部品で、ラッパーと一体として扱う。 -->
+    <PackageReference Include="VehicleVision.PleasanterTools.Core.Passkey" Version="0.9.0" />
+    <!-- ID／パスワードモードの LDAP の ADSI 方式（#417。Windows のみ）。 -->
+    <PackageReference Include="System.DirectoryServices" Version="10.0.15" />
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
     <!-- 推移的な依存の固定（Issue #286）。Microsoft.Data.SqlClient 8.0.0 と Microsoft.IdentityModel.Tokens が
          Microsoft.Bcl.Cryptography 10.0.15 を引き込み、GHSA-jhxf-6qff-p2jg（影響 10.0.0〜10.0.15、修正 10.0.16）に当たる。

@@ -100,4 +100,14 @@
   <data name="MissingKeySaml" xml:space="preserve"><value>Sie sind angemeldet, aber es wurde noch kein API-Schlüssel ausgestellt. Stellen Sie ihn in Pleasanter aus oder fragen Sie Ihren Administrator und melden Sie sich dann erneut an.</value></data>
   <data name="SecurityNoteSaml" xml:space="preserve"><value>Ihr Konto wird vom Identitätsanbieter Ihrer Organisation per SAML geprüft. Der Wrapper erhält Ihr Kennwort nicht und speichert keine API-Schlüssel. Sie können die Verbindung jederzeit in der App trennen.</value></data>
   <data name="SamlUnavailable" xml:space="preserve"><value>Der Anmeldedienst ist nicht erreichbar. Versuchen Sie es später erneut oder wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="LoginWithPasskey" xml:space="preserve"><value>Mit Passkey anmelden</value></data>
+  <data name="StepLoginPasskey" xml:space="preserve"><value>Mit Passkey anmelden</value></data>
+  <data name="PasskeyHelp" xml:space="preserve"><value>Verwenden Sie den in Pleasanter registrierten Passkey und bestätigen Sie Ihre Identität auf Ihrem Gerät.</value></data>
+  <data name="PasskeyUse" xml:space="preserve"><value>Passkey verwenden</value></data>
+  <data name="PasskeyBrowserFailed" xml:space="preserve"><value>Der Passkey konnte in diesem Browser nicht verwendet werden. Versuchen Sie es erneut oder nutzen Sie eine andere Anmeldemethode.</value></data>
+  <data name="PasskeyFailed" xml:space="preserve"><value>Ihr Passkey konnte nicht bestätigt werden. Versuchen Sie es erneut.</value></data>
+  <data name="PasskeyUnavailable" xml:space="preserve"><value>Die Anmeldung mit Passkey ist derzeit nicht verfügbar. Wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="PasskeyLimited" xml:space="preserve"><value>Zu viele Versuche. Warten Sie 15 Minuten und versuchen Sie es erneut.</value></data>
+  <data name="MissingKeyPasskey" xml:space="preserve"><value>Die Anmeldung wurde bestätigt, aber es wurde noch kein API-Schlüssel ausgestellt. Stellen Sie ihn in Pleasanter aus oder wenden Sie sich an Ihren Administrator.</value></data>
+  <data name="SecurityNotePasskey" xml:space="preserve"><value>Ihr Passkey wird mit dem in Pleasanter registrierten öffentlichen Schlüssel geprüft. Der Wrapper erhält Ihr Passwort nicht und speichert keine API-Schlüssel. Sie können die Verbindung jederzeit in der App trennen.</value></data>
 </root>
