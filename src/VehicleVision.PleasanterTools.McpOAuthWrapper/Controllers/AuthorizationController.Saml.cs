@@ -214,7 +214,7 @@ public sealed partial class AuthorizationController
         }
 
         var result = await HttpContext.RequestServices.GetRequiredService<IdpUserResolver>()
-            .ResolveAsync(SamlRules.MatchValues(read.Facts, saml.MatchAttribute), saml.Match, cancellationToken);
+            .ResolveAsync(SamlRules.MatchValues(read.Facts, saml.MatchAttribute), saml.Match, saml.UserMappings, cancellationToken);
         if (result.Status != IdpResolveStatus.Success)
         {
             return (result.Reason, null);

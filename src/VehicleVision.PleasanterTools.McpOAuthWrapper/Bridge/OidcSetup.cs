@@ -313,7 +313,7 @@ public static partial class OidcSetup
             return;
         }
 
-        var result = await services.GetRequiredService<IdpUserResolver>().ResolveAsync(values, oidc.Match, context.HttpContext.RequestAborted);
+        var result = await services.GetRequiredService<IdpUserResolver>().ResolveAsync(values, oidc.Match, oidc.UserMappings, context.HttpContext.RequestAborted);
         if (result.Status != IdpResolveStatus.Success)
         {
             logger.LogInformation("OIDC のログインを拒否しました（IdP {Idp}、ID {ProviderId}、分類 {Reason}）。", oidc.NormalizedAuthority, provider.Id, result.Reason);

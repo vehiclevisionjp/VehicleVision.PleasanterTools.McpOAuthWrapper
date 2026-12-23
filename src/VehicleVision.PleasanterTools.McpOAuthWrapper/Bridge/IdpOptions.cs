@@ -25,6 +25,32 @@ public sealed class IdpMatchOptions
     // 同じ列を使うすべての IdP が true のときだけ成り立つ（IdP 同士が同じ名前空間の値を返すと、管理者が確かめた場合に限る。例: 新旧の IdP の併用）。
     public bool AllowSharedColumn { get; set; }
 
+    // 対応表（UserMappings）を使うときは、列の照合の設定を書けない。
+    internal bool IsDefault => Column.Equals(LoginIdColumn, StringComparison.Ordinal) && !CaseInsensitive && !StripEmailDomain
+        && ValuePrefix.Length == 0 && !AllowSharedColumn;
+
+    internal const int MaxMappingKeyLength = 512;
+
+    // 対応表（IdP の識別子 → Users の UserId。#430）の検査。識別子は個人の値になり得るため、メッセージに含めない。
+    internal static void ValidateMappings(string prefix, IReadOnlyDictionary<string, int> mappings, IdpMatchOptions match)
+    {
+        if (mappings.Count == 0)
+        {
+            return;
+        }
+
+        if (!match.IsDefault)
+        {
+            throw new InvalidOperationException($"{prefix}:UserMappings（対応表）と {prefix}:Match（列の照合）は併用できません。どちらか一方にしてください。");
+        }
+
+        if (mappings.Any(p => string.IsNullOrWhiteSpace(p.Key) || p.Key != p.Key.Trim() || p.Key.Length > MaxMappingKeyLength
+            || p.Key.Any(char.IsControl) || p.Value <= 0))
+        {
+            throw new InvalidOperationException($"{prefix}:UserMappings には、前後に空白のない {MaxMappingKeyLength} 文字以内の識別子と、正の整数の UserId を指定してください。");
+        }
+    }
+
     internal void Validate(string prefix)
     {
         if (!Column.Equals(LoginIdColumn, StringComparison.Ordinal) && !Column.Equals(ScimExternalIdColumn, StringComparison.Ordinal))
@@ -58,6 +84,9 @@ public sealed partial class OidcLoginOptions
     // Users と対応付けるクレーム（ID トークンの中の名前）。既定は sub。1 つだけ、重複なく含まれることを要求する。
     public string MatchClaim { get; set; } = "sub";
     public IdpMatchOptions Match { get; set; } = new();
+    // IdP の識別子（MatchClaim の値）から Users の UserId への対応表（#430）。1 件でもあれば、列の照合（Match）の代わりにこの表だけを使う。
+    // 識別子は大文字小文字を区別する完全一致。設定名は McpServer の OAuth.ExternalLogins[].UserMappings と同じ。
+    public Dictionary<string, int> UserMappings { get; set; } = new(StringComparer.Ordinal);
     // MatchClaim が email のとき、email_verified が true であることを要求する（既定 true）。
     public bool RequireEmailVerified { get; set; } = true;
     // ID トークンのクレームによる許可・拒否（#242）。この IdP の規則だけが、この IdP の応答に当たる。既定は規則なし（現状と同じ）。
@@ -148,6 +177,7 @@ public sealed partial class OidcLoginOptions
         }
 
         Match.Validate("Oidc:Match");
+        IdpMatchOptions.ValidateMappings("Oidc", UserMappings, Match);
         AttributeAccess.Validate("Oidc:AttributeAccess", ClaimName(), "email");
     }
 }
