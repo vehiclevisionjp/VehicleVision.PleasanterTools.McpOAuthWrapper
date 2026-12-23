@@ -21,6 +21,7 @@ if (bridge.Enabled)
     LegacyAccessRulesConfigCheck.Validate(general);
     SharedApiKeyConfigCheck.Validate(general);
     OidcConfigCheck.Validate(general);
+    BearerTokenConfigCheck.Validate(general);
     IdentityProvidersConfigCheck.Validate(general);
     IdpAttributeAccessConfigCheck.ValidateScope(general);
     WindowsLoginConfigCheck.Validate(general);
@@ -131,7 +132,8 @@ else
         {
             if (context.Response.StatusCode == 401 && isMcpPath)
             {
-                context.Response.Headers.WWWAuthenticate = $"Bearer resource_metadata=\"{new Uri(new Uri(bridge.Issuer), ".well-known/oauth-protected-resource")}\", scope=\"mcp\"";
+                context.Response.Headers.WWWAuthenticate = bridge.BearerToken.Enabled ? BearerTokenAuthentication.Challenge(bridge)
+                    : $"Bearer resource_metadata=\"{BearerTokenAuthentication.MetadataUrl(bridge)}\", scope=\"mcp\"";
             }
 
             // 例外処理などで応答ヘッダーが消されても付くよう、送信の直前に付ける。
@@ -153,11 +155,17 @@ else
     app.UseRateLimiter();
     app.UseAuthentication();
     app.UseAuthorization();
-    app.MapControllers();
+    // 外部の IdP のトークンを受ける構成（#431）では、組み込みの OAuth の画面・エンドポイントを公開しない。
+    if (!bridge.BearerToken.Enabled)
+    {
+        app.MapControllers();
+    }
     var resourceMetadata = () => Results.Json(new
     {
-        resource = bridge.Resource, authorization_servers = new[] { bridge.Issuer },
-        scopes_supported = new[] { "mcp" }, bearer_methods_supported = new[] { "header" }
+        resource = bridge.Resource,
+        authorization_servers = new[] { bridge.BearerToken.Enabled ? bridge.BearerToken.Authority : bridge.Issuer },
+        scopes_supported = bridge.BearerToken.Enabled ? bridge.BearerToken.PublishedScopes : ["mcp"],
+        bearer_methods_supported = new[] { "header" }
     });
     app.MapGet("/.well-known/oauth-protected-resource", resourceMetadata);
     // RFC 9728 のパス挿入形式（リソースのパスを付けた形）。公開の MCP のパスに連動し、同じメタデータをそのまま返す。
@@ -169,7 +177,10 @@ else
     {
         await proxy.ForwardAsync(context);
     }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute
-    { AuthenticationSchemes = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme });
+    {
+        AuthenticationSchemes = bridge.BearerToken.Enabled
+            ? BearerTokenAuthentication.SchemeName : OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme
+    });
 }
 
 app.Run();

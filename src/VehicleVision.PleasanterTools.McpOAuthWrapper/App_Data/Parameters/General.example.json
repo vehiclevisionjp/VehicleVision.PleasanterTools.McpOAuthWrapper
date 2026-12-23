@@ -16,6 +16,15 @@
     "CommandTimeoutSeconds": 15
   },
   "ToolSets": [],
+  "BearerToken": {
+    "Enabled": false,
+    "Authority": "",
+    "Audience": "",
+    "ClaimName": "preferred_username",
+    "Match": { "Column": "LoginId", "CaseInsensitive": false, "StripEmailDomain": false },
+    "RequiredScopes": [],
+    "Scopes": []
+  },
   "Issuer": "https://localhost:7042/",
   "PleasanterUrl": "https://localhost/",
   "TenantId": 1,
