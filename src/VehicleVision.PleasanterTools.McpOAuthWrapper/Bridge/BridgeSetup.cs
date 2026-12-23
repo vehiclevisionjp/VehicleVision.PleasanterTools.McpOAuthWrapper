@@ -1,5 +1,6 @@
 using StackExchange.Redis;
 using VehicleVision.PleasanterTools.Core.Ldap;
+using VehicleVision.PleasanterTools.Core.Passkey;
 using VehicleVision.PleasanterTools.Core.Security;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge.Kvs;
 using System.Security.Cryptography.X509Certificates;
@@ -39,7 +40,8 @@ public static class BridgeSetup
             .AddEnvironmentVariables("MCP_RDS_").Build();
         var rds = rdsConfig.Get<RdsOptions>() ?? throw new InvalidOperationException("Rds.json が必要です。");
         if (rds.Provider != "Local" || string.IsNullOrWhiteSpace(rds.UserConnectionString)
-            || rds.UserConnectionString.Contains('#') || rds.PasswordConnectionString.Contains('#') || rds.TotpConnectionString.Contains('#') || rds.SqlCommandTimeOut is < 1 or > 120)
+            || rds.UserConnectionString.Contains('#') || rds.PasswordConnectionString.Contains('#') || rds.TotpConnectionString.Contains('#')
+            || rds.PasskeyConnectionString.Contains('#') || rds.SqlCommandTimeOut is < 1 or > 120)
         {
             throw new InvalidOperationException("Rds.json に読み取り専用 UserConnectionString と 1～120 秒のタイムアウトを設定してください。");
         }
@@ -227,6 +229,13 @@ public static class BridgeSetup
             builder.Services.AddSingleton<KvsBackend>();
             builder.Services.AddHostedService<KvsMaintenance>();
             builder.Services.AddSingleton<IBridgeState, KvsBridgeState>();
+            if (options.UsesPasskeyLogin)
+            {
+                builder.Services.AddSingleton<KvsPasskeyStore>();
+                builder.Services.AddSingleton<IPleasanterPasskeyChallengeStore>(provider => provider.GetRequiredService<KvsPasskeyStore>());
+                builder.Services.AddSingleton<IPleasanterPasskeyCounterStore>(provider => provider.GetRequiredService<KvsPasskeyStore>());
+            }
+
             protection.PersistKeysToStackExchangeRedis(() => connection.Value.GetDatabase(), "{" + options.KvsKeyPrefix + "}:keys");
         }
         else
@@ -236,10 +245,28 @@ public static class BridgeSetup
             builder.Services.AddDbContextFactory<OAuthState>(db =>
             { db.UseSqlite($"Data Source={Path.Combine(directory, "oauth.db")}"); db.UseOpenIddict(); });
             builder.Services.AddSingleton<IBridgeState, SqliteBridgeState>();
+            if (options.UsesPasskeyLogin)
+            {
+                builder.Services.AddDbContextFactory<PasskeyState>(db => db.UseSqlite($"Data Source={Path.Combine(directory, "passkey.db")}"));
+                builder.Services.AddSingleton<SqlitePasskeyStore>();
+                builder.Services.AddSingleton<IPleasanterPasskeyChallengeStore>(provider => provider.GetRequiredService<SqlitePasskeyStore>());
+                builder.Services.AddSingleton<IPleasanterPasskeyCounterStore>(provider => provider.GetRequiredService<SqlitePasskeyStore>());
+            }
+
             builder.Services.AddHostedService<SqliteMaintenance>();
             protection.PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(directory, "keys")));
         }
         builder.Services.AddSingleton(provider => new AttemptGuard(provider.GetRequiredService<IBridgeState>(), LoginAttempts.Window));
+        if (options.UsesPasskeyLogin)
+        {
+            builder.Services.AddSingleton<IPleasanterPasskeyStore, PleasanterPasskeyReader>();
+            builder.Services.AddScoped<ContractIpRestriction>();
+            builder.Services.AddSingleton(provider => new PleasanterPasskeyVerifier(
+                new PleasanterPasskeyOptions(options.PasskeyLogin.RpId, PasskeyLoginOptions.OriginOf(options.Issuer)),
+                provider.GetRequiredService<IPleasanterPasskeyStore>(), provider.GetRequiredService<IPleasanterPasskeyChallengeStore>(),
+                provider.GetRequiredService<IPleasanterPasskeyCounterStore>(), provider.GetService<TimeProvider>()));
+        }
+
         if (options.Totp.Enabled || options.PasswordTotpEnabled)
         {
             builder.Services.AddSingleton<ITotpSecretStore, PleasanterTotpSecretStore>();
@@ -401,10 +428,20 @@ public static class BridgeSetup
         if (options.StateStore.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
         {
             await scope.ServiceProvider.GetRequiredService<OAuthState>().Database.EnsureCreatedAsync();
+            if (options.UsesPasskeyLogin)
+            {
+                await using var passkeys = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<PasskeyState>>().CreateDbContextAsync();
+                await passkeys.Database.EnsureCreatedAsync();
+            }
         }
 
         WarnSessionConfiguration(app, options);
         WarnAccessRules(app, options);
+        if (options.UsesPasskeyLogin && options.PasskeyLogin.NeedsRelatedOrigin(options.Issuer))
+        {
+            app.Logger.LogWarning("PasskeyLogin:RpId が Issuer のホストの親ドメインではありません。RP ID のホストの /.well-known/webauthn（Related Origin Requests）に Issuer のオリジンを載せていないと、ブラウザーがパスキーを使わせません。");
+        }
+
         if (options.UsesPasswordLogin && options.PasswordLogin.UsesLdap)
         {
             foreach (var name in options.PasswordLogin.Ldap.IgnoredSettings())
@@ -670,7 +707,7 @@ public static class BridgeSetup
             if (others.Count > 0 || options.Admin.Enabled || options.IdentityProviders.Count > 0)
             {
                 throw new InvalidOperationException("Totp:Required を true にすると、2 段階目を通らない経路が残るため、LoginModes は ApiKey だけにしてください"
-                    + "（Password・PleasanterSession・Oidc・Saml・Windows、IdentityProviders で追加した IdP、およびそれを前提にする Admin は併用できません）。");
+                    + "（Password・PleasanterSession・Oidc・Saml・Windows・Passkey、IdentityProviders で追加した IdP、およびそれを前提にする Admin は併用できません）。");
             }
         }
     }
@@ -684,9 +721,10 @@ public static class BridgeSetup
                 && !mode.Equals(BridgeOptions.IdPassMode, StringComparison.OrdinalIgnoreCase)
                 && !mode.Equals(BridgeOptions.OidcMode, StringComparison.OrdinalIgnoreCase)
                 && !mode.Equals(BridgeOptions.WindowsMode, StringComparison.OrdinalIgnoreCase)
-                && !mode.Equals(BridgeOptions.SamlMode, StringComparison.OrdinalIgnoreCase))
+                && !mode.Equals(BridgeOptions.SamlMode, StringComparison.OrdinalIgnoreCase)
+                && !mode.Equals(BridgeOptions.PasskeyMode, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("LoginModes は ApiKey、PleasanterSession、Password、Oidc、Windows、Saml のいずれかを指定してください。");
+                throw new InvalidOperationException("LoginModes は ApiKey、PleasanterSession、Password、Oidc、Windows、Saml、Passkey のいずれかを指定してください。");
             }
         }
 
@@ -698,6 +736,11 @@ public static class BridgeSetup
         if (options.UsesPasswordLogin)
         {
             options.PasswordLogin.Validate();
+        }
+
+        if (options.UsesPasskeyLogin)
+        {
+            options.PasskeyLogin.Validate(options.Issuer);
         }
 
         if (!options.UsesPleasanterSessionLogin)

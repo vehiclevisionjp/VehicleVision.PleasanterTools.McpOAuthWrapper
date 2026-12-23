@@ -23,6 +23,7 @@ public sealed record ConsentView(string ClientName, string RedirectUri, string A
     bool ShowApiKey = true, string? PleasanterLoginUrl = null, bool ShowPassword = false, string? PasswordActionUrl = null,
     string? CreateKeyTicket = null, string? CreateKeyActionUrl = null,
     string? WindowsActionUrl = null, string? WindowsLabel = null,
+    string? PasskeyStartUrl = null, string? PasskeyOptions = null, string? PasskeyTicket = null, string? PasskeyActionUrl = null,
     IReadOnlyList<IdpButton>? IdpButtons = null);
 
 // 認可画面に並べる IdP のボタン 1 件。Url は開始の受け口（GET）、Label は設定した表示名（旧来の単一の設定で空なら既定の文言）。
@@ -33,7 +34,8 @@ public sealed record IdpButton(string Id, string Protocol, string Url, string La
 public sealed partial class AuthorizationController(BridgeOptions options, IPleasanterUserStore users,
     IOpenIddictApplicationManager applications, AttemptGuard guard, IBridgeState state, IDataProtectionProvider protection,
     Microsoft.Extensions.Localization.IStringLocalizer<UiText> text, PleasanterSsoClient sso, IPleasanterApiKeyCreator creator,
-    ILogger<AuthorizationController> logger, IAccessGate access, PasswordLoginService? passwordLogin = null, TotpVerifier? totp = null)
+    ILogger<AuthorizationController> logger, IAccessGate access, PasswordLoginService? passwordLogin = null, TotpVerifier? totp = null,
+    VehicleVision.PleasanterTools.Core.Passkey.PleasanterPasskeyVerifier? passkey = null, ContractIpRestriction? contractIp = null)
     : Controller
 {
     private ITimeLimitedDataProtector Protector<T>() => protection.CreateProtector("OAuth.Consent.v2", typeof(T).Name).ToTimeLimitedDataProtector();
@@ -106,13 +108,15 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         // 戻り先（LocalRedirect）は PathBase を含む URL にする。
         var info = new AuthorizationInfo(Request.PathBase + Request.Path + Request.QueryString, request.RedirectUri!, name);
         // Pleasanter ログインだけが有効なら、API キーの画面を出さずに本人確認へ進む。
-        if (!options.UsesApiKeyLogin && !options.UsesPasswordLogin && !options.UsesOidcLogin && !options.UsesWindowsLogin && !options.UsesSamlLogin)
+        if (!options.UsesApiKeyLogin && !options.UsesPasswordLogin && !options.UsesOidcLogin && !options.UsesWindowsLogin && !options.UsesSamlLogin
+            && !options.UsesPasskeyLogin)
         {
             return Redirect(SessionUrl(info));
         }
 
         // IdP 連携だけが有効なら、入力欄のない画面を挟まず、そのまま IdP へ進む。
-        if (!options.UsesApiKeyLogin && !options.UsesPasswordLogin && !options.UsesPleasanterSessionLogin && !options.UsesWindowsLogin)
+        if (!options.UsesApiKeyLogin && !options.UsesPasswordLogin && !options.UsesPleasanterSessionLogin && !options.UsesWindowsLogin
+            && !options.UsesPasskeyLogin)
         {
             // IdP 連携が 1 つだけのときだけ、そのまま進む。複数（OIDC と SAML の両方、追加の IdP を含む）あれば選ぶ画面を出す。
             if (options.IdpProviders() is [var only])
@@ -437,6 +441,14 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
                 return BadRequest();
             }
         }
+        else if (identity.LoginMode == BridgeOptions.PasskeyMode)
+        {
+            if (!options.UsesPasskeyLogin)
+            {
+                await state.ConsumeConsentAsync(identity.Nonce, cancellationToken);
+                return BadRequest();
+            }
+        }
         else if (identity.LoginMode == BridgeOptions.SamlMode)
         {
             if (!ProviderActive(identity.Provider, BridgeOptions.SamlMode))
@@ -570,7 +582,8 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
             PleasanterLoginUrl: options.UsesPleasanterSessionLogin ? Request.PathBase + "/account/pleasanter" : null,
             ShowPassword: options.UsesPasswordLogin, PasswordActionUrl: CultureUrl("/account/password"),
             IdpButtons: options.IdpProviders().Select(p => new IdpButton(p.Id, p.Protocol, Request.PathBase + p.StartPath, p.DisplayName, p.IsLegacy)).ToList(),
-            WindowsActionUrl: options.UsesWindowsLogin ? CultureUrl(WindowsLoginOptions.StartPath) : null, WindowsLabel: options.Windows.DisplayName);
+            WindowsActionUrl: options.UsesWindowsLogin ? CultureUrl(WindowsLoginOptions.StartPath) : null, WindowsLabel: options.Windows.DisplayName,
+            PasskeyStartUrl: options.UsesPasskeyLogin ? CultureUrl("/account/passkey/start") : null);
     }
 
     // 転送を許した Cookie だけで本人を確認する（Cookie の選別と本人確認は SessionLink。#283）。

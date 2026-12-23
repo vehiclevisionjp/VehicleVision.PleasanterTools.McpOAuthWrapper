@@ -32,6 +32,7 @@ public static class GeneralConfigCheck
         ("AllowDynamicClientRegistration", ConfigKind.Bool), ("MaxDynamicClients", ConfigKind.Int),
         ("AccessTokenMinutes", ConfigKind.Int), ("RefreshTokenDays", ConfigKind.Int),
         ("LoginModes", ConfigKind.List), ("PleasanterSession", ConfigKind.Section), ("PasswordLogin", ConfigKind.Section),
+        ("PasskeyLogin", ConfigKind.Section),
         ("ConnectionAccess", ConfigKind.Section), ("Oidc", ConfigKind.Section), ("Windows", ConfigKind.Section),
         ("Totp", ConfigKind.Section), ("Saml", ConfigKind.Section), ("IdentityProviders", ConfigKind.Section),
         ("McpRateLimit", ConfigKind.Section), ("Admin", ConfigKind.Section), ("AutoIssueApiKey", ConfigKind.Section), ("ToolSets", ConfigKind.Section),

@@ -120,6 +120,15 @@ https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.Core
 LICENSING.md の Core の例外の節と「当社の共通部品との組み合わせ」のとおり、ラッパーと一体として扱い、ラッパーの利用条件（AGPL または商用ライセンス）で提供する。
 Novell.Directory.Ldap.NETStandard と Microsoft.Extensions.Logging.Abstractions（MIT）を伴う。
 
+パスキーログインモード（#421）の直接依存（参照日: 2026-12-23）:
+VehicleVision.PleasanterTools.Core.Passkey 0.9.0 — 当社の共通部品（Copyright (C) PMC Co., Ltd. IT Solution Div.。AGPL-3.0-or-later OR LicenseRef-PMC-Commercial）
+https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.Core
+LICENSING.md の Core の例外の節と「当社の共通部品との組み合わせ」のとおり、ラッパーと一体として扱い、ラッパーの利用条件（AGPL または商用ライセンス）で提供する。
+次の推移的依存を伴う（NuGet の .nuspec の license 式で確認）: Fido2・Fido2.Models 4.3.3（MIT）、NSec.Cryptography 25.4.0（MIT）、libsodium 1.0.20.1（ISC。ネイティブのライブラリ）、Microsoft.Bcl.Memory 9.0.14（MIT）。
+https://github.com/passwordless-lib/fido2-net-lib
+https://nsec.rocks/
+https://libsodium.org/
+
 テスト用の直接依存（配布する Web アプリには含めない）:
 Microsoft.AspNetCore.Mvc.Testing — MIT（上記 ASP.NET Core）
 Microsoft.NET.Test.Sdk — MIT

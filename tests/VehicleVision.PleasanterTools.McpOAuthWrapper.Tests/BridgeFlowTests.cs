@@ -977,6 +977,17 @@ public sealed partial class BridgeFlowTests
             using var command = connection.CreateCommand();
             command.CommandText = sql; command.ExecuteNonQuery();
         }
+        // テナントの許可 IP アドレスを読むパスキーの試験だけが使う列（自動発行の試験は、自分で足す）。
+        public void AddContractSettingsColumn()
+        {
+            using var connection = UsersConnection(); connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('Tenants') WHERE name = 'ContractSettings'";
+            if ((long)command.ExecuteScalar()! == 0)
+            {
+                Sql("ALTER TABLE Tenants ADD COLUMN ContractSettings TEXT NULL");
+            }
+        }
         public string ReadApiKey(int userId)
         {
             using var connection = UsersConnection(); connection.Open();
