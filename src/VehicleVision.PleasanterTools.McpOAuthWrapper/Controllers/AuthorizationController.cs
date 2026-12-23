@@ -35,7 +35,7 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
     IOpenIddictApplicationManager applications, AttemptGuard guard, IBridgeState state, IDataProtectionProvider protection,
     Microsoft.Extensions.Localization.IStringLocalizer<UiText> text, PleasanterSsoClient sso, IPleasanterApiKeyCreator creator,
     ILogger<AuthorizationController> logger, IAccessGate access, PasswordLoginService? passwordLogin = null, TotpVerifier? totp = null,
-    VehicleVision.PleasanterTools.Core.Passkey.PleasanterPasskeyVerifier? passkey = null)
+    VehicleVision.PleasanterTools.Core.Passkey.PleasanterPasskeyVerifier? passkey = null, ContractIpRestriction? contractIp = null)
     : Controller
 {
     private ITimeLimitedDataProtector Protector<T>() => protection.CreateProtector("OAuth.Consent.v2", typeof(T).Name).ToTimeLimitedDataProtector();

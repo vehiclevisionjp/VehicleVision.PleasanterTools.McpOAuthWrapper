@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using VehicleVision.PleasanterTools.Core.Passkey;
 
@@ -12,6 +13,23 @@ public sealed class PasskeyLoginOptions
 
     // 接続元ごとの、15 分あたりの失敗の上限。
     public int MaxAttemptsPerIp { get; set; } = 20;
+
+    // テナントの許可 IP アドレスを確かめない利用者。本体の Security.json の IpRestrictionExcludeMembers と同じ書き方。
+    public List<string> IpRestrictionExcludeMembers { get; set; } = [];
+
+    private static bool IsExcludeMember(string? member)
+    {
+        foreach (var kind in (string[])["User", "Dept", "Group"])
+        {
+            if (member is not null && member.StartsWith(kind, StringComparison.Ordinal))
+            {
+                var id = member[kind.Length..];
+                return id.Length > 0 && id[0] != '0' && int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out _);
+            }
+        }
+
+        return false;
+    }
 
     // 認可画面のオリジン（ブラウザーが clientDataJSON に入れる形）。要求のヘッダーからは決めず、Issuer から決める。
     internal static string OriginOf(string issuer)
@@ -36,6 +54,11 @@ public sealed class PasskeyLoginOptions
         {
             throw new InvalidOperationException("PasskeyLogin:MaxAttemptsPerIp は 1～1000 で設定してください。");
         }
+
+        if (IpRestrictionExcludeMembers.Any(member => !IsExcludeMember(member)))
+        {
+            throw new InvalidOperationException("PasskeyLogin:IpRestrictionExcludeMembers は User{ID}・Dept{ID}・Group{ID}（ID は 1 以上）で指定してください。");
+        }
     }
 
     // RP ID が認可画面のホストそのもの・親ドメインでなければ、Related Origin Requests のファイルが要る。
@@ -50,7 +73,7 @@ public sealed class PasskeyLoginOptions
 public static class PasskeyLoginConfigCheck
 {
     internal static readonly IReadOnlyDictionary<string, ConfigKind> Keys = ConfigShape.Keys(
-        ("RpId", ConfigKind.Text), ("MaxAttemptsPerIp", ConfigKind.Int));
+        ("RpId", ConfigKind.Text), ("MaxAttemptsPerIp", ConfigKind.Int), ("IpRestrictionExcludeMembers", ConfigKind.List));
 
     public static void Validate(IConfiguration general)
     {

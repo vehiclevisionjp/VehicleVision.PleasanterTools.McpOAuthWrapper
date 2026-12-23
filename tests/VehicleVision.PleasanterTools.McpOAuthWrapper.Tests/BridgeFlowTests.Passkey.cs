@@ -56,6 +56,7 @@ public sealed partial class BridgeFlowTests
             cose.WriteByteString(point.Y!);
             cose.WriteEndMap();
             var data = JsonSerializer.Serialize(new { PublicKey = Convert.ToBase64String(cose.Encode()), SignCount = signCount });
+            factory.AddContractSettingsColumn();
             factory.Sql("CREATE TABLE IF NOT EXISTS Passkeys (CredentialId TEXT, UserId INTEGER, PasskeyData TEXT);"
                 + $"INSERT INTO Passkeys VALUES ('{CredentialId}', {userId}, '{data}')");
         }

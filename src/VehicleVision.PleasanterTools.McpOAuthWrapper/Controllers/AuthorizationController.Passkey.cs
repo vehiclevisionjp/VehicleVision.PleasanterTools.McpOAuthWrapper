@@ -46,7 +46,7 @@ public sealed partial class AuthorizationController
     public async Task<IActionResult> PasskeyLogin([FromForm] string? requestTicket, [FromForm] string? passkeyTicket,
         [FromForm] string? decision, CancellationToken cancellationToken)
     {
-        if (!options.UsesPasskeyLogin || passkey is null)
+        if (!options.UsesPasskeyLogin || passkey is null || contractIp is null)
         {
             return NotFound();
         }
@@ -79,6 +79,7 @@ public sealed partial class AuthorizationController
         }
 
         PleasanterUser? user;
+        var ipAllowed = false;
         try
         {
             var result = await passkey.CompleteAsync(ticket.Key, assertion, cancellationToken);
@@ -89,19 +90,35 @@ public sealed partial class AuthorizationController
             }
 
             user = await users.FindByIdAsync(options.TenantId, result.UserId, cancellationToken);
+            // 本体の利用者の状態（テナント・無効・ロックアウト・期限）を確かめる。通った本人だけ、接続元をテナントの許可 IP に照らす。
+            if (user is not null && user.CanUseApi(options.DatabaseNow))
+            {
+                // 接続元は、信頼するプロキシの設定を反映した RemoteIpAddress。
+                ipAllowed = await contractIp.IsAllowedAsync(user.UserId, HttpContext.Connection.RemoteIpAddress, cancellationToken);
+            }
+            else
+            {
+                user = null;
+            }
         }
         catch (DbException ex)
         {
             // 例外の本文は出さない。Passkeys の表が無い版や、接続の権限不足が主な原因。利用者の誤りではないので数え戻す。
             await lease.ReleaseAsync(cancellationToken);
-            logger.LogError("パスキーを確認できません（{Type}）。Passkeys の表と PasskeyConnectionString の権限を確認してください。", ex.GetType().Name);
+            logger.LogError("パスキーを確認できません（{Type}）。Passkeys と Tenants の表、PasskeyConnectionString の権限（除外する組織・グループを指定した場合は、その表の権限も）を確認してください。", ex.GetType().Name);
             return View("Consent", ViewFor(info, text["PasskeyUnavailable"].Value));
         }
 
-        // 本体の利用者の状態（テナント・無効・ロックアウト・期限）を確かめる。
-        if (user is null || !user.CanUseApi(options.DatabaseNow))
+        if (user is null)
         {
             logger.LogInformation("パスキーは確認できましたが、利用できない利用者です（接続元 {Ip}）。", ip);
+            return View("Consent", ViewFor(info, text["PasskeyFailed"].Value));
+        }
+
+        if (!ipAllowed)
+        {
+            // 画面には理由を出さない。試行回数は数えたままにする。
+            logger.LogInformation("パスキーは確認できましたが、テナントの許可 IP アドレスの外です（UserId {UserId}、接続元 {Ip}）。", user.UserId, ip);
             return View("Consent", ViewFor(info, text["PasskeyFailed"].Value));
         }
 

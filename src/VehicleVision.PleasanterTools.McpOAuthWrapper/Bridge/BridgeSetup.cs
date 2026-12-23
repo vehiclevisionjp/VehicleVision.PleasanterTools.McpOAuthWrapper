@@ -260,6 +260,7 @@ public static class BridgeSetup
         if (options.UsesPasskeyLogin)
         {
             builder.Services.AddSingleton<IPleasanterPasskeyStore, PleasanterPasskeyReader>();
+            builder.Services.AddScoped<ContractIpRestriction>();
             builder.Services.AddSingleton(provider => new PleasanterPasskeyVerifier(
                 new PleasanterPasskeyOptions(options.PasskeyLogin.RpId, PasskeyLoginOptions.OriginOf(options.Issuer)),
                 provider.GetRequiredService<IPleasanterPasskeyStore>(), provider.GetRequiredService<IPleasanterPasskeyChallengeStore>(),
