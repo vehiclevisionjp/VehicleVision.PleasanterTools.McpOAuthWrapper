@@ -165,6 +165,9 @@ public sealed class BridgeOptions
 
     public bool EnableSse { get; set; } = true;
 
+    // 成功した MCP のツール呼び出しを監査ログに残す（#438）。既定は無効。
+    public bool AuditToolCalls { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public string Resource => new Uri(new Uri(Issuer), McpPath.TrimStart('/')).AbsoluteUri;
 }
