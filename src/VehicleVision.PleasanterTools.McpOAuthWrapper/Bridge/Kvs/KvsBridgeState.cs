@@ -5,8 +5,10 @@ public sealed class KvsBridgeState(KvsBackend backend) : IBridgeState
 {
     public async Task<bool> TryAttemptAsync(string id, CancellationToken ct, int limit = 5)
     {
-        const string script = "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('PEXPIRE',KEYS[1],900000) end; return n";
-        return (long)await backend.Database.ScriptEvaluateAsync(script, [backend.Key("attempt:" + id)]).WaitAsync(ct) <= limit;
+        // 上限に達した要求は数えずに拒否する（SQLite 版と同じ）。拒否した分まで数えると、戻す相手がないので、
+        // 正しい資格情報の同時接続が上限を超えただけで、失敗が 1 件もないのに締め出しが残る。
+        const string script = "if tonumber(redis.call('GET',KEYS[1]) or '0')>=tonumber(ARGV[1]) then return 0 end; if redis.call('INCR',KEYS[1])==1 then redis.call('PEXPIRE',KEYS[1],900000) end; return 1";
+        return (long)await backend.Database.ScriptEvaluateAsync(script, [backend.Key("attempt:" + id)], [limit]).WaitAsync(ct) == 1;
     }
     // 成功した試行の 1 回分だけを戻す。過去の失敗は残し、成功で制限を回避させない。
     public async Task ReleaseAsync(string id, CancellationToken ct)

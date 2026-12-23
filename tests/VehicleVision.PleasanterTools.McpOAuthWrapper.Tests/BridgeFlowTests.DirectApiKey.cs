@@ -1,6 +1,9 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
@@ -18,7 +21,14 @@ public sealed partial class BridgeFlowTests
         {
             if (logs is not null)
             {
-                s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+                s.AddLogging(b =>
+                {
+                    b.AddProvider(logs);
+                    b.AddFilter(null, LogLevel.Trace);
+                    // 設定の区分ごとのレベル（Warning）のほうが強いので、区分も Trace にする。
+                    b.AddFilter<CapturingLogs>("Microsoft.AspNetCore", LogLevel.Trace);
+                    b.AddFilter<CapturingLogs>("OpenIddict", LogLevel.Trace);
+                });
             }
         });
 
@@ -136,6 +146,84 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(5, factory.Upstream.Keys.Count);
     }
 
+    [Fact]
+    public async Task 同時の試行が上限を超えても戻したあとは締め出しが残らない()
+    {
+        using var factory = new BridgeFactory();
+        using var browser = factory.Browser();
+        var state = factory.Services.GetRequiredService<IBridgeState>();
+        // 全部が確保を終えてから戻す（正しいキーの同時接続と同じ順序）。
+        var allowed = await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => state.TryAttemptAsync("burst", CancellationToken.None)));
+        Assert.Equal(5, allowed.Count(x => x));
+        foreach (var _ in allowed.Where(x => x))
+        {
+            await state.ReleaseAsync("burst", CancellationToken.None);
+        }
+
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.True(await state.TryAttemptAsync("burst", CancellationToken.None));
+        }
+
+        Assert.False(await state.TryAttemptAsync("burst", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task 直接接続の正しいキーの同時接続が上限を超えても締め出さない()
+    {
+        using var factory = DirectFactory(o => o.DirectApiKey.MaxFailedAttemptsPerIp = 5);
+        using var browser = factory.Browser();
+        var statuses = await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => StatusAsync(browser, KeyRequest("original-key"))));
+        Assert.All(statuses, x => Assert.True(x is HttpStatusCode.OK or HttpStatusCode.TooManyRequests, x.ToString()));
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(browser, KeyRequest("original-key")));
+    }
+
+    [Fact]
+    public async Task 直接接続でDBの参照に失敗した分は試行回数に数えない()
+    {
+        var database = new FailingConnectionFactory();
+        using var factory = new BridgeFactory(configure: o =>
+        {
+            o.DirectApiKey.Enabled = true;
+            o.DirectApiKey.MaxFailedAttemptsPerIp = 1;
+        }, configureServices: s =>
+        {
+            s.RemoveAll<IPleasanterConnectionFactory>();
+            s.AddSingleton<IPleasanterConnectionFactory>(database);
+        });
+        database.Open = () => factory.UsersConnection();
+        using var browser = factory.Browser();
+        database.Fail = true;
+        for (var i = 0; i < 3; i++)
+        {
+            // TestServer は未処理の例外を呼び出し元へ投げる。429 ではなく DB の失敗のまま返ること。
+            var error = await Record.ExceptionAsync(async () =>
+                Assert.Equal(HttpStatusCode.InternalServerError, await StatusAsync(browser, KeyRequest("original-key"))));
+            Assert.True(error is null || error.ToString().Contains(FailingConnectionFactory.Message), error?.ToString());
+        }
+
+        Assert.Equal(3, database.Failures);
+        database.Fail = false;
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(browser, KeyRequest("original-key")));
+    }
+
+    [Theory]
+    [InlineData("Reference")]
+    [InlineData("Jwt")]
+    public async Task 直接接続でも認可コードと更新トークンはBearerとして使えず失敗にも数えない(string format)
+    {
+        using var factory = DirectFactory(o => { o.AccessTokenFormat = format; o.DirectApiKey.MaxFailedAttemptsPerIp = 1; });
+        using var browser = factory.Browser();
+        var code = await GetCodeAsync(browser);
+        Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(browser, McpRequest(code)));
+        using var response = await ExchangeAsync(browser, code, Verifier);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var refresh = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refresh_token").GetString()!;
+        Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(browser, McpRequest(refresh)));
+        Assert.Empty(factory.Upstream.Keys);
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(browser, KeyRequest("original-key")));
+    }
+
     [Theory]
     [InlineData("Reference")]
     [InlineData("Jwt")]
@@ -178,6 +266,9 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(browser, KeyRequest("wrong-secret-key-428")));
         Assert.Equal(HttpStatusCode.TooManyRequests, await StatusAsync(browser, KeyRequest("limited-secret-key-428")));
         var text = string.Join("\n", logs.Messages);
+        // フレームワークと OpenIddict の詳細ログも集めたうえで、キーがないことを確かめる。
+        Assert.Contains(logs.Levels, x => x.Category.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal) && x.Level <= LogLevel.Debug);
+        Assert.Contains(logs.Levels, x => x.Category.StartsWith("OpenIddict", StringComparison.Ordinal) && x.Level <= LogLevel.Debug);
         Assert.Contains("方式 direct-api-key、UserId 1、", text);
         Assert.Contains("直接接続の認証に失敗しました", text);
         Assert.Contains("試行回数が上限", text);
@@ -207,26 +298,44 @@ public sealed partial class BridgeFlowTests
     [Theory]
     [InlineData("limit-low", "MaxFailedAttemptsPerIp")]
     [InlineData("limit-high", "MaxFailedAttemptsPerIp")]
-    [InlineData("no-apikey-mode", "LoginModes")]
-    [InlineData("totp", "Totp:Enabled")]
-    [InlineData("format", "AccessTokenFormat")]
+    [InlineData("no-apikey-mode", "DirectApiKey:Enabled は、LoginModes")]
+    [InlineData("totp", "DirectApiKey:Enabled は Totp:Enabled")]
+    [InlineData("format", "AccessTokenFormat は")]
     public void 直接接続とトークン形式の誤った組み合わせは起動を拒否する(string problem, string expected)
     {
-        var options = new BridgeOptions { DirectApiKey = { Enabled = true } };
-        switch (problem)
+        // 検証の関数を直接呼ばず、ホストの起動で拒否されること（配線まで）を確かめる。
+        using var factory = DirectFactory(options =>
         {
-            case "limit-low": options.DirectApiKey.MaxFailedAttemptsPerIp = 0; break;
-            case "limit-high": options.DirectApiKey.MaxFailedAttemptsPerIp = 1001; break;
-            case "no-apikey-mode": options.LoginModes = ["Oidc"]; break;
-            case "totp": options.Totp.Enabled = true; break;
-            default: options.AccessTokenFormat = "Opaque"; break;
-        }
-
-        var error = Assert.Throws<InvalidOperationException>(() =>
-        {
-            BridgeSetup.ValidateAccessTokenFormat(options);
-            BridgeSetup.ValidateDirectApiKey(options);
+            switch (problem)
+            {
+                case "limit-low": options.DirectApiKey.MaxFailedAttemptsPerIp = 0; break;
+                case "limit-high": options.DirectApiKey.MaxFailedAttemptsPerIp = 1001; break;
+                case "no-apikey-mode": options.LoginModes = ["Oidc"]; break;
+                case "totp": options.Totp.Enabled = true; break;
+                default: options.AccessTokenFormat = "Opaque"; break;
+            }
         });
-        Assert.Contains(expected, error.Message);
+
+        var error = Assert.ThrowsAny<Exception>(() => factory.Browser());
+        Assert.Contains(expected, error.ToString());
+    }
+
+    private sealed class FailingConnectionFactory : IPleasanterConnectionFactory
+    {
+        public const string Message = "試験用の DB 接続の失敗";
+        public Func<System.Data.Common.DbConnection> Open { get; set; } = null!;
+        public bool Fail { get; set; }
+        public int Failures { get; private set; }
+
+        public System.Data.Common.DbConnection Create()
+        {
+            if (Fail)
+            {
+                Failures++;
+                throw new InvalidOperationException(Message);
+            }
+
+            return Open();
+        }
     }
 }

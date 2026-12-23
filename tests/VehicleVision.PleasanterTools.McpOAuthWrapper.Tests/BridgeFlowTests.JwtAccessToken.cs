@@ -1,10 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using OpenIddict.Validation;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
@@ -72,6 +76,64 @@ public sealed partial class BridgeFlowTests
         var forged = $"{parts[0]}.{parts[1]}.{Base64UrlEncoder.Encode(rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))}";
         Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(browser, McpRequest(forged)));
         Assert.Empty(factory.Upstream.Keys);
+    }
+
+    // 期限は、正規に発行したトークンのまま、検証側の時計を進めて確かめる
+    // （検証では、JWT の exp ではなくサーバー側のトークンの記録の期限が使われるので、exp だけを書き換えても確かめられない）。
+    [Theory]
+    [InlineData("Reference")]
+    [InlineData("Jwt")]
+    public async Task 期限の切れたアクセストークンは拒否しAPIキーの失敗として数えない(string format)
+    {
+        var clock = new ShiftedTimeProvider();
+        using var factory = new BridgeFactory(configure: o =>
+        {
+            o.AccessTokenFormat = format;
+            o.AccessTokenMinutes = 1;
+            o.DirectApiKey.Enabled = true;
+            o.DirectApiKey.MaxFailedAttemptsPerIp = 1;
+        }, configureServices: s => s.PostConfigure<OpenIddictValidationOptions>(o => o.TimeProvider = clock));
+        using var browser = factory.Browser();
+        var tokens = await AuthorizeAsync(browser);
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(browser, McpRequest(tokens.AccessToken)));
+        clock.Shift = TimeSpan.FromHours(1);
+        Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(browser, McpRequest(tokens.AccessToken)));
+        Assert.Single(factory.Upstream.Keys);
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(browser, KeyRequest("original-key")));
+    }
+
+    private sealed class ShiftedTimeProvider : TimeProvider
+    {
+        public TimeSpan Shift { get; set; }
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + Shift;
+    }
+
+    // ラッパー自身の署名鍵で作り直すので、署名は正しく、書き換えた値だけが拒否の理由になる。
+    [Theory]
+    [InlineData("unchanged", HttpStatusCode.OK)]
+    [InlineData("issuer", HttpStatusCode.Unauthorized)]
+    [InlineData("audience", HttpStatusCode.Unauthorized)]
+    public async Task 署名が正しくても発行者や受け手の違うJwtは拒否する(string change, HttpStatusCode expected)
+    {
+        using var factory = DirectFactory(o => { o.AccessTokenFormat = "Jwt"; o.DirectApiKey.MaxFailedAttemptsPerIp = 1; });
+        using var browser = factory.Browser();
+        var tokens = await AuthorizeAsync(browser);
+        var parts = tokens.AccessToken.Split('.');
+        var claims = JsonNode.Parse(Base64UrlEncoder.DecodeBytes(parts[1]))!.AsObject();
+        switch (change)
+        {
+            case "issuer": claims["iss"] = "http://other.example/"; break;
+            case "audience": claims["aud"] = "http://localhost/other"; break;
+        }
+
+        using var certificate = BridgeFactory.SigningCertificate();
+        using var key = certificate.GetRSAPrivateKey()!;
+        var body = $"{parts[0]}.{Base64UrlEncoder.Encode(claims.ToJsonString())}";
+        var signature = key.SignData(Encoding.ASCII.GetBytes(body), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        Assert.Equal(expected, await StatusAsync(browser, McpRequest($"{body}.{Base64UrlEncoder.Encode(signature)}")));
+        Assert.Equal(expected == HttpStatusCode.OK ? 1 : 0, factory.Upstream.Keys.Count);
+        // 拒否した JWT は、API キーの失敗として数えない。
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(browser, KeyRequest("original-key")));
     }
 
     [Theory]
