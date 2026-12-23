@@ -18,6 +18,30 @@ public sealed class IdpUserResolver(BridgeOptions options, IPleasanterIdentitySt
 {
     private const int MaxValueLength = 256;
 
+    // 対応表（#430）があればそれだけで、なければ列の照合で、Users の 1 行を決める。
+    public Task<IdpResolveResult> ResolveAsync(IReadOnlyCollection<string> values, IdpMatchOptions match,
+        IReadOnlyDictionary<string, int> mappings, CancellationToken cancellationToken)
+        => mappings.Count > 0 ? ResolveMappedAsync(values, mappings, cancellationToken) : ResolveAsync(values, match, cancellationToken);
+
+    // 識別子は加工せず（前後の空白も落とさず）、大文字小文字を区別して表と突き合わせる。
+    private async Task<IdpResolveResult> ResolveMappedAsync(IReadOnlyCollection<string> values,
+        IReadOnlyDictionary<string, int> mappings, CancellationToken cancellationToken)
+    {
+        var distinct = values.Where(v => !string.IsNullOrWhiteSpace(v)).Distinct(StringComparer.Ordinal).ToList();
+        if (distinct.Count != 1)
+        {
+            return Fail(distinct.Count == 0 ? "対応付けの値がない" : "対応付けの値が複数ある");
+        }
+
+        if (!mappings.TryGetValue(distinct[0], out var userId))
+        {
+            return Fail("対応表（UserMappings）に登録がない");
+        }
+
+        var row = await identities.FindByUserIdAsync(options.TenantId, userId, cancellationToken);
+        return row is null ? Fail("対応表の UserId がテナントの Users にない") : await CheckStateAsync(row, cancellationToken);
+    }
+
     public async Task<IdpResolveResult> ResolveAsync(IReadOnlyCollection<string> values, IdpMatchOptions match, CancellationToken cancellationToken)
     {
         // 1 つだけ、重複なく含まれること。複数の値があるときにどれかを選ぶと、なりすましの余地が生まれる。
@@ -57,6 +81,11 @@ public sealed class IdpUserResolver(BridgeOptions options, IPleasanterIdentitySt
             return Fail("Users に一意に対応する行がない");
         }
 
+        return await CheckStateAsync(row, cancellationToken);
+    }
+
+    private async Task<IdpResolveResult> CheckStateAsync(IdentityRow row, CancellationToken cancellationToken)
+    {
         // 状態は API キーモードと同じ列で読み直す（無効・ロックアウト・利用期限）。API 禁止は UserSettings の DisableApi。
         var user = await users.FindByIdAsync(row.TenantId, row.UserId, cancellationToken);
         if (user is null || user.TenantId != options.TenantId)

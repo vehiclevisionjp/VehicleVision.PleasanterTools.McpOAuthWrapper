@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 
@@ -13,9 +14,10 @@ internal static partial class BridgeOptionsLoader
 {
     public static BridgeOptions Load(IConfiguration general)
     {
+        BridgeOptions options;
         try
         {
-            return general.Get<BridgeOptions>() ?? new();
+            options = general.Get<BridgeOptions>() ?? new();
         }
         catch (InvalidOperationException ex)
         {
@@ -24,7 +26,69 @@ internal static partial class BridgeOptionsLoader
             throw new InvalidOperationException(
                 $"設定 {path} の値の型が合いません。値はログに出しません。型（真偽値・整数・文字列など）を確かめてください。");
         }
+
+        LoadUserMappings(general, options);
+        return options;
     }
+
+    // 対応表（UserMappings）は、構成の生の値から読み直す。識別子に ':'（構成の階層の区切り）を含むと、構成バインダーは黙って落とすため、
+    // 下の階層を ':' でつないで元の識別子に戻す。大文字小文字だけが違う識別子は、構成の仕組み上、区別して登録できない。
+    private static void LoadUserMappings(IConfiguration general, BridgeOptions options)
+    {
+        Fill(options.Oidc.UserMappings, general.GetSection("Oidc:UserMappings"), "Oidc:UserMappings");
+        Fill(options.Saml.UserMappings, general.GetSection("Saml:UserMappings"), "Saml:UserMappings");
+        // 配列の結合は、設定の番号順に要素を並べる。
+        foreach (var (element, entry) in general.GetSection("IdentityProviders").GetChildren().Zip(options.IdentityProviders))
+        {
+            if (entry.Oidc is { } oidc)
+            {
+                Fill(oidc.UserMappings, element.GetSection("Oidc:UserMappings"), $"IdentityProviders[{entry.Id}]:Oidc:UserMappings");
+            }
+
+            if (entry.Saml is { } saml)
+            {
+                Fill(saml.UserMappings, element.GetSection("Saml:UserMappings"), $"IdentityProviders[{entry.Id}]:Saml:UserMappings");
+            }
+        }
+    }
+
+    private static void Fill(Dictionary<string, int> mappings, IConfigurationSection section, string label)
+    {
+        mappings.Clear();
+        if (section.Value is { Length: > 0 })
+        {
+            throw Invalid(label);
+        }
+
+        Add(mappings, section, "", label);
+    }
+
+    private static void Add(Dictionary<string, int> mappings, IConfigurationSection section, string prefix, string label)
+    {
+        foreach (var child in section.GetChildren())
+        {
+            var key = prefix + child.Key;
+            var nested = child.GetChildren().Any();
+            if (child.Value is { Length: > 0 } || !nested)
+            {
+                if (!int.TryParse(child.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var userId) || userId <= 0)
+                {
+                    throw Invalid(label);
+                }
+
+                mappings[key] = userId;
+            }
+
+            if (nested)
+            {
+                Add(mappings, child, key + ":", label);
+            }
+        }
+    }
+
+    // 識別子と値はログに出さない。
+    private static InvalidOperationException Invalid(string label)
+        => new($"{label} は「IdP の識別子: 正の整数の UserId」の対応表（オブジェクト）で指定してください。");
 
     // 外側のメッセージは「Failed to convert configuration value '<値>' at '<項目>' to type '<型>'.」。値が文字列の途中に同じ形を含んでも、
     // 項目名には後ろの一致を使う（右から探す）。項目名の文字種も、設定のキーとして使える範囲に絞る。
