@@ -100,4 +100,14 @@
   <data name="MissingKeySaml" xml:space="preserve"><value>已确认登录，但尚未颁发 API 密钥。请在 Pleasanter 中颁发或联系管理员，然后重新登录。</value></data>
   <data name="SecurityNoteSaml" xml:space="preserve"><value>组织账户由 IdP 通过 SAML 验证。包装器不会接收密码，也不会保存 API 密钥。您可以随时在应用中断开连接。</value></data>
   <data name="SamlUnavailable" xml:space="preserve"><value>无法连接到登录服务。请稍后重试，或联系管理员。</value></data>
+  <data name="LoginWithPasskey" xml:space="preserve"><value>使用通行密钥登录</value></data>
+  <data name="StepLoginPasskey" xml:space="preserve"><value>使用通行密钥登录</value></data>
+  <data name="PasskeyHelp" xml:space="preserve"><value>请使用在 Pleasanter 中注册的通行密钥，并按照设备提示验证身份。</value></data>
+  <data name="PasskeyUse" xml:space="preserve"><value>使用通行密钥</value></data>
+  <data name="PasskeyBrowserFailed" xml:space="preserve"><value>无法在此浏览器中使用通行密钥。请重试，或使用其他登录方式。</value></data>
+  <data name="PasskeyFailed" xml:space="preserve"><value>无法验证通行密钥。请重试。</value></data>
+  <data name="PasskeyUnavailable" xml:space="preserve"><value>当前无法使用通行密钥登录。请联系管理员。</value></data>
+  <data name="PasskeyLimited" xml:space="preserve"><value>尝试次数已达上限。请等待 15 分钟后重试。</value></data>
+  <data name="MissingKeyPasskey" xml:space="preserve"><value>已确认登录，但尚未签发 API 密钥。请在 Pleasanter 中签发或联系管理员，然后重试。</value></data>
+  <data name="SecurityNotePasskey" xml:space="preserve"><value>通行密钥使用 Pleasanter 中注册的公钥进行验证。本工具不接收您的密码，也不保存 API 密钥。您可以随时在应用中断开连接。</value></data>
 </root>
