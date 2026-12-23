@@ -1,4 +1,7 @@
 using StackExchange.Redis;
+using VehicleVision.PleasanterTools.Core.Ldap;
+using VehicleVision.PleasanterTools.Core.Passkey;
+using VehicleVision.PleasanterTools.Core.Security;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge.Kvs;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography;
@@ -70,7 +73,8 @@ public static class BridgeSetup
             .AddEnvironmentVariables("MCP_RDS_").Build();
         var rds = rdsConfig.Get<RdsOptions>() ?? throw new InvalidOperationException("Rds.json が必要です。");
         if (rds.Provider != "Local" || string.IsNullOrWhiteSpace(rds.UserConnectionString)
-            || rds.UserConnectionString.Contains('#') || rds.PasswordConnectionString.Contains('#') || rds.TotpConnectionString.Contains('#') || rds.SqlCommandTimeOut is < 1 or > 120)
+            || rds.UserConnectionString.Contains('#') || rds.PasswordConnectionString.Contains('#') || rds.TotpConnectionString.Contains('#')
+            || rds.PasskeyConnectionString.Contains('#') || rds.SqlCommandTimeOut is < 1 or > 120)
         {
             throw new InvalidOperationException("Rds.json に読み取り専用 UserConnectionString と 1～120 秒のタイムアウトを設定してください。");
         }
@@ -91,6 +95,12 @@ public static class BridgeSetup
         }
 
         ValidateTokenLifetimes(options);
+        var bearer = options.BearerToken.Enabled;
+        if (bearer)
+        {
+            BearerTokenOptions.ValidateExclusive(options);
+        }
+
         ValidateAccessTokenFormat(options);
         ValidateDirectApiKey(options);
         ValidateLoginModes(options);
@@ -121,6 +131,11 @@ public static class BridgeSetup
         if (options.UsesWindowsLogin)
         {
             options.Windows.Validate();
+        }
+
+        if (bearer)
+        {
+            options.BearerToken.Validate(allowHttp);
         }
 
         options.Issuer = ValidateUrl(options.Issuer, allowHttp);
@@ -175,7 +190,7 @@ public static class BridgeSetup
             builder.Services.Configure<ForwardedHeadersOptions>(forwarded => TrustedProxySettings.Apply(forwarded, options, issuerHost));
         }
 
-        if (!options.Clients.Any() && !options.AllowDynamicClientRegistration)
+        if (!bearer && !options.Clients.Any() && !options.AllowDynamicClientRegistration)
         {
             throw new InvalidOperationException("OAuth クライアントまたは許可済み redirect URI 付き動的登録を設定してください。");
         }
@@ -202,7 +217,21 @@ public static class BridgeSetup
             builder.Services.AddScoped<IPleasanterCredentialStore, PleasanterCredentialStore>();
             if (options.PasswordLogin.UsesLdap)
             {
-                builder.Services.AddSingleton<ILdapAuthenticator, NovellLdapAuthenticator>();
+                if (options.PasswordLogin.Ldap.UsesAdsi)
+                {
+                    // 起動時の検査で Windows 以外は拒否している。
+                    if (OperatingSystem.IsWindows())
+                    {
+                        var directory = new SystemAdsiDirectory(options.PasswordLogin.Ldap);
+                        builder.Services.AddSingleton<ILdapAuthenticator>(provider => new AdsiLdapAuthenticator(options.PasswordLogin.Ldap,
+                            directory, provider.GetRequiredService<ILogger<AdsiLdapAuthenticator>>()));
+                    }
+                }
+                else
+                {
+                    builder.Services.AddSingleton<ILdapAuthenticator>(provider => new NovellLdapAuthenticator(
+                        options.PasswordLogin.Ldap.ToConnectionSettings(), provider.GetRequiredService<ILogger<NovellLdapAuthenticator>>()));
+                }
             }
 
             builder.Services.AddScoped<PasswordLoginService>(provider => new PasswordLoginService(options,
@@ -257,8 +286,19 @@ public static class BridgeSetup
             });
             builder.Services.AddSingleton<IConnectionMultiplexer>(_ => connection.Value);
             builder.Services.AddSingleton<KvsBackend>();
-            builder.Services.AddHostedService<KvsMaintenance>();
+            if (!bearer)
+            {
+                builder.Services.AddHostedService<KvsMaintenance>();
+            }
+
             builder.Services.AddSingleton<IBridgeState, KvsBridgeState>();
+            if (options.UsesPasskeyLogin)
+            {
+                builder.Services.AddSingleton<KvsPasskeyStore>();
+                builder.Services.AddSingleton<IPleasanterPasskeyChallengeStore>(provider => provider.GetRequiredService<KvsPasskeyStore>());
+                builder.Services.AddSingleton<IPleasanterPasskeyCounterStore>(provider => provider.GetRequiredService<KvsPasskeyStore>());
+            }
+
             protection.PersistKeysToStackExchangeRedis(() => connection.Value.GetDatabase(), "{" + options.KvsKeyPrefix + "}:keys");
         }
         else
@@ -268,18 +308,40 @@ public static class BridgeSetup
             builder.Services.AddDbContextFactory<OAuthState>(db =>
             { db.UseSqlite($"Data Source={Path.Combine(directory, "oauth.db")}"); db.UseOpenIddict(); });
             builder.Services.AddSingleton<IBridgeState, SqliteBridgeState>();
-            builder.Services.AddHostedService<SqliteMaintenance>();
+            if (options.UsesPasskeyLogin)
+            {
+                builder.Services.AddDbContextFactory<PasskeyState>(db => db.UseSqlite($"Data Source={Path.Combine(directory, "passkey.db")}"));
+                builder.Services.AddSingleton<SqlitePasskeyStore>();
+                builder.Services.AddSingleton<IPleasanterPasskeyChallengeStore>(provider => provider.GetRequiredService<SqlitePasskeyStore>());
+                builder.Services.AddSingleton<IPleasanterPasskeyCounterStore>(provider => provider.GetRequiredService<SqlitePasskeyStore>());
+            }
+
+            if (!bearer)
+            {
+                builder.Services.AddHostedService<SqliteMaintenance>();
+            }
+
             protection.PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(directory, "keys")));
         }
-        builder.Services.AddSingleton<LoginGuard>();
+        builder.Services.AddSingleton(provider => new AttemptGuard(provider.GetRequiredService<IBridgeState>(), LoginAttempts.Window));
+        if (options.UsesPasskeyLogin)
+        {
+            builder.Services.AddSingleton<IPleasanterPasskeyStore, PleasanterPasskeyReader>();
+            builder.Services.AddScoped<ContractIpRestriction>();
+            builder.Services.AddSingleton(provider => new PleasanterPasskeyVerifier(
+                new PleasanterPasskeyOptions(options.PasskeyLogin.RpId, PasskeyLoginOptions.OriginOf(options.Issuer)),
+                provider.GetRequiredService<IPleasanterPasskeyStore>(), provider.GetRequiredService<IPleasanterPasskeyChallengeStore>(),
+                provider.GetRequiredService<IPleasanterPasskeyCounterStore>(), provider.GetService<TimeProvider>()));
+        }
+
         if (options.Totp.Enabled || options.PasswordTotpEnabled)
         {
             builder.Services.AddSingleton<ITotpSecretStore, PleasanterTotpSecretStore>();
             builder.Services.AddSingleton(provider => new TotpVerifier(provider.GetRequiredService<ITotpSecretStore>(),
-                provider.GetRequiredService<IBridgeState>(), provider.GetRequiredService<LoginGuard>(), options.Totp,
+                provider.GetRequiredService<IBridgeState>(), provider.GetRequiredService<AttemptGuard>(), options.Totp,
                 provider.GetRequiredService<ILogger<TotpVerifier>>(), provider.GetService<TimeProvider>()));
         }
-        if (options.UsesOidcLogin || options.UsesWindowsLogin || options.UsesSamlLogin)
+        if (!bearer && (options.UsesOidcLogin || options.UsesWindowsLogin || options.UsesSamlLogin))
         {
             // IdP 連携（OIDC・SAML）と Windows ログインは、同じ対応付けの層（IdpUserResolver）で Users を 1 行に決める。
             builder.AddIdpUserResolution(options);
@@ -326,94 +388,106 @@ public static class BridgeSetup
         });
 
         // 配置方式に関係なく同じ永続証明書を使用する。
-        var signing = CertificateLoader.Load(options, root, signing: true);
+        // 外部の IdP のトークンを受ける構成（#431）は署名しないため、鍵の保護に使う暗号化用の証明書だけを読む。
+        var signing = bearer ? null : CertificateLoader.Load(options, root, signing: true);
         var encryption = CertificateLoader.Load(options, root, signing: false);
         protection.ProtectKeysWithCertificate(encryption);
         // 旧世代は検証・復号だけに追加する。新しい署名・保護には現行の証明書だけを使う。
-        var previousSigning = CertificateLoader.LoadPrevious(options, root, signing: true);
+        var previousSigning = bearer ? null : CertificateLoader.LoadPrevious(options, root, signing: true);
         var previousEncryption = CertificateLoader.LoadPrevious(options, root, signing: false);
-        EnsureDistinct(signing, previousSigning, "署名用");
+        if (signing is not null)
+        {
+            EnsureDistinct(signing, previousSigning, "署名用");
+        }
         EnsureDistinct(encryption, previousEncryption, "暗号化用");
         if (previousEncryption is not null)
         {
             protection.UnprotectKeysWithAnyCertificate(previousEncryption);
         }
-        builder.Services.AddOpenIddict()
-            .AddCore(core =>
-            {
-                if (!redis)
+        if (bearer)
+        {
+            builder.AddExternalBearer(options, allowHttp);
+        }
+        else
+        {
+            builder.Services.AddOpenIddict()
+                .AddCore(core =>
                 {
-                    core.UseEntityFrameworkCore().UseDbContext<OAuthState>();
-                }
-                else
+                    if (!redis)
+                    {
+                        core.UseEntityFrameworkCore().UseDbContext<OAuthState>();
+                    }
+                    else
+                    {
+                        core.DisableEntityCaching();
+                        core.SetDefaultApplicationEntity<KvsApplication>().SetDefaultAuthorizationEntity<KvsAuthorization>()
+                            .SetDefaultScopeEntity<KvsScope>().SetDefaultTokenEntity<KvsToken>();
+                        core.ReplaceApplicationStore<KvsApplication, KvsApplicationStore>().ReplaceAuthorizationStore<KvsAuthorization, KvsAuthorizationStore>()
+                            .ReplaceScopeStore<KvsScope, KvsScopeStore>().ReplaceTokenStore<KvsToken, KvsTokenStore>();
+                    }
+                })
+                .AddServer(server =>
                 {
-                    core.DisableEntityCaching();
-                    core.SetDefaultApplicationEntity<KvsApplication>().SetDefaultAuthorizationEntity<KvsAuthorization>()
-                        .SetDefaultScopeEntity<KvsScope>().SetDefaultTokenEntity<KvsToken>();
-                    core.ReplaceApplicationStore<KvsApplication, KvsApplicationStore>().ReplaceAuthorizationStore<KvsAuthorization, KvsAuthorizationStore>()
-                        .ReplaceScopeStore<KvsScope, KvsScopeStore>().ReplaceTokenStore<KvsToken, KvsTokenStore>();
-                }
-            })
-            .AddServer(server =>
-            {
-                server.SetIssuer(new Uri(options.Issuer));
-                server.SetAuthorizationEndpointUris("connect/authorize");
-                server.SetTokenEndpointUris("connect/token");
-                server.SetRevocationEndpointUris("connect/revoke");
-                server.AllowAuthorizationCodeFlow().AllowRefreshTokenFlow();
-                server.RequireProofKeyForCodeExchange();
-                server.RegisterScopes("mcp");
-                server.RegisterResources(new Uri(options.Resource));
-                server.Configure(configuration => configuration.CodeChallengeMethods.Remove(CodeChallengeMethods.Plain));
-                if (options.AllowDynamicClientRegistration)
-                {
-                    server.AddEventHandler<OpenIddict.Server.OpenIddictServerEvents.HandleConfigurationRequestContext>(handler =>
-                        handler.UseInlineHandler(context =>
-                        {
-                            context.Metadata["registration_endpoint"] = new Uri(new Uri(options.Issuer), "connect/register").AbsoluteUri;
-                            return ValueTask.CompletedTask;
-                        }));
-                }
+                    server.SetIssuer(new Uri(options.Issuer));
+                    server.SetAuthorizationEndpointUris("connect/authorize");
+                    server.SetTokenEndpointUris("connect/token");
+                    server.SetRevocationEndpointUris("connect/revoke");
+                    server.AllowAuthorizationCodeFlow().AllowRefreshTokenFlow();
+                    server.RequireProofKeyForCodeExchange();
+                    server.RegisterScopes("mcp");
+                    server.RegisterResources(new Uri(options.Resource));
+                    server.Configure(configuration => configuration.CodeChallengeMethods.Remove(CodeChallengeMethods.Plain));
+                    if (options.AllowDynamicClientRegistration)
+                    {
+                        server.AddEventHandler<OpenIddict.Server.OpenIddictServerEvents.HandleConfigurationRequestContext>(handler =>
+                            handler.UseInlineHandler(context =>
+                            {
+                                context.Metadata["registration_endpoint"] = new Uri(new Uri(options.Issuer), "connect/register").AbsoluteUri;
+                                return ValueTask.CompletedTask;
+                            }));
+                    }
 
-                server.SetAccessTokenLifetime(TimeSpan.FromMinutes(options.AccessTokenMinutes));
-                server.SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(2));
-                server.SetRefreshTokenLifetime(TimeSpan.FromDays(options.RefreshTokenDays));
-                server.UseReferenceRefreshTokens();
-                if (options.UsesJwtAccessTokens)
-                {
-                    // 暗号化せず署名だけの JWT にする。認可コードと更新トークンは従来どおり暗号化する。
-                    server.DisableAccessTokenEncryption();
-                    server.AddEventHandler(AccessTokenStamps.Handler.Descriptor);
-                }
-                else
-                {
-                    server.UseReferenceAccessTokens();
-                }
+                    server.SetAccessTokenLifetime(TimeSpan.FromMinutes(options.AccessTokenMinutes));
+                    server.SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(2));
+                    server.SetRefreshTokenLifetime(TimeSpan.FromDays(options.RefreshTokenDays));
+                    server.UseReferenceRefreshTokens();
+                    if (options.UsesJwtAccessTokens)
+                    {
+                        // 暗号化せず署名だけの JWT にする。認可コードと更新トークンは従来どおり暗号化する。
+                        server.DisableAccessTokenEncryption();
+                        server.AddEventHandler(AccessTokenStamps.Handler.Descriptor);
+                    }
+                    else
+                    {
+                        server.UseReferenceAccessTokens();
+                    }
 
-                server.AddSigningCertificate(signing).AddEncryptionCertificate(encryption);
-                if (previousSigning is not null)
-                {
-                    server.AddSigningKey(new X509SecurityKey(previousSigning));
-                }
+                    server.AddSigningCertificate(signing!).AddEncryptionCertificate(encryption);
+                    if (previousSigning is not null)
+                    {
+                        server.AddSigningKey(new X509SecurityKey(previousSigning));
+                    }
 
-                if (previousEncryption is not null)
-                {
-                    server.AddEncryptionKey(new X509SecurityKey(previousEncryption));
-                }
+                    if (previousEncryption is not null)
+                    {
+                        server.AddEncryptionKey(new X509SecurityKey(previousEncryption));
+                    }
 
-                var asp = server.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough();
-                if (allowHttp)
+                    var asp = server.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough();
+                    if (allowHttp)
+                    {
+                        asp.DisableTransportSecurityRequirement();
+                    }
+                })
+                .AddValidation(validation =>
                 {
-                    asp.DisableTransportSecurityRequirement();
-                }
-            })
-            .AddValidation(validation =>
-            {
-                validation.UseLocalServer();
-                validation.AddAudiences(options.Resource);
-                validation.EnableTokenEntryValidation();
-                validation.UseAspNetCore();
-            });
+                    validation.UseLocalServer();
+                    validation.AddAudiences(options.Resource);
+                    validation.EnableTokenEntryValidation();
+                    validation.UseAspNetCore();
+                });
+        }
+
         var authentication = builder.Services.AddAuthentication()
             .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, AdminAuthenticationHandler>(
                 AdminAuthenticationHandler.SchemeName, _ => { });
@@ -453,16 +527,31 @@ public static class BridgeSetup
         if (options.StateStore.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
         {
             await scope.ServiceProvider.GetRequiredService<OAuthState>().Database.EnsureCreatedAsync();
+            if (options.UsesPasskeyLogin)
+            {
+                await using var passkeys = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<PasskeyState>>().CreateDbContextAsync();
+                await passkeys.Database.EnsureCreatedAsync();
+            }
         }
 
         WarnSessionConfiguration(app, options);
         WarnAccessRules(app, options);
+        if (options.UsesPasskeyLogin && options.PasskeyLogin.NeedsRelatedOrigin(options.Issuer))
+        {
+            app.Logger.LogWarning("PasskeyLogin:RpId が Issuer のホストの親ドメインではありません。RP ID のホストの /.well-known/webauthn（Related Origin Requests）に Issuer のオリジンを載せていないと、ブラウザーがパスキーを使わせません。");
+        }
+
         if (options.UsesPasswordLogin && options.PasswordLogin.UsesLdap)
         {
             foreach (var name in options.PasswordLogin.Ldap.IgnoredSettings())
             {
-                app.Logger.LogWarning("PasswordLogin:Ldap の {Name} は、本体では ADSI（Windows）だけが使う項目で、ラッパーは使いません（検索用アカウントで DN を引いて再バインドします）。", name);
+                app.Logger.LogWarning("PasswordLogin:Ldap の {Name} は、選んでいる方式（DsProvider）では使いません。", name);
             }
+        }
+
+        if (options.BearerToken.Enabled)
+        {
+            return;
         }
 
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
@@ -722,7 +811,7 @@ public static class BridgeSetup
             if (others.Count > 0 || options.Admin.Enabled || options.IdentityProviders.Count > 0)
             {
                 throw new InvalidOperationException("Totp:Required を true にすると、2 段階目を通らない経路が残るため、LoginModes は ApiKey だけにしてください"
-                    + "（Password・PleasanterSession・Oidc・Saml・Windows、IdentityProviders で追加した IdP、およびそれを前提にする Admin は併用できません）。");
+                    + "（Password・PleasanterSession・Oidc・Saml・Windows・Passkey、IdentityProviders で追加した IdP、およびそれを前提にする Admin は併用できません）。");
             }
         }
     }
@@ -736,9 +825,10 @@ public static class BridgeSetup
                 && !mode.Equals(BridgeOptions.IdPassMode, StringComparison.OrdinalIgnoreCase)
                 && !mode.Equals(BridgeOptions.OidcMode, StringComparison.OrdinalIgnoreCase)
                 && !mode.Equals(BridgeOptions.WindowsMode, StringComparison.OrdinalIgnoreCase)
-                && !mode.Equals(BridgeOptions.SamlMode, StringComparison.OrdinalIgnoreCase))
+                && !mode.Equals(BridgeOptions.SamlMode, StringComparison.OrdinalIgnoreCase)
+                && !mode.Equals(BridgeOptions.PasskeyMode, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("LoginModes は ApiKey、PleasanterSession、Password、Oidc、Windows、Saml のいずれかを指定してください。");
+                throw new InvalidOperationException("LoginModes は ApiKey、PleasanterSession、Password、Oidc、Windows、Saml、Passkey のいずれかを指定してください。");
             }
         }
 
@@ -750,6 +840,11 @@ public static class BridgeSetup
         if (options.UsesPasswordLogin)
         {
             options.PasswordLogin.Validate();
+        }
+
+        if (options.UsesPasskeyLogin)
+        {
+            options.PasskeyLogin.Validate(options.Issuer);
         }
 
         if (!options.UsesPleasanterSessionLogin)

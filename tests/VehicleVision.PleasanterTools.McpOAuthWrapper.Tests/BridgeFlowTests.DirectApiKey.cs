@@ -153,7 +153,7 @@ public sealed partial class BridgeFlowTests
         using var browser = factory.Browser();
         var state = factory.Services.GetRequiredService<IBridgeState>();
         // 全部が確保を終えてから戻す（正しいキーの同時接続と同じ順序）。
-        var allowed = await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => state.TryAttemptAsync("burst", CancellationToken.None)));
+        var allowed = await Task.WhenAll(Enumerable.Range(0, 30).Select(_ => state.TryAcquireAsync("burst", 5, TimeSpan.FromMinutes(15)).AsTask()));
         Assert.Equal(5, allowed.Count(x => x));
         foreach (var _ in allowed.Where(x => x))
         {
@@ -162,10 +162,10 @@ public sealed partial class BridgeFlowTests
 
         for (var i = 0; i < 5; i++)
         {
-            Assert.True(await state.TryAttemptAsync("burst", CancellationToken.None));
+            Assert.True(await state.TryAcquireAsync("burst", 5, TimeSpan.FromMinutes(15)));
         }
 
-        Assert.False(await state.TryAttemptAsync("burst", CancellationToken.None));
+        Assert.False(await state.TryAcquireAsync("burst", 5, TimeSpan.FromMinutes(15)));
     }
 
     [Fact]

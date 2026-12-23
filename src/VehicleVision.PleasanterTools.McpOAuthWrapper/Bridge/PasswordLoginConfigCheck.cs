@@ -14,7 +14,7 @@ public static class PasswordLoginConfigCheck
         ("Ldap", ConfigKind.Section), ("Totp", ConfigKind.Section));
 
     internal static readonly IReadOnlyDictionary<string, ConfigKind> LdapKeys = ConfigShape.Keys(
-        ("LdapSearchRoot", ConfigKind.Text), ("LdapSearchProperty", ConfigKind.Text), ("LdapSearchPattern", ConfigKind.Text),
+        ("LdapSearchRoot", ConfigKind.Text), ("DsProvider", ConfigKind.Text), ("LdapSearchProperty", ConfigKind.Text), ("LdapSearchPattern", ConfigKind.Text),
         ("LdapSyncUser", ConfigKind.Text), ("LdapSyncPassword", ConfigKind.Text), ("LdapLoginPattern", ConfigKind.Text),
         ("LdapAuthenticationType", ConfigKind.Text), ("NetBiosDomainName", ConfigKind.Text), ("CaCertificatePath", ConfigKind.Text),
         ("TimeoutSeconds", ConfigKind.Int));

@@ -6,6 +6,7 @@ using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using VehicleVision.PleasanterTools.Core.Ldap;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
@@ -404,9 +405,9 @@ public sealed partial class BridgeFlowTests
     public void 検索パターンは入力をエスケープして置換し既定は属性との一致にする()
     {
         var options = new PasswordLdapOptions { LdapSearchProperty = "uid", LdapSearchRoot = "ldaps://h/dc=x" };
-        Assert.Equal("(uid=a\\2ab)", LdapFilter.Build(options, "a*b"));
+        Assert.Equal("(uid=a\\2ab)", LdapFilter.Build(options.ToConnectionSettings(), "a*b"));
         options.LdapSearchPattern = "(|(sAMAccountName={loginId})(userPrincipalName={loginId}))";
-        Assert.Equal("(|(sAMAccountName=x\\29)(userPrincipalName=x\\29))", LdapFilter.Build(options, "x)"));
+        Assert.Equal("(|(sAMAccountName=x\\29)(userPrincipalName=x\\29))", LdapFilter.Build(options.ToConnectionSettings(), "x)"));
     }
 
     [Theory]
@@ -414,14 +415,14 @@ public sealed partial class BridgeFlowTests
     [InlineData("LDAP://ldap.example.com:3389/dc=example,dc=com", "ldap.example.com", 3389, false, "dc=example,dc=com")]
     [InlineData("ldap://10.0.0.1/ou=a%20b,dc=x", "10.0.0.1", 389, false, "ou=a b,dc=x")]
     public void LdapSearchRootを分解しldapsは最初からTLSldapはStartTLSにする(string root, string host, int port, bool implicitTls, string dn)
-        => Assert.Equal(new LdapTarget(host, port, implicitTls, dn), LdapTarget.Parse(root));
+        => Assert.Equal(new LdapSearchRoot(host, port, implicitTls ? LdapTransportSecurity.Ldaps : LdapTransportSecurity.StartTls, dn), LdapSearchRoot.TryParse(root));
 
     [Theory]
     [InlineData("http://h/dc=x")]
     [InlineData("h/dc=x")]
     [InlineData("")]
     [InlineData("ldaps://u:p@h/dc=x")]
-    public void LdapSearchRootの不正な形は解釈しない(string root) => Assert.Null(LdapTarget.TryParse(root));
+    public void LdapSearchRootの不正な形は解釈しない(string root) => Assert.Null(LdapSearchRoot.TryParse(root));
 
     [Fact]
     public void 証明書の検証はホスト名の不一致と欠落を信頼の起点を足しても許さない()

@@ -33,10 +33,13 @@ public static class GeneralConfigCheck
         ("AccessTokenMinutes", ConfigKind.Int), ("RefreshTokenDays", ConfigKind.Int),
         ("AccessTokenFormat", ConfigKind.Text), ("DirectApiKey", ConfigKind.Section),
         ("LoginModes", ConfigKind.List), ("PleasanterSession", ConfigKind.Section), ("PasswordLogin", ConfigKind.Section),
+        ("PasskeyLogin", ConfigKind.Section),
         ("ConnectionAccess", ConfigKind.Section), ("Oidc", ConfigKind.Section), ("Windows", ConfigKind.Section),
         ("Totp", ConfigKind.Section), ("Saml", ConfigKind.Section), ("IdentityProviders", ConfigKind.Section),
         ("McpRateLimit", ConfigKind.Section), ("Admin", ConfigKind.Section), ("AutoIssueApiKey", ConfigKind.Section), ("ToolSets", ConfigKind.Section),
-        ("AllowIssuerSubPath", ConfigKind.Bool), ("McpPath", ConfigKind.Text), ("EnableSse", ConfigKind.Bool));
+        ("BearerToken", ConfigKind.Section),
+        ("AllowIssuerSubPath", ConfigKind.Bool), ("McpPath", ConfigKind.Text), ("EnableSse", ConfigKind.Bool),
+        ("AuditToolCalls", ConfigKind.Bool));
 
     internal static readonly IReadOnlyDictionary<string, ConfigKind> CloudCertificateKeys = ConfigShape.Keys(
         ("Provider", ConfigKind.Text), ("SecretId", ConfigKind.Text), ("Version", ConfigKind.Text), ("Region", ConfigKind.Text),

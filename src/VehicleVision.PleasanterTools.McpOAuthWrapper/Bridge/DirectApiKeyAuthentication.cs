@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using OpenIddict.Abstractions;
 using OpenIddict.Validation.AspNetCore;
+using VehicleVision.PleasanterTools.Core.Security;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
@@ -17,7 +18,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 /// API キーは、この要求の中だけで扱い、保存・キャッシュ・ログ出力しない（規約 7）。
 /// </summary>
 public sealed partial class DirectApiKeyAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> schemeOptions,
-    ILoggerFactory loggers, UrlEncoder encoder, BridgeOptions options, IPleasanterUserStore users, LoginGuard guard,
+    ILoggerFactory loggers, UrlEncoder encoder, BridgeOptions options, IPleasanterUserStore users, AttemptGuard guard,
     IOpenIddictTokenManager tokens)
     : AuthenticationHandler<AuthenticationSchemeOptions>(schemeOptions, loggers, encoder)
 {
@@ -67,7 +68,8 @@ public sealed partial class DirectApiKeyAuthenticationHandler(IOptionsMonitor<Au
         var ip = Context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         var attempt = "mcp-apikey-ip:" + ip;
         // 先に 1 回分を確保し、成功したら戻す（並行した総当たりで上限を超えないようにする）。
-        if (!await guard.TryAttemptKeyAsync(attempt, options.DirectApiKey.MaxFailedAttemptsPerIp, cancellationToken))
+        var lease = await guard.TryAcquireAsync([new(attempt, options.DirectApiKey.MaxFailedAttemptsPerIp)], cancellationToken);
+        if (lease is null)
         {
             Context.Items[Limited] = true;
             Logger.LogWarning("API キーでの直接接続の試行回数が上限に達しました（接続元 {Ip}）。", ip);
@@ -83,7 +85,7 @@ public sealed partial class DirectApiKeyAuthenticationHandler(IOptionsMonitor<Au
         catch
         {
             // 資格情報の誤りではない（DB の障害や切断）ので、数えない。
-            await guard.ReleaseKeyAsync(attempt, CancellationToken.None);
+            await lease.ReleaseAsync(CancellationToken.None);
             throw;
         }
 
@@ -94,7 +96,7 @@ public sealed partial class DirectApiKeyAuthenticationHandler(IOptionsMonitor<Au
             return AuthenticateResult.Fail("invalid_api_key");
         }
 
-        await guard.ReleaseKeyAsync(attempt, CancellationToken.None);
+        await lease.ReleaseAsync(CancellationToken.None);
         // 監査: 誰が・いつ（ログの時刻）・どの方式で。API キーは残さない。
         Logger.LogInformation(new EventId(2230, "DirectApiKeyAudit"),
             "API キーでの直接接続を認証しました（方式 direct-api-key、UserId {UserId}、接続元 {Ip}）。", user.UserId, ip);
