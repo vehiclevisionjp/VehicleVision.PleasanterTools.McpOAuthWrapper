@@ -37,9 +37,15 @@ internal static partial class BridgeOptionsLoader
     {
         Fill(options.Oidc.UserMappings, general.GetSection("Oidc:UserMappings"), "Oidc:UserMappings");
         Fill(options.Saml.UserMappings, general.GetSection("Saml:UserMappings"), "Saml:UserMappings");
-        // 配列の結合は、設定の番号順に要素を並べる。
-        foreach (var (element, entry) in general.GetSection("IdentityProviders").GetChildren().Zip(options.IdentityProviders))
+        // 要素は Id で対応付ける。バインダーが要素を落としても、別の IdP の対応表と取り違えない（Id の重複は起動時の検査が拒否する）。
+        var elements = general.GetSection("IdentityProviders").GetChildren().ToList();
+        foreach (var entry in options.IdentityProviders)
         {
+            if (elements.FirstOrDefault(e => string.Equals(e["Id"], entry.Id, StringComparison.Ordinal)) is not { } element)
+            {
+                continue;
+            }
+
             if (entry.Oidc is { } oidc)
             {
                 Fill(oidc.UserMappings, element.GetSection("Oidc:UserMappings"), $"IdentityProviders[{entry.Id}]:Oidc:UserMappings");
