@@ -103,4 +103,14 @@
   <data name="McpGuideTitle" xml:space="preserve"><value>Đây là điểm kết nối MCP</value></data>
   <data name="McpGuideBody" xml:space="preserve"><value>Địa chỉ này dành cho các ứng dụng MCP như trợ lý AI. Bạn không thể thao tác khi mở bằng trình duyệt.</value></data>
   <data name="McpGuideRegister" xml:space="preserve"><value>Hãy đăng ký địa chỉ của trang này vào ứng dụng MCP của bạn.</value></data>
+  <data name="LoginWithPasskey" xml:space="preserve"><value>Đăng nhập bằng khóa truy cập</value></data>
+  <data name="StepLoginPasskey" xml:space="preserve"><value>Đăng nhập bằng khóa truy cập</value></data>
+  <data name="PasskeyHelp" xml:space="preserve"><value>Sử dụng khóa truy cập đã đăng ký trong Pleasanter và xác minh danh tính trên thiết bị của bạn.</value></data>
+  <data name="PasskeyUse" xml:space="preserve"><value>Dùng khóa truy cập</value></data>
+  <data name="PasskeyBrowserFailed" xml:space="preserve"><value>Không thể dùng khóa truy cập trên trình duyệt này. Hãy thử lại hoặc dùng cách đăng nhập khác.</value></data>
+  <data name="PasskeyFailed" xml:space="preserve"><value>Không thể xác nhận khóa truy cập. Hãy thử lại.</value></data>
+  <data name="PasskeyUnavailable" xml:space="preserve"><value>Hiện không thể đăng nhập bằng khóa truy cập. Hãy liên hệ quản trị viên.</value></data>
+  <data name="PasskeyLimited" xml:space="preserve"><value>Đã đạt giới hạn số lần thử. Hãy đợi 15 phút rồi thử lại.</value></data>
+  <data name="MissingKeyPasskey" xml:space="preserve"><value>Đã xác nhận đăng nhập nhưng chưa cấp khóa API. Hãy cấp trong Pleasanter hoặc yêu cầu quản trị viên rồi thử lại.</value></data>
+  <data name="SecurityNotePasskey" xml:space="preserve"><value>Khóa truy cập được xác minh bằng khóa công khai đã đăng ký trong Pleasanter. Wrapper không nhận mật khẩu và không lưu khóa API. Bạn có thể ngắt kết nối ứng dụng bất cứ lúc nào.</value></data>
 </root>

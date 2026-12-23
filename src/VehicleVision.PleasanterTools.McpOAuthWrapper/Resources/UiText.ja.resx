@@ -103,4 +103,14 @@
   <data name="McpGuideTitle" xml:space="preserve"><value>MCP の接続先です</value></data>
   <data name="McpGuideBody" xml:space="preserve"><value>この URL は、AI アシスタントなどの MCP クライアントが接続するためのものです。ブラウザで開いても操作できません。</value></data>
   <data name="McpGuideRegister" xml:space="preserve"><value>MCP クライアントに、このページのアドレスを登録してください。</value></data>
+  <data name="LoginWithPasskey" xml:space="preserve"><value>パスキーでログイン</value></data>
+  <data name="StepLoginPasskey" xml:space="preserve"><value>パスキーでログイン</value></data>
+  <data name="PasskeyHelp" xml:space="preserve"><value>Pleasanter に登録したパスキーを使います。端末の案内に従って本人確認してください。</value></data>
+  <data name="PasskeyUse" xml:space="preserve"><value>パスキーを使う</value></data>
+  <data name="PasskeyBrowserFailed" xml:space="preserve"><value>このブラウザーでパスキーを使えませんでした。もう一度お試しいただくか、別のログイン方法を使ってください。</value></data>
+  <data name="PasskeyFailed" xml:space="preserve"><value>パスキーを確認できませんでした。もう一度お試しください。</value></data>
+  <data name="PasskeyUnavailable" xml:space="preserve"><value>現在、パスキーでログインできません。管理者へ連絡してください。</value></data>
+  <data name="PasskeyLimited" xml:space="preserve"><value>試行回数が上限に達しました。15 分待ってから、もう一度お試しください。</value></data>
+  <data name="MissingKeyPasskey" xml:space="preserve"><value>ログインは確認できましたが、API キーが未発行です。Pleasanter で発行するか管理者へ依頼し、もう一度お試しください。</value></data>
+  <data name="SecurityNotePasskey" xml:space="preserve"><value>パスキーは Pleasanter に登録された公開鍵で確認します。ラッパーはパスワードを受け取らず、API キーも保存しません。アプリからいつでも接続を解除できます。</value></data>
 </root>
