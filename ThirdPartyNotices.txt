@@ -21,7 +21,7 @@ Scope
 - Not covered as third-party: VehicleVision.PleasanterTools.SessionLink (the
   login-reuse mode's cookie verification, Issue #283),
   VehicleVision.PleasanterTools.Core.Security (the allow/deny list evaluation,
-  Issue #315) and VehicleVision.PleasanterTools.Core.Ldap (LDAP verification,
+  Issue #315, and TOTP and attempt limiting, Issue #420) and VehicleVision.PleasanterTools.Core.Ldap (LDAP verification,
   Issue #419), which are components of the same copyright holder and are
   provided together with the wrapper under the wrapper's license (see NOTICE and
   LICENSING.md).

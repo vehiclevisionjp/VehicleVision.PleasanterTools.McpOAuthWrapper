@@ -204,9 +204,9 @@
       },
       "VehicleVision.PleasanterTools.Core.Security": {
         "type": "Direct",
-        "requested": "[0.8.0, )",
-        "resolved": "0.8.0",
-        "contentHash": "WHL99gBycjHCW3T6zmTP4sDy5gsfEkDzQ8F/RsYsukZCLLprvhDKNrfu2sT+UHdAfeBM8UeyV07NkuEB2tImbw=="
+        "requested": "[0.9.0, )",
+        "resolved": "0.9.0",
+        "contentHash": "l/0/ES8/wGs5R8IV10EvpjW3+VL70g1nKNQKAQ9DgoTJm/QPZjh66LpqRKeW23J/psd4SCH6GLlpnR7+Ffa5/A=="
       },
       "VehicleVision.PleasanterTools.SessionLink": {
         "type": "Direct",
@@ -1021,7 +1021,7 @@
       "vehiclevision.pleasantertools.mcpoauthwrapper.accessrules": {
         "type": "Project",
         "dependencies": {
-          "VehicleVision.PleasanterTools.Core.Security": "[0.8.0, )"
+          "VehicleVision.PleasanterTools.Core.Security": "[0.9.0, )"
         }
       },
       "vehiclevision.pleasantertools.mcpoauthwrapper.apikeyissuance": {

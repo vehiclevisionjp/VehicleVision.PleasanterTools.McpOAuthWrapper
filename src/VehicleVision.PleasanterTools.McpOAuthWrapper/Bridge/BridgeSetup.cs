@@ -1,5 +1,6 @@
 using StackExchange.Redis;
 using VehicleVision.PleasanterTools.Core.Ldap;
+using VehicleVision.PleasanterTools.Core.Security;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge.Kvs;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography;
@@ -238,12 +239,12 @@ public static class BridgeSetup
             builder.Services.AddHostedService<SqliteMaintenance>();
             protection.PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(directory, "keys")));
         }
-        builder.Services.AddSingleton<LoginGuard>();
+        builder.Services.AddSingleton(provider => new AttemptGuard(provider.GetRequiredService<IBridgeState>(), LoginAttempts.Window));
         if (options.Totp.Enabled || options.PasswordTotpEnabled)
         {
             builder.Services.AddSingleton<ITotpSecretStore, PleasanterTotpSecretStore>();
             builder.Services.AddSingleton(provider => new TotpVerifier(provider.GetRequiredService<ITotpSecretStore>(),
-                provider.GetRequiredService<IBridgeState>(), provider.GetRequiredService<LoginGuard>(), options.Totp,
+                provider.GetRequiredService<IBridgeState>(), provider.GetRequiredService<AttemptGuard>(), options.Totp,
                 provider.GetRequiredService<ILogger<TotpVerifier>>(), provider.GetService<TimeProvider>()));
         }
         if (options.UsesOidcLogin || options.UsesWindowsLogin || options.UsesSamlLogin)

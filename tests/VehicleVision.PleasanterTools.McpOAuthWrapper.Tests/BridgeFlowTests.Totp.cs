@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using VehicleVision.PleasanterTools.Core.Security;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
@@ -38,7 +39,7 @@ public sealed partial class BridgeFlowTests
     }
 
     private static string CurrentTotp(int offset = 0)
-        => TotpCode.Compute(TotpCode.DecodeBase32(TotpSecretBase32)!, TotpCode.StepOf(DateTimeOffset.UtcNow) + offset);
+        => TotpCode.Compute(TotpCode.DecodeSecret(TotpSecretBase32)!, TotpCode.TimeStepOf(DateTimeOffset.UtcNow) + offset);
 
     private static async Task<string> ApiKeyToTotpPageAsync(HttpClient browser, string apiKey = "original-key")
     {
@@ -244,11 +245,11 @@ public sealed partial class BridgeFlowTests
     {
         using var factory = TotpFactory();
         var state = factory.Services.GetRequiredService<IBridgeState>();
-        Assert.True(await state.TryAdvanceStepAsync("totp-step:1:9", 100, default));
-        Assert.False(await state.TryAdvanceStepAsync("totp-step:1:9", 100, default));
-        Assert.False(await state.TryAdvanceStepAsync("totp-step:1:9", 99, default));
-        Assert.True(await state.TryAdvanceStepAsync("totp-step:1:9", 101, default));
-        Assert.True(await state.TryAdvanceStepAsync("totp-step:1:10", 50, default));
+        Assert.True(await state.TryAdvanceAsync("totp-step:1:9", 100, DateTimeOffset.UtcNow.AddMinutes(2)));
+        Assert.False(await state.TryAdvanceAsync("totp-step:1:9", 100, DateTimeOffset.UtcNow.AddMinutes(2)));
+        Assert.False(await state.TryAdvanceAsync("totp-step:1:9", 99, DateTimeOffset.UtcNow.AddMinutes(2)));
+        Assert.True(await state.TryAdvanceAsync("totp-step:1:9", 101, DateTimeOffset.UtcNow.AddMinutes(2)));
+        Assert.True(await state.TryAdvanceAsync("totp-step:1:10", 50, DateTimeOffset.UtcNow.AddMinutes(2)));
     }
 
     [Fact]
