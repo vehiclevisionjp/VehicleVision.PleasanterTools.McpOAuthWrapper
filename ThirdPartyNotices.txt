@@ -114,6 +114,7 @@ IF YOU COMPLY WITH THESE LICENSE TERMS, YOU HAVE THE RIGHTS BELOW.
 ==============================================================================
 
 Components:
+  Microsoft.AspNetCore.Authentication.JwtBearer 10.0.15  [© Microsoft Corporation. All rights reserved.]
   Microsoft.AspNetCore.Authentication.Negotiate 10.0.15  [© Microsoft Corporation. All rights reserved.]
   Microsoft.AspNetCore.Authentication.OpenIdConnect 10.0.15  [© Microsoft Corporation. All rights reserved.]
   Microsoft.AspNetCore.Cryptography.Internal 11.0.0  [© Microsoft Corporation. All rights reserved.]

@@ -84,6 +84,8 @@ public sealed class BridgeOptions
     // ログイン中の API キーの自動発行（規約 7 の特例 2(c)、#388）。既定は無効。
     public AutoIssueApiKeyOptions AutoIssueApiKey { get; set; } = new();
     public List<McpToolSetOptions> ToolSets { get; set; } = [];
+    // 外部の IdP のアクセストークンを /mcp で直接受ける（#431）。既定は無効。有効にすると組み込みの OAuth は使えない。
+    public BearerTokenOptions BearerToken { get; set; } = new();
 
     public const string ApiKeyMode = "ApiKey";
     public const string PleasanterSessionMode = "PleasanterSession";
@@ -94,7 +96,7 @@ public sealed class BridgeOptions
     public const string SamlMode = "Saml";
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool UsesApiKeyLogin => LoginModes.Count == 0 || LoginModes.Contains(ApiKeyMode, StringComparer.OrdinalIgnoreCase);
+    public bool UsesApiKeyLogin => !BearerToken.Enabled && (LoginModes.Count == 0 || LoginModes.Contains(ApiKeyMode, StringComparer.OrdinalIgnoreCase));
     [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesPleasanterSessionLogin => LoginModes.Contains(PleasanterSessionMode, StringComparer.OrdinalIgnoreCase);
     [System.Text.Json.Serialization.JsonIgnore]
