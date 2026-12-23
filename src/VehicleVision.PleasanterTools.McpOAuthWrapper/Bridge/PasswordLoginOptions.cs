@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using VehicleVision.PleasanterTools.Core.Ldap;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
@@ -150,11 +151,29 @@ public sealed class PasswordLdapOptions
     // 接続・検索・バインド全体の上限（秒）。
     public int TimeoutSeconds { get; set; } = 10;
 
-    internal LdapTarget Target => LdapTarget.Parse(LdapSearchRoot);
+    // 検証は Core.Ldap（#419）。設定の項目名はラッパーが持ち、共通部品の接続設定へ写す。
+    internal LdapConnectionSettings ToConnectionSettings()
+    {
+        var root = Core.Ldap.LdapSearchRoot.TryParse(LdapSearchRoot)
+            ?? throw new InvalidOperationException("LdapSearchRoot を解釈できません。");
+        return new LdapConnectionSettings
+        {
+            Host = root.Host,
+            Port = root.Port,
+            Security = root.Security,
+            BaseDn = root.BaseDn,
+            SearchProperty = LdapSearchProperty,
+            SearchPattern = LdapSearchPattern,
+            SearchUserDn = LdapSyncUser,
+            SearchUserPassword = LdapSyncPassword,
+            CaCertificatePath = CaCertificatePath,
+            Timeout = TimeSpan.FromSeconds(TimeoutSeconds),
+        };
+    }
 
     internal void Validate()
     {
-        var target = LdapTarget.TryParse(LdapSearchRoot) ?? throw new InvalidOperationException(
+        var target = Core.Ldap.LdapSearchRoot.TryParse(LdapSearchRoot) ?? throw new InvalidOperationException(
             "PasswordLogin:Ldap の LdapSearchRoot は ldaps://ホスト:ポート/基点の DN または ldap://ホスト:ポート/基点の DN（StartTLS を必須にします）で指定してください。");
         if (target.BaseDn.Length == 0)
         {
@@ -205,30 +224,5 @@ public sealed class PasswordLdapOptions
         {
             yield return nameof(NetBiosDomainName);
         }
-    }
-}
-
-// LdapSearchRoot の分解結果。
-internal sealed record LdapTarget(string Host, int Port, bool ImplicitTls, string BaseDn)
-{
-    public static LdapTarget Parse(string value) => TryParse(value) ?? throw new InvalidOperationException("LdapSearchRoot を解釈できません。");
-
-    public static LdapTarget? TryParse(string value)
-    {
-        if (!Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.Host)
-            || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment))
-        {
-            return null;
-        }
-
-        var tls = uri.Scheme.ToLowerInvariant() switch { "ldaps" => true, "ldap" => false, _ => (bool?)null };
-        if (tls is null)
-        {
-            return null;
-        }
-
-        var dn = uri.AbsolutePath.Length > 1 ? Uri.UnescapeDataString(uri.AbsolutePath[1..]) : "";
-        var port = uri.IsDefaultPort ? (tls.Value ? 636 : 389) : uri.Port;
-        return new LdapTarget(uri.IdnHost, port, tls.Value, dn);
     }
 }

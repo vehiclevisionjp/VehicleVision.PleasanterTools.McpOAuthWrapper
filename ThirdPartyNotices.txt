@@ -19,11 +19,12 @@ Scope
   which are shipped next to the fonts; the origin (DesignReference 2.4, commit
   0730ea9) is in fonts/SOURCE.json.
 - Not covered as third-party: VehicleVision.PleasanterTools.SessionLink (the
-  login-reuse mode's cookie verification, Issue #283) and
+  login-reuse mode's cookie verification, Issue #283),
   VehicleVision.PleasanterTools.Core.Security (the allow/deny list evaluation,
-  Issue #315), which are components of
-  the same copyright holder and are provided together with the wrapper under
-  the wrapper's license (see NOTICE and LICENSING.md).
+  Issue #315) and VehicleVision.PleasanterTools.Core.Ldap (LDAP verification,
+  Issue #419), which are components of the same copyright holder and are
+  provided together with the wrapper under the wrapper's license (see NOTICE and
+  LICENSING.md).
 - Not covered: the bulk API key issuer (src/VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuer,
   Issue #215), which is not part of the ZIP and uses the same database driver
   packages (Npgsql, MySqlConnector, Microsoft.Data.SqlClient) without any new
