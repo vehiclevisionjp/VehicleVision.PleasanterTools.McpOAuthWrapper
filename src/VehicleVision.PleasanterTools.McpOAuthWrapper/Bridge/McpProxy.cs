@@ -9,7 +9,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, IHttpForwarder forwarder,
     HttpMessageInvoker client, SessionBinding sessions, Microsoft.Extensions.Localization.IStringLocalizer<UiText> text,
-    IAccessGate access, McpRateLimiter rateLimiter, ILogger<McpProxy> logger, McpToolPolicy toolPolicy)
+    IAccessGate access, McpRateLimiter rateLimiter, ILogger<McpProxy> logger, McpToolPolicy toolPolicy, AccessTokenStamps stamps)
 {
     public async Task ForwardAsync(HttpContext context)
     {
@@ -26,7 +26,7 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
         var user = await users.FindForAccessRulesAsync(tenantId, userId, toolPolicy.NeedsDeptColumn || rateLimiter.NeedsDeptColumn,
             toolPolicy.UsesTenantManagers, cancellationToken);
         if (user is null || !user.CanUseApi(options.DatabaseNow)
-            || Stamp(user.ApiKey) != context.User.FindFirstValue("api_key_stamp"))
+            || Stamp(user.ApiKey) != stamps.Read(context.User, "api_key_stamp"))
         { context.Response.StatusCode = 401; return; }
         // 本人と別のアカウントを指すトークン（共通アカウントの廃止前に発行されたもの）は通さず、接続し直してもらう（#301）。
         if (ownerId != userId)
@@ -36,7 +36,7 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
             return;
         }
         // 毎回 DB の最新値を読む。OAuth DB、トークン、セッションに API キーを格納しない。
-        if (string.IsNullOrWhiteSpace(user.ApiKey) || Stamp(user.ApiKey) != context.User.FindFirstValue("key_owner_stamp"))
+        if (string.IsNullOrWhiteSpace(user.ApiKey) || Stamp(user.ApiKey) != stamps.Read(context.User, "key_owner_stamp"))
         {
             await Results.Problem(statusCode: 403, title: text["Unavailable"].Value,
                 detail: text["UnavailableHelp"].Value).ExecuteAsync(context);

@@ -515,17 +515,21 @@ public sealed partial class BridgeFlowTests
     private sealed class CapturingLogs : ILoggerProvider
     {
         public System.Collections.Concurrent.ConcurrentBag<string> Messages { get; } = [];
-        public ILogger CreateLogger(string categoryName) => new Capture(this);
+        public System.Collections.Concurrent.ConcurrentBag<(string Category, LogLevel Level)> Levels { get; } = [];
+        public ILogger CreateLogger(string categoryName) => new Capture(this, categoryName);
         public void Dispose()
         {
         }
 
-        private sealed class Capture(CapturingLogs owner) : ILogger
+        private sealed class Capture(CapturingLogs owner, string category) : ILogger
         {
             public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
             public bool IsEnabled(LogLevel logLevel) => true;
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-                => owner.Messages.Add(formatter(state, exception) + (exception is null ? "" : " " + exception));
+            {
+                owner.Levels.Add((category, logLevel));
+                owner.Messages.Add(formatter(state, exception) + (exception is null ? "" : " " + exception));
+            }
         }
     }
 }

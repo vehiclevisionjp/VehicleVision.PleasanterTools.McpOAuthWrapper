@@ -6,6 +6,7 @@ public sealed class KvsBridgeState(KvsBackend backend) : IBridgeState
     // 上限に達した試行は数えない。窓の終わりは最初の試行で決まり、戻しても変わらない。
     public async ValueTask<bool> TryAcquireAsync(string key, int limit, TimeSpan window, CancellationToken cancellationToken = default)
     {
+        // 拒否した分まで数えると、戻す相手がないので、正しい資格情報の同時接続が上限を超えただけで締め出しが残る（#428）。
         const string script = "local n=tonumber(redis.call('GET',KEYS[1]) or '0'); if n>=tonumber(ARGV[1]) then return 0 end; redis.call('INCR',KEYS[1]); if redis.call('PTTL',KEYS[1])<0 then redis.call('PEXPIRE',KEYS[1],ARGV[2]) end; return 1";
         return (long)await backend.Database.ScriptEvaluateAsync(script, [backend.Key("attempt:" + key)], [limit, (long)window.TotalMilliseconds]).WaitAsync(cancellationToken) == 1;
     }

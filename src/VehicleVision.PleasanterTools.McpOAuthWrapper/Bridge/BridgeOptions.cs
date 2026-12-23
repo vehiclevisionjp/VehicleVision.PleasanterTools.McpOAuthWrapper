@@ -57,6 +57,15 @@ public sealed class BridgeOptions
     public int AccessTokenMinutes { get; set; } = 15;
     // リフレッシュトークンの有効日数（1～90）。
     public int RefreshTokenDays { get; set; } = 1;
+    // 発行するアクセストークンの形式（#429）。Reference（既定。参照型の不透明トークン）か Jwt（署名付き JWT）。
+    // 検証はどちらの形式も受けるので、切り替える前に発行したアクセストークンも期限まで使える。
+    public string AccessTokenFormat { get; set; } = ReferenceTokenFormat;
+    public const string ReferenceTokenFormat = "Reference";
+    public const string JwtTokenFormat = "Jwt";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesJwtAccessTokens => string.Equals(AccessTokenFormat, JwtTokenFormat, StringComparison.OrdinalIgnoreCase);
+    // OAuth を使わない API キーでの直接接続（#428）。既定は無効。
+    public DirectApiKeyOptions DirectApiKey { get; set; } = new();
 
     // 有効にするログインモード（ApiKey／PleasanterSession）。未指定は ApiKey だけ。
     // 設定の結合は既定値へ追記されるため、既定を持たせず、読み取り側で補う。
@@ -172,6 +181,16 @@ public sealed class BridgeOptions
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string Resource => new Uri(new Uri(Issuer), McpPath.TrimStart('/')).AbsoluteUri;
+}
+
+// OAuth を使わない API キーでの直接接続の設定（#428）。
+public sealed class DirectApiKeyOptions
+{
+    public const int MaxLimit = 1000;
+
+    public bool Enabled { get; set; }
+    // 接続元ごとの、15 分あたりの失敗の上限。認証中の要求も一時的に 1 回分を使う。
+    public int MaxFailedAttemptsPerIp { get; set; } = 20;
 }
 
 public sealed class BridgeAdminOptions

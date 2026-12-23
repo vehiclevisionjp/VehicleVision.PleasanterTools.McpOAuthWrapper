@@ -206,6 +206,7 @@ public sealed partial class BridgeFlowTests
     [InlineData("clients")]
     [InlineData("registration")]
     [InlineData("totp")]
+    [InlineData("directapikey")]
     [InlineData("authority")]
     [InlineData("audience")]
     [InlineData("scope")]
@@ -220,6 +221,7 @@ public sealed partial class BridgeFlowTests
                 case "clients": o.Clients = [new OAuthClient { ClientId = "c", DisplayName = "C", RedirectUris = [Callback] }]; break;
                 case "registration": o.AllowDynamicClientRegistration = true; break;
                 case "totp": o.Totp.Enabled = true; break;
+                case "directapikey": o.DirectApiKey.Enabled = true; break;
                 case "authority": o.BearerToken.Authority = "http://idp.example.test/"; break;
                 case "audience": o.BearerToken.Audience = ""; break;
                 case "scope": o.BearerToken.RequiredScopes = ["a b"]; break;

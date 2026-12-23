@@ -178,8 +178,10 @@ else
         await proxy.ForwardAsync(context);
     }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute
     {
-        AuthenticationSchemes = bridge.BearerToken.Enabled
-            ? BearerTokenAuthentication.SchemeName : OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme
+        // 外部 IdP のトークン（#431）と API キーでの直接接続（#428）は併用できない（起動時に拒否する）。
+        AuthenticationSchemes = bridge.BearerToken.Enabled ? BearerTokenAuthentication.SchemeName
+            : bridge.DirectApiKey.Enabled ? DirectApiKeyAuthenticationHandler.SchemeName
+            : OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme
     });
 }
 

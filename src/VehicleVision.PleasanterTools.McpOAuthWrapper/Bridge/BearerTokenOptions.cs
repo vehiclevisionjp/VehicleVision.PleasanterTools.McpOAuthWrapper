@@ -97,6 +97,7 @@ public sealed partial class BearerTokenOptions
         Add(options.IdentityProviders.Count > 0, "IdentityProviders");
         Add(options.Totp.Enabled || options.PasswordLogin.Totp.Enabled, "Totp");
         Add(options.Admin.Enabled, "Admin");
+        Add(options.DirectApiKey.Enabled, "DirectApiKey:Enabled");
         Add(options.AutoIssueApiKey.Enabled, "AutoIssueApiKey");
         Add(options.PleasanterSession.AllowCreateApiKey, "PleasanterSession:AllowCreateApiKey");
         if (found.Count > 0)

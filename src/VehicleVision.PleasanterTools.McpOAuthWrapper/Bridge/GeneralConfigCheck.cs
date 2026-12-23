@@ -31,6 +31,7 @@ public static class GeneralConfigCheck
         ("AllowedOrigins", ConfigKind.List), ("EnableCors", ConfigKind.Bool), ("Clients", ConfigKind.Section), ("AllowedRedirectUris", ConfigKind.List),
         ("AllowDynamicClientRegistration", ConfigKind.Bool), ("MaxDynamicClients", ConfigKind.Int),
         ("AccessTokenMinutes", ConfigKind.Int), ("RefreshTokenDays", ConfigKind.Int),
+        ("AccessTokenFormat", ConfigKind.Text), ("DirectApiKey", ConfigKind.Section),
         ("LoginModes", ConfigKind.List), ("PleasanterSession", ConfigKind.Section), ("PasswordLogin", ConfigKind.Section),
         ("PasskeyLogin", ConfigKind.Section),
         ("ConnectionAccess", ConfigKind.Section), ("Oidc", ConfigKind.Section), ("Windows", ConfigKind.Section),
@@ -43,6 +44,9 @@ public static class GeneralConfigCheck
     internal static readonly IReadOnlyDictionary<string, ConfigKind> CloudCertificateKeys = ConfigShape.Keys(
         ("Provider", ConfigKind.Text), ("SecretId", ConfigKind.Text), ("Version", ConfigKind.Text), ("Region", ConfigKind.Text),
         ("OciAuthentication", ConfigKind.Text), ("OciConfigProfile", ConfigKind.Text));
+
+    internal static readonly IReadOnlyDictionary<string, ConfigKind> DirectApiKeyKeys = ConfigShape.Keys(
+        ("Enabled", ConfigKind.Bool), ("MaxFailedAttemptsPerIp", ConfigKind.Int));
 
     internal static readonly IReadOnlyDictionary<string, ConfigKind> ClientKeys = ConfigShape.Keys(
         ("ClientId", ConfigKind.Text), ("DisplayName", ConfigKind.Text), ("RedirectUris", ConfigKind.List),
@@ -73,6 +77,8 @@ public static class GeneralConfigCheck
         {
             ConfigShape.Check(general.GetSection(name), CloudCertificateKeys, problems);
         }
+
+        ConfigShape.Check(general.GetSection("DirectApiKey"), DirectApiKeyKeys, problems);
 
         var clients = general.GetSection("Clients");
         if (clients.Value is { Length: > 0 })
