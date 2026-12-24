@@ -114,4 +114,7 @@
   <data name="PasskeyLimited" xml:space="preserve"><value>Zu viele Versuche. Warten Sie 15 Minuten und versuchen Sie es erneut.</value></data>
   <data name="MissingKeyPasskey" xml:space="preserve"><value>Die Anmeldung wurde bestätigt, aber es wurde noch kein API-Schlüssel ausgestellt. Stellen Sie ihn in Pleasanter aus oder wenden Sie sich an Ihren Administrator.</value></data>
   <data name="SecurityNotePasskey" xml:space="preserve"><value>Ihr Passkey wird mit dem in Pleasanter registrierten öffentlichen Schlüssel geprüft. Der Wrapper erhält Ihr Passwort nicht und speichert keine API-Schlüssel. Sie können die Verbindung jederzeit in der App trennen.</value></data>
+  <data name="SamlIdpInitiatedTitle" xml:space="preserve"><value>Starten Sie die Verbindung in Ihrem MCP-Client</value></data>
+  <data name="SamlIdpInitiatedBody" xml:space="preserve"><value>Eine Anmeldung, die auf der Seite des Identitätsanbieters begonnen wurde, wird nicht akzeptiert. Sie wurden nicht angemeldet.</value></data>
+  <data name="SamlIdpInitiatedNext" xml:space="preserve"><value>Starten Sie die Verbindung in einem MCP-Client, zum Beispiel einem KI-Assistenten. Dann öffnet sich die Anmeldeseite.</value></data>
 </root>

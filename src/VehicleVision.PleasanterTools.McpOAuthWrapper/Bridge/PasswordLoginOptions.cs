@@ -27,6 +27,14 @@ public sealed class PasswordLoginOptions
 
     public PasswordLdapOptions Ldap { get; set; } = new();
 
+    // LDAP の追加の接続先（#462。本体の LdapParameters の 2 件目以降に当たる）。Ldap の後に、並びの順で試す。既定は空（接続先は 1 つ）。
+    // 項目は Ldap と同じで、引き継がない（接続先ごとにすべて指定する）。
+    public List<PasswordLdapOptions> AdditionalLdap { get; set; } = [];
+    public const int MaxAdditionalLdap = 5;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IEnumerable<PasswordLdapOptions> LdapServers => [Ldap, .. AdditionalLdap];
+
     // 2 段階目（Pleasanter に登録済みの TOTP。#239）。既定は無効。
     public PasswordTotpOptions Totp { get; set; } = new();
 
@@ -101,9 +109,35 @@ public sealed class PasswordLoginOptions
         if (UsesLdap)
         {
             Ldap.Validate();
+            ValidateAdditionalLdap();
+        }
+        else if (AdditionalLdap.Count > 0)
+        {
+            throw new InvalidOperationException("PasswordLogin:AdditionalLdap を指定するときは、Provider を LDAP または LDAP+Local にしてください。");
         }
 
         Totp.Validate();
+    }
+
+    private void ValidateAdditionalLdap()
+    {
+        if (AdditionalLdap.Count > MaxAdditionalLdap)
+        {
+            throw new InvalidOperationException($"PasswordLogin:AdditionalLdap は {MaxAdditionalLdap} 件までです。");
+        }
+
+        for (var i = 0; i < AdditionalLdap.Count; i++)
+        {
+            try
+            {
+                AdditionalLdap[i].Validate();
+            }
+            catch (InvalidOperationException ex)
+            {
+                // 検査の文言は Ldap のものを使うため、何件目かを添える。設定値は含まれない。
+                throw new InvalidOperationException($"PasswordLogin:AdditionalLdap の {i} 番目: {ex.Message}");
+            }
+        }
     }
 }
 

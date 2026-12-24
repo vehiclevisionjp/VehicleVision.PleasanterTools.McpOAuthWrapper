@@ -50,6 +50,10 @@ public sealed partial class SamlLoginOptions
     // 実在の IdP が ForceAuthn をどう扱うかは未確認のため、IdP が ForceAuthn を無視する場合は、有効にするとログインできなくなる。
     public bool RequireRecentAuthentication { get; set; }
 
+    // true なら、IdP の画面から直接始まった応答（InResponseTo の無い Response。IdP 起点）へ、「MCP クライアントから接続を始める」案内ページを返す（#465）。
+    // ログイン・セッション作成・トークン発行はしない。既定は無効（従来どおりの拒否の応答）。
+    public bool ShowGuideForUnsolicitedResponse { get; set; }
+
     // AuthnRequest に署名するか（#463）。既定は署名しない。true にするときは SigningCertificatePath（この製品の秘密鍵付きの PFX）が要る。
     public bool SignAuthnRequest { get; set; }
     public string SigningCertificatePath { get; set; } = "";

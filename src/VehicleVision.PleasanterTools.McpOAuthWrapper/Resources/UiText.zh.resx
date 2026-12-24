@@ -114,4 +114,7 @@
   <data name="PasskeyLimited" xml:space="preserve"><value>尝试次数已达上限。请等待 15 分钟后重试。</value></data>
   <data name="MissingKeyPasskey" xml:space="preserve"><value>已确认登录，但尚未签发 API 密钥。请在 Pleasanter 中签发或联系管理员，然后重试。</value></data>
   <data name="SecurityNotePasskey" xml:space="preserve"><value>通行密钥使用 Pleasanter 中注册的公钥进行验证。本工具不接收您的密码，也不保存 API 密钥。您可以随时在应用中断开连接。</value></data>
+  <data name="SamlIdpInitiatedTitle" xml:space="preserve"><value>请从 MCP 客户端开始连接</value></data>
+  <data name="SamlIdpInitiatedBody" xml:space="preserve"><value>不接受从身份提供商页面发起的登录。您尚未登录。</value></data>
+  <data name="SamlIdpInitiatedNext" xml:space="preserve"><value>请在 AI 助手等 MCP 客户端中开始连接，随后会打开登录页面。</value></data>
 </root>

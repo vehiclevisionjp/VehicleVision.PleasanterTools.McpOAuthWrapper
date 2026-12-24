@@ -96,6 +96,14 @@ public sealed partial class AuthorizationController
             return NotFound();
         }
 
+        // IdP の画面から始まった応答は、開始の Cookie より先に振り分ける（有効にしたときだけ）。何も読み書きせず、案内だけを返す。
+        // 本人が別のタブで開始した Cookie も消さない。
+        if (provider.Saml!.ShowGuideForUnsolicitedResponse && await IsUnsolicitedSamlResponseAsync(cancellationToken))
+        {
+            logger.LogInformation("SAML の応答を拒否し、案内ページを返しました（ID {ProviderId}、分類 {Reason}）。", provider.Id, "saml_idp_initiated");
+            return Content(GuidePage.Render(HttpContext, "SamlIdpInitiatedTitle", "SamlIdpInitiatedBody", "SamlIdpInitiatedNext"), "text/html; charset=utf-8");
+        }
+
         // 開始の Cookie は、RelayState の一致を確かめた後に SamlVerifyAsync が消す（再生の足がかりを残さない）。
         // 検証の前には消さない。他のサイトから偽の POST を送られても、本人の開始の Cookie が消えてログインが失敗しないようにする。
         var cookie = Request.Cookies[SamlCookieName(provider)];
@@ -138,6 +146,26 @@ public sealed partial class AuthorizationController
             .Protect(new IdpIdentityTicket(identity.TenantId, identity.UserId, nonce, "SAML", provider.Id, binding));
         logger.LogInformation("SAML のログインを確認しました（UserId {UserId}）。IdP の ID は {ProviderId}。", identity.UserId, provider.Id);
         return SamlComplete(pending, ticket);
+    }
+
+    private async Task<bool> IsUnsolicitedSamlResponseAsync(CancellationToken cancellationToken)
+    {
+        if (!Request.HasFormContentType)
+        {
+            return false;
+        }
+
+        try
+        {
+            var form = await Request.ReadFormAsync(cancellationToken);
+            var response = form["SAMLResponse"];
+            return response.Count == 1 && response.ToString() is { Length: > 0 and <= SamlProtocol.MaxResponseChars } encoded
+                && SamlRules.IsUnsolicitedResponse(encoded);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or BadHttpRequestException or IOException)
+        {
+            return false;
+        }
     }
 
     private sealed record UserIdentityResult(int TenantId, int UserId);
