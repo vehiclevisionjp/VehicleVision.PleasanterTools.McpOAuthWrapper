@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using VehicleVision.PleasanterTools.Core.Ldap;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuance;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 

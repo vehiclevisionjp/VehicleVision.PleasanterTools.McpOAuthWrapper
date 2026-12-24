@@ -54,6 +54,26 @@
           "Azure.Core": "1.64.0"
         }
       },
+      "Fido2": {
+        "type": "Transitive",
+        "resolved": "4.3.3",
+        "contentHash": "++G8ohXlhp9AH49FXIvYqziXUAEpuCtT+z5HBevX6+Pl6sYz9zfDHGTgvne6t3UEhM0hudesgMudyNG7RlpaEA==",
+        "dependencies": {
+          "Fido2.Models": "4.3.3",
+          "Microsoft.Extensions.Http": "9.0.0",
+          "Microsoft.IdentityModel.JsonWebTokens": "8.2.0",
+          "NSec.Cryptography": "25.4.0",
+          "System.Formats.Cbor": "9.0.24"
+        }
+      },
+      "Fido2.Models": {
+        "type": "Transitive",
+        "resolved": "4.3.3",
+        "contentHash": "G/Q8MYgptOwMrbWgDoGsy90u3J5GTdNAHub8aZRg/mQrUETzB5CqFzstGdTXE9UhL0qD6sRynOoPUnqCwKRnMw==",
+        "dependencies": {
+          "Microsoft.Bcl.Memory": "9.0.14"
+        }
+      },
       "Google.Api.CommonProtos": {
         "type": "Transitive",
         "resolved": "2.17.0",
@@ -184,6 +204,19 @@
           "System.ServiceModel.Primitives": "10.1.0"
         }
       },
+      "libsodium": {
+        "type": "Transitive",
+        "resolved": "1.0.20.1",
+        "contentHash": "pkiceEqJDQFHjbga3k/oPfTVX9g+GKJZ1VrkuiLhaymt9YNw1Dr7cX9hNuZuNaWcr9WD0moW55k4pMwzQ7JaZQ=="
+      },
+      "Microsoft.AspNetCore.Authentication.JwtBearer": {
+        "type": "Transitive",
+        "resolved": "10.0.15",
+        "contentHash": "Y8VbPrQuABpTkMrqO/K2URdfqBBheri/YDcB+sO530arpqsy7vsd/go/YfEP8XaRkACWPQV2gPxedl7dnxp0zg==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Protocols.OpenIdConnect": "8.19.2"
+        }
+      },
       "Microsoft.AspNetCore.Authentication.Negotiate": {
         "type": "Transitive",
         "resolved": "10.0.15",
@@ -252,6 +285,11 @@
         "type": "Transitive",
         "resolved": "10.0.16",
         "contentHash": "RwBTKBhOWE9vu8iX9RQPoEooRSaBwGdQMK+fRRjzan21cmjstnitC5d31xmxzdtXnpxXSFVhw1GZFOIo7NTHkA=="
+      },
+      "Microsoft.Bcl.Memory": {
+        "type": "Transitive",
+        "resolved": "9.0.14",
+        "contentHash": "laQCcjTM2FnbyznkAu9hwBuQh3z2/OtJKwjGkJOUevylFpFXZIUVq/+MU2jM0HQm1n5wsjjwtLIDOiWJ6Nai3A=="
       },
       "Microsoft.Data.SqlClient": {
         "type": "Transitive",
@@ -766,6 +804,14 @@
           "Microsoft.Extensions.Logging.Abstractions": "11.0.0"
         }
       },
+      "NSec.Cryptography": {
+        "type": "Transitive",
+        "resolved": "25.4.0",
+        "contentHash": "Z3wPpG0xefMLmhn9T+Ka/EzAmMQPT0THL/5E4lf9cXI/N9rbGH0G23ZFpRcPnD0ast2k7ieG6QSVNIjmfPCXBQ==",
+        "dependencies": {
+          "libsodium": "[1.0.20.1, 1.0.21)"
+        }
+      },
       "OCI.DotNetSDK.Common": {
         "type": "Transitive",
         "resolved": "154.0.0",
@@ -1111,6 +1157,11 @@
         "resolved": "10.0.15",
         "contentHash": "d1ynyO/BvCyi8SI1m6/xASazxrZm20V/mTDJay4qmL947RsA5MEiMk1JWvafw6JX005VVBAHvjWQP1dRRBvYKw=="
       },
+      "System.DirectoryServices": {
+        "type": "Transitive",
+        "resolved": "10.0.15",
+        "contentHash": "XSBOrvvXRiFQBj1B5eydEpiuifGSmeub9NHMWVdWN91KII5wYdk6SLQeL9yJWANOCJp1m7MeWgF4xOJlJGA+kQ=="
+      },
       "System.DirectoryServices.Protocols": {
         "type": "Transitive",
         "resolved": "10.0.15",
@@ -1120,6 +1171,11 @@
         "type": "Transitive",
         "resolved": "11.0.0",
         "contentHash": "RSIrJ7D8gEHykZWTfS/r9tz/G5YpxIQAaFFXSLLHhVaRed+/26KvqaXvUtqqMJMlNjubAcMvf3UJ+E6ABT8AWw=="
+      },
+      "System.Formats.Cbor": {
+        "type": "Transitive",
+        "resolved": "9.0.24",
+        "contentHash": "SEfEvHu6qXcXoDsDKagddLDf8A9iHIhHUD0hGemdmwlP206KLLCI5ksskOpeXMgNpQCs2diB0fOBKcnjySHFUQ=="
       },
       "System.IdentityModel.Tokens.Jwt": {
         "type": "Transitive",
@@ -1183,10 +1239,27 @@
         "resolved": "10.0.15",
         "contentHash": "3hkp+OP+GMUhMx77aPz1t40ClF3Prmh/NklskUy1KkZHfqriOdXBFRu8j9mDhp42GhB3yKnSfXaYunoUy/kADw=="
       },
+      "VehicleVision.PleasanterTools.Core.Ldap": {
+        "type": "Transitive",
+        "resolved": "0.9.0",
+        "contentHash": "1fUMZpWlw6MRe2QNjk2LDTFMF1E4TmwsXrXBmleqlT4smyw8L444/YV011HqgettNJXgk76b9k6NFtxB7+5Hnw==",
+        "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "11.0.0",
+          "Novell.Directory.Ldap.NETStandard": "4.0.0"
+        }
+      },
+      "VehicleVision.PleasanterTools.Core.Passkey": {
+        "type": "Transitive",
+        "resolved": "0.9.0",
+        "contentHash": "qzPJUBxdRfOUl6OP8jPaoloOALa7ZdPh6QXv8Puc4Y4i//DugfntmKQUuEfzgSiYgVwf0Uk1ptdmJ74NQ+OJww==",
+        "dependencies": {
+          "Fido2": "4.3.3"
+        }
+      },
       "VehicleVision.PleasanterTools.Core.Security": {
         "type": "Transitive",
-        "resolved": "0.8.0",
-        "contentHash": "WHL99gBycjHCW3T6zmTP4sDy5gsfEkDzQ8F/RsYsukZCLLprvhDKNrfu2sT+UHdAfeBM8UeyV07NkuEB2tImbw=="
+        "resolved": "0.9.0",
+        "contentHash": "l/0/ES8/wGs5R8IV10EvpjW3+VL70g1nKNQKAQ9DgoTJm/QPZjh66LpqRKeW23J/psd4SCH6GLlpnR7+Ffa5/A=="
       },
       "VehicleVision.PleasanterTools.SessionLink": {
         "type": "Transitive",
@@ -1209,6 +1282,7 @@
           "Azure.Security.KeyVault.Secrets": "[4.12.0, )",
           "Google.Cloud.SecretManager.V1": "[3.0.0, )",
           "ITfoxtec.Identity.Saml2": "[4.23.1, )",
+          "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.15, )",
           "Microsoft.AspNetCore.Authentication.Negotiate": "[10.0.15, )",
           "Microsoft.AspNetCore.Authentication.OpenIdConnect": "[10.0.15, )",
           "Microsoft.AspNetCore.DataProtection.StackExchangeRedis": "[11.0.0, )",
@@ -1217,16 +1291,18 @@
           "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.15, )",
           "Microsoft.IdentityModel.Protocols.OpenIdConnect": "[8.23.0, )",
           "MySqlConnector": "[3.0.0, )",
-          "Novell.Directory.Ldap.NETStandard": "[4.0.0, )",
           "Npgsql": "[11.0.0, )",
           "OCI.DotNetSDK.Secrets": "[154.0.0, )",
           "OpenIddict.AspNetCore": "[7.9.0, )",
           "OpenIddict.EntityFrameworkCore": "[7.9.0, )",
           "StackExchange.Redis": "[3.4.35, )",
+          "System.DirectoryServices": "[10.0.15, )",
           "System.IdentityModel.Tokens.Jwt": "[8.23.0, )",
-          "VehicleVision.PleasanterTools.Core.Security": "[0.8.0, )",
-          "VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules": "[0.6.0, )",
-          "VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuance": "[0.6.0, )",
+          "VehicleVision.PleasanterTools.Core.Ldap": "[0.9.0, )",
+          "VehicleVision.PleasanterTools.Core.Passkey": "[0.9.0, )",
+          "VehicleVision.PleasanterTools.Core.Security": "[0.9.0, )",
+          "VehicleVision.PleasanterTools.McpOAuthWrapper.AccessRules": "[0.7.0, )",
+          "VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuance": "[0.7.0, )",
           "VehicleVision.PleasanterTools.SessionLink": "[0.8.0, )",
           "Yarp.ReverseProxy": "[2.3.0, )"
         }
@@ -1234,7 +1310,7 @@
       "vehiclevision.pleasantertools.mcpoauthwrapper.accessrules": {
         "type": "Project",
         "dependencies": {
-          "VehicleVision.PleasanterTools.Core.Security": "[0.8.0, )"
+          "VehicleVision.PleasanterTools.Core.Security": "[0.9.0, )"
         }
       },
       "vehiclevision.pleasantertools.mcpoauthwrapper.apikeyissuance": {

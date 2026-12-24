@@ -57,6 +57,15 @@ public sealed class BridgeOptions
     public int AccessTokenMinutes { get; set; } = 15;
     // リフレッシュトークンの有効日数（1～90）。
     public int RefreshTokenDays { get; set; } = 1;
+    // 発行するアクセストークンの形式（#429）。Reference（既定。参照型の不透明トークン）か Jwt（署名付き JWT）。
+    // 検証はどちらの形式も受けるので、切り替える前に発行したアクセストークンも期限まで使える。
+    public string AccessTokenFormat { get; set; } = ReferenceTokenFormat;
+    public const string ReferenceTokenFormat = "Reference";
+    public const string JwtTokenFormat = "Jwt";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesJwtAccessTokens => string.Equals(AccessTokenFormat, JwtTokenFormat, StringComparison.OrdinalIgnoreCase);
+    // OAuth を使わない API キーでの直接接続（#428）。既定は無効。
+    public DirectApiKeyOptions DirectApiKey { get; set; } = new();
 
     // 有効にするログインモード（ApiKey／PleasanterSession）。未指定は ApiKey だけ。
     // 設定の結合は既定値へ追記されるため、既定を持たせず、読み取り側で補う。
@@ -69,6 +78,8 @@ public sealed class BridgeOptions
     public BridgeAccessRulesOptions ConnectionAccess { get; set; } = new();
     // IdP 連携モード（OIDC。#214）の設定。LoginModes に Oidc を含めたときだけ使う。
     public OidcLoginOptions Oidc { get; set; } = new();
+    // パスキーログインモード（#421）の設定。LoginModes に Passkey を含めたときだけ使う（既定は無効）。
+    public PasskeyLoginOptions PasskeyLogin { get; set; } = new();
     // Windows ログインモード（統合 Windows 認証。#314）の設定。LoginModes に Windows を含めたときだけ使う。
     public WindowsLoginOptions Windows { get; set; } = new();
     // API キーモードの 2 段階目（Pleasanter 登録済みの TOTP。#298）。既定は無効。
@@ -84,6 +95,8 @@ public sealed class BridgeOptions
     // ログイン中の API キーの自動発行（規約 7 の特例 2(c)、#388）。既定は無効。
     public AutoIssueApiKeyOptions AutoIssueApiKey { get; set; } = new();
     public List<McpToolSetOptions> ToolSets { get; set; } = [];
+    // 外部の IdP のアクセストークンを /mcp で直接受ける（#431）。既定は無効。有効にすると組み込みの OAuth は使えない。
+    public BearerTokenOptions BearerToken { get; set; } = new();
 
     public const string ApiKeyMode = "ApiKey";
     public const string PleasanterSessionMode = "PleasanterSession";
@@ -91,10 +104,11 @@ public sealed class BridgeOptions
     public const string IdPassMode = "Password";
     public const string OidcMode = "Oidc";
     public const string WindowsMode = "Windows";
+    public const string PasskeyMode = "Passkey";
     public const string SamlMode = "Saml";
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool UsesApiKeyLogin => LoginModes.Count == 0 || LoginModes.Contains(ApiKeyMode, StringComparer.OrdinalIgnoreCase);
+    public bool UsesApiKeyLogin => !BearerToken.Enabled && (LoginModes.Count == 0 || LoginModes.Contains(ApiKeyMode, StringComparer.OrdinalIgnoreCase));
     [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesPleasanterSessionLogin => LoginModes.Contains(PleasanterSessionMode, StringComparer.OrdinalIgnoreCase);
     [System.Text.Json.Serialization.JsonIgnore]
@@ -106,6 +120,8 @@ public sealed class BridgeOptions
     public bool UsesOidcLogin => LoginModes.Contains(OidcMode, StringComparer.OrdinalIgnoreCase);
     [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesWindowsLogin => LoginModes.Contains(WindowsMode, StringComparer.OrdinalIgnoreCase);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesPasskeyLogin => LoginModes.Contains(PasskeyMode, StringComparer.OrdinalIgnoreCase);
     [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesSamlLogin => LoginModes.Contains(SamlMode, StringComparer.OrdinalIgnoreCase);
 
@@ -160,8 +176,21 @@ public sealed class BridgeOptions
 
     public bool EnableSse { get; set; } = true;
 
+    // 成功した MCP のツール呼び出しを監査ログに残す（#438）。既定は無効。
+    public bool AuditToolCalls { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public string Resource => new Uri(new Uri(Issuer), McpPath.TrimStart('/')).AbsoluteUri;
+}
+
+// OAuth を使わない API キーでの直接接続の設定（#428）。
+public sealed class DirectApiKeyOptions
+{
+    public const int MaxLimit = 1000;
+
+    public bool Enabled { get; set; }
+    // 接続元ごとの、15 分あたりの失敗の上限。認証中の要求も一時的に 1 回分を使う。
+    public int MaxFailedAttemptsPerIp { get; set; } = 20;
 }
 
 public sealed class BridgeAdminOptions
@@ -265,5 +294,7 @@ public sealed class RdsOptions
     public string PasswordConnectionString { get; set; } = "";
     // 任意。TOTP の 2 段階目が Users の SecretKey などを読むための、別の読み取り専用の接続文字列。未設定なら UserConnectionString を使う。
     public string TotpConnectionString { get; set; } = "";
+    // パスキーログイン（#421）が Passkeys を読む接続。未設定なら UserConnectionString。
+    public string PasskeyConnectionString { get; set; } = "";
     public int SqlCommandTimeOut { get; set; } = 30;
 }
