@@ -57,6 +57,7 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(HttpStatusCode.OK, mcp.StatusCode);
         Assert.Equal(["original-key"], factory.Upstream.Keys);
 
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("TOTP を確認しました", logText);
         foreach (var secret in new[] { code, TotpSecretBase32, GoodPassword, PasswordLoginService.Hash(GoodPassword), "original-key" })
@@ -196,6 +197,7 @@ public sealed partial class BridgeFlowTests
         using var browser = factory.Browser();
         var page = await PasswordPostAsync(browser, "alice", GoodPassword);
         Assert.DoesNotContain("name=\"code\"", page);
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         if (allow)
         {

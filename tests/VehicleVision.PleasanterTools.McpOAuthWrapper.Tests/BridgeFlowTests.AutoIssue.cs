@@ -37,7 +37,7 @@ public sealed partial class BridgeFlowTests
             s.AddSingleton<IApiKeyStore>(store);
             if (logs is not null)
             {
-                s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+                AddTraceLogs(s, logs);
             }
 
             services?.Invoke(s);
@@ -53,7 +53,6 @@ public sealed partial class BridgeFlowTests
         ALTER TABLE Users ADD COLUMN AllowApi INTEGER DEFAULT 0;
         ALTER TABLE Users ADD COLUMN TimeZone TEXT NULL;
         ALTER TABLE Users ADD COLUMN UpdatedTime TEXT NULL;
-        ALTER TABLE Tenants ADD COLUMN ContractSettings TEXT NULL;
         ALTER TABLE Tenants ADD COLUMN ContractDeadline TEXT NULL;
         """);
 
@@ -136,6 +135,7 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(KeyFingerprint.Compute(secret, key), lines[1].GetProperty("fingerprint").GetString());
         Assert.Null(EvidenceLog.Verify(EvidencePath(factory), secret));
 
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("API キーの自動発行", logText);
         foreach (var text in new[] { consent, payload, logText, EvidenceText(factory) })

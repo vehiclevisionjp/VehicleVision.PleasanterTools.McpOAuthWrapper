@@ -25,7 +25,7 @@ public sealed partial class BridgeFlowTests
         {
             if (logs is not null)
             {
-                s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+                AddTraceLogs(s, logs);
             }
         });
 
@@ -44,6 +44,8 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(["original-key"], factory.Upstream.Keys);
         Assert.False(factory.Upstream.ReceivedAuthorization);
+        // 外部 IdP のトークンの検証は OpenIddict を通らないため、ASP.NET Core の区分だけを確かめる。
+        AssertFrameworkDetailCollected(logs, "Microsoft.AspNetCore");
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("方式 bearer-token、UserId 1", logText);
         Assert.DoesNotContain(token, logText);

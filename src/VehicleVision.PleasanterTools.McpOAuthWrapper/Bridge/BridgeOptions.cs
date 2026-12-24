@@ -186,6 +186,9 @@ public sealed class BridgeOptions
     // 既定は false（ラッパーの IP を許可している環境が、急に拒否されないようにするため）。
     public bool ForwardClientIpToMcp { get; set; }
 
+    // テナントの許可 IP アドレスを確かめない利用者（#450）。本体の Security.json の IpRestrictionExcludeMembers と同じ書き方。
+    public List<string> IpRestrictionExcludeMembers { get; set; } = [];
+
     // 成功した MCP のツール呼び出しを監査ログに残す（#438）。既定は無効。
     public bool AuditToolCalls { get; set; }
 

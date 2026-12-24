@@ -67,7 +67,7 @@ public sealed partial class BridgeFlowTests
         var minter = new LegacyTokenMinter();
         using var factory = new BridgeFactory(configureServices: s =>
         {
-            s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Information); });
+            AddTraceLogs(s, logs);
             s.AddSingleton<Microsoft.AspNetCore.Authentication.IClaimsTransformation>(new LegacyOwnerTransformation(minter));
         });
         using var browser = factory.Browser();
@@ -89,6 +89,7 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Contains("invalid_grant", await refused.Content.ReadAsStringAsync());
         Assert.Contains(logs.Messages, m => m.Contains("共通アカウントの廃止") && m.Contains("トークンの更新を拒否") && m.Contains("UserId 1") && m.Contains("KeyOwnerId 2"));
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.DoesNotContain("original-key", logText);
         Assert.DoesNotContain("shared-key", logText);

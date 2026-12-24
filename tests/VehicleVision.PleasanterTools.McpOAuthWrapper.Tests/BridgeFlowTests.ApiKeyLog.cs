@@ -9,7 +9,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
 public sealed partial class BridgeFlowTests
 {
     private static BridgeFactory TraceFactory(CapturingLogs logs) => new(configureServices: s =>
-        s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); }));
+        AddTraceLogs(s, logs));
 
     [Fact]
     public async Task Traceログでも失敗と成功のAPIキーログインでAPIキーを記録しない()
@@ -38,6 +38,7 @@ public sealed partial class BridgeFlowTests
 
         // Trace のログが取れていること（取れていなければ 0 件の確認が無意味）。
         Assert.NotEmpty(logs.Messages);
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("Executing", logText);
         Assert.DoesNotContain("original-key", logText);

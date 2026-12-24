@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
-// テナントの許可 IP アドレス（本体の Tenants.ContractSettings の AllowIpAddresses）。パスキーログインで確かめる（#421）。
+// テナントの許可 IP アドレス（本体の Tenants.ContractSettings の AllowIpAddresses）。すべてのログインの方式と、ログイン後の要求で確かめる（#450）。
 // 本体（1.5.11.1）の判定と同じ結果になるように、条件だけをラッパーの側で組み立てる。
 // 一覧が空なら制限しない。除外する利用者でなければ、接続元が一覧のどれかに入っているときだけ通す。
 internal static class ContractIpRules
@@ -137,22 +137,54 @@ internal static class ContractIpRules
     }
 }
 
-// パスキーログインの利用者と接続元を、テナントの許可 IP アドレスに照らす。SELECT だけを実行する。
-public sealed class ContractIpRestriction(BridgeOptions options, RdsOptions rds, IPleasanterConnectionFactory factory,
-    IPleasanterUserStore users)
+// 判定の結果。Unavailable は DB から読めなかった場合で、通さない。
+public enum ContractIpVerdict
 {
+    Allowed,
+    Denied,
+    Unavailable
+}
+
+// 利用者と接続元を、テナントの許可 IP アドレスに照らす。SELECT だけを実行する。
+public sealed class ContractIpRestriction(BridgeOptions options, RdsOptions rds, IPleasanterConnectionFactory factory,
+    IPleasanterUserStore users, ILogger<ContractIpRestriction> logger)
+{
+    // 接続元は、信頼するプロキシの設定を反映した RemoteIpAddress を渡すこと（要求のヘッダーは読まない）。
+    public async Task<ContractIpVerdict> CheckAsync(int userId, IPAddress? source, string point, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (await IsAllowedAsync(userId, source, cancellationToken))
+            {
+                return ContractIpVerdict.Allowed;
+            }
+        }
+        catch (DbException ex)
+        {
+            // 例外の本文は出さない。接続の権限不足（Tenants の読み取り）が主な原因。
+            logger.LogError("テナントの許可 IP アドレスを確認できないため拒否しました（地点 {Point}、{Type}）。Tenants の TenantId・ContractSettings の読み取り権限（除外する組織・グループを指定した場合は、その表の権限も）を確認してください。",
+                point, ex.GetType().Name);
+            return ContractIpVerdict.Unavailable;
+        }
+
+        logger.LogInformation("テナントの許可 IP アドレスの外のため拒否しました（地点 {Point}、UserId {UserId}、接続元 {Ip}）。", point, userId, source);
+        return ContractIpVerdict.Denied;
+    }
+
     public async Task<bool> IsAllowedAsync(int userId, IPAddress? source, CancellationToken cancellationToken)
     {
         var allowList = ContractIpRules.ReadAllowList(await ReadContractSettingsAsync(cancellationToken));
         return allowList.Count == 0
-            || await IsExcludedAsync(userId, cancellationToken)
-            || ContractIpRules.Contains(allowList, source);
+            || ContractIpRules.Contains(allowList, source)
+            || await IsExcludedAsync(userId, cancellationToken);
     }
 
     // 本体の Security.json の IpRestrictionExcludeMembers に当たる設定（User{ID}・Dept{ID}・Group{ID}）。
     private async Task<bool> IsExcludedAsync(int userId, CancellationToken cancellationToken)
     {
-        var members = options.PasskeyLogin.IpRestrictionExcludeMembers.ToHashSet(StringComparer.Ordinal);
+        // PasskeyLogin の下の指定は、パスキーだけで確かめていた版からの設定。同じ意味で合わせて使う。
+        var members = options.IpRestrictionExcludeMembers.Concat(options.PasskeyLogin.IpRestrictionExcludeMembers)
+            .ToHashSet(StringComparer.Ordinal);
         if (members.Contains("User" + userId.ToString(CultureInfo.InvariantCulture)))
         {
             return true;
@@ -221,7 +253,7 @@ public sealed class ContractIpRestriction(BridgeOptions options, RdsOptions rds,
         return false;
     }
 
-    // Passkeys と同じ接続で読む（このモードだけが必要とする権限をまとめる）。テナントの行がなければ、本体と同じく制限なし。
+    // PasskeyConnectionString があればそれで、なければ UserConnectionString で読む。テナントの行がなければ、本体と同じく制限なし。
     private async Task<string?> ReadContractSettingsAsync(CancellationToken cancellationToken)
     {
         await using var connection = factory.CreatePasskeyReader();

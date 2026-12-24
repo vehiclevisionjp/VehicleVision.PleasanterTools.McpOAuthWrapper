@@ -22,7 +22,7 @@ public sealed partial class BridgeFlowTests
     {
         if (logs is not null)
         {
-            s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+            AddTraceLogs(s, logs);
         }
     });
 
@@ -177,6 +177,7 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(["original-key"], factory.Upstream.Keys);
         using var document = JsonDocument.Parse(assertion);
         var signature = document.RootElement.GetProperty("response").GetProperty("signature").GetString()!;
+        AssertFrameworkDetailCollected(logs);
         Assert.DoesNotContain(logs.Messages, m => m.Contains(passkey.CredentialId) || m.Contains(signature) || m.Contains("original-key"));
     }
 

@@ -21,14 +21,7 @@ public sealed partial class BridgeFlowTests
         {
             if (logs is not null)
             {
-                s.AddLogging(b =>
-                {
-                    b.AddProvider(logs);
-                    b.AddFilter(null, LogLevel.Trace);
-                    // 設定の区分ごとのレベル（Warning）のほうが強いので、区分も Trace にする。
-                    b.AddFilter<CapturingLogs>("Microsoft.AspNetCore", LogLevel.Trace);
-                    b.AddFilter<CapturingLogs>("OpenIddict", LogLevel.Trace);
-                });
+                AddTraceLogs(s, logs);
             }
         });
 
@@ -266,9 +259,7 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(browser, KeyRequest("wrong-secret-key-428")));
         Assert.Equal(HttpStatusCode.TooManyRequests, await StatusAsync(browser, KeyRequest("limited-secret-key-428")));
         var text = string.Join("\n", logs.Messages);
-        // フレームワークと OpenIddict の詳細ログも集めたうえで、キーがないことを確かめる。
-        Assert.Contains(logs.Levels, x => x.Category.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal) && x.Level <= LogLevel.Debug);
-        Assert.Contains(logs.Levels, x => x.Category.StartsWith("OpenIddict", StringComparison.Ordinal) && x.Level <= LogLevel.Debug);
+        AssertFrameworkDetailCollected(logs);
         Assert.Contains("方式 direct-api-key、UserId 1、", text);
         Assert.Contains("直接接続の認証に失敗しました", text);
         Assert.Contains("試行回数が上限", text);

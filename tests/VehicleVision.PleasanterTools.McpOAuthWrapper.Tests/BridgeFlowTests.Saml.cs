@@ -33,7 +33,7 @@ public sealed partial class BridgeFlowTests
         {
             if (logs is not null)
             {
-                s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+                AddTraceLogs(s, logs);
             }
 
             services?.Invoke(s);
@@ -108,6 +108,7 @@ public sealed partial class BridgeFlowTests
         var payload = await OidcMcpAsync(factory, browser, body);
         Assert.Equal(["original-key"], factory.Upstream.Keys);
 
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("SAML のログインを確認しました（UserId 1）", logText);
         // NameID 以外の属性の値は、どこにも出ない。RelayState と要求の ID は、IdP へ送る URL に載る値（フレームワークの転送のログは URL をそのまま記録する）だが、
@@ -429,6 +430,7 @@ public sealed partial class BridgeFlowTests
         Assert.False(ReachedSamlConsent(body), kind + ": " + body);
         Assert.Contains(SamlFailedMessage, body);
         Assert.True(acs.StatusCode is HttpStatusCode.SeeOther or HttpStatusCode.BadRequest);
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("SAML のログインを拒否しました", logText);
         Assert.True(expectedReason.Split('|').Any(logText.Contains), kind + ": " + logText);

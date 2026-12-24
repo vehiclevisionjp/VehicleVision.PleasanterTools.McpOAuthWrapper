@@ -948,8 +948,8 @@ public sealed partial class BridgeFlowTests
                 CREATE TABLE IF NOT EXISTS Groups (TenantId INTEGER, GroupId INTEGER PRIMARY KEY, Disabled INTEGER DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS GroupMembers (GroupId INTEGER, DeptId INTEGER DEFAULT 0, UserId INTEGER DEFAULT 0, ChildGroup INTEGER DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS GroupChildren (GroupId INTEGER, ChildId INTEGER);
-                CREATE TABLE IF NOT EXISTS Tenants (TenantId INTEGER PRIMARY KEY, DisableApi INTEGER NULL);
-                INSERT OR IGNORE INTO Tenants VALUES (1, 0);
+                CREATE TABLE IF NOT EXISTS Tenants (TenantId INTEGER PRIMARY KEY, DisableApi INTEGER NULL, ContractSettings TEXT NULL);
+                INSERT OR IGNORE INTO Tenants VALUES (1, 0, NULL);
                 INSERT OR IGNORE INTO Users VALUES (1, 1, 'alice', @hash, 'original-key', 0, 0, NULL, NULL, 0, NULL, 1, NULL, 0);
                 INSERT OR IGNORE INTO Users VALUES (1, 2, 'shared', @hash, 'shared-key', 0, 0, NULL, NULL, 0, NULL, 1, NULL, 0);
                 INSERT OR IGNORE INTO Users VALUES (1, 3, 'bob', @hash, 'bob-key', 0, 0, NULL, NULL, 0, NULL, 1, NULL, 0);

@@ -17,7 +17,7 @@ public sealed class PasskeyLoginOptions
     // テナントの許可 IP アドレスを確かめない利用者。本体の Security.json の IpRestrictionExcludeMembers と同じ書き方。
     public List<string> IpRestrictionExcludeMembers { get; set; } = [];
 
-    private static bool IsExcludeMember(string? member)
+    internal static bool IsExcludeMember(string? member)
     {
         foreach (var kind in (string[])["User", "Dept", "Group"])
         {

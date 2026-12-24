@@ -37,7 +37,7 @@ public sealed partial class BridgeFlowTests
 
             if (logs is not null)
             {
-                s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+                AddTraceLogs(s, logs);
             }
         });
 
@@ -119,6 +119,7 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(HttpStatusCode.OK, mcp.StatusCode);
         Assert.Equal(["original-key"], factory.Upstream.Keys);
         // ログと OAuth の状態（SQLite）にパスワード・ハッシュ・ID の詳細が残らない。
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.DoesNotContain(GoodPassword, logText);
         Assert.DoesNotContain(hash, logText);
