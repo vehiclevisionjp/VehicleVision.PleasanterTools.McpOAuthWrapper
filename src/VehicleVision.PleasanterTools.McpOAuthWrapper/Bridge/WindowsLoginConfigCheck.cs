@@ -8,7 +8,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 /// </summary>
 public static class WindowsLoginConfigCheck
 {
-    private static readonly string[] Keys = ["DisplayName", "Provider", "LoginIdFormat", "AllowedDomains", "CaseInsensitive", "Totp"];
+    private static readonly string[] Keys = ["DisplayName", "Provider", "LoginIdFormat", "AllowedDomains", "CaseInsensitive", "LoginIdAliases", "Totp"];
     private static readonly string[] TotpKeys = ["Enabled", "AllowUnregistered"];
 
     public static void Validate(IConfiguration general)
@@ -36,6 +36,22 @@ public static class WindowsLoginConfigCheck
                     else if (!bool.TryParse(item.Value, out _))
                     {
                         problems.Add($"Windows:Totp:{item.Key} が true または false ではありません。");
+                    }
+                }
+            }
+            else if (child.Key.Equals("LoginIdAliases", StringComparison.OrdinalIgnoreCase))
+            {
+                if (child.Value is { Length: > 0 })
+                {
+                    problems.Add("Windows:LoginIdAliases はオブジェクトで指定してください。");
+                }
+
+                foreach (var item in child.GetChildren())
+                {
+                    // 値は配列だけ。単一の値は設定の結合が黙って捨てるため、起動を止める。
+                    if (item.Value is { Length: > 0 } || !item.GetChildren().All(entry => int.TryParse(entry.Key, out var index) && index >= 0 && !entry.GetChildren().Any()))
+                    {
+                        problems.Add("Windows:LoginIdAliases の値は文字列の配列で指定してください。");
                     }
                 }
             }

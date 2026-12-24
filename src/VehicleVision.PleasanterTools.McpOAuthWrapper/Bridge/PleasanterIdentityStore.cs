@@ -10,6 +10,9 @@ public interface IPleasanterIdentityStore
     // DB の照合順序が同一視する別の綴り（アクセント・末尾の空白など）の行は、一致から外す。確かめ直した後に 2 件以上残れば曖昧として null。
     Task<IdentityRow?> FindAsync(int tenantId, string column, string value, bool caseInsensitive, CancellationToken cancellationToken);
 
+    // FindAsync と同じ照合で、一致した行を 2 件まで返す。0 件と曖昧を区別する必要がある呼び出し（#461）が使う。
+    Task<IReadOnlyList<IdentityRow>> FindMatchesAsync(int tenantId, string column, string value, bool caseInsensitive, CancellationToken cancellationToken);
+
     // 対応表（UserMappings。#430）の UserId の行を返す。テナントに無ければ null。
     Task<IdentityRow?> FindByUserIdAsync(int tenantId, int userId, CancellationToken cancellationToken);
 }
@@ -17,6 +20,12 @@ public interface IPleasanterIdentityStore
 public sealed class PleasanterIdentityStore(IPleasanterConnectionFactory factory, RdsOptions options) : IPleasanterIdentityStore
 {
     public async Task<IdentityRow?> FindAsync(int tenantId, string column, string value, bool caseInsensitive, CancellationToken cancellationToken)
+    {
+        var rows = await FindMatchesAsync(tenantId, column, value, caseInsensitive, cancellationToken);
+        return rows.Count == 1 ? rows[0] : null;
+    }
+
+    public async Task<IReadOnlyList<IdentityRow>> FindMatchesAsync(int tenantId, string column, string value, bool caseInsensitive, CancellationToken cancellationToken)
     {
         // 識別子は固定の 2 つだけを許す。入力は必ずパラメーター。SELECT だけを実行する。
         if (column is not (IdpMatchOptions.LoginIdColumn or IdpMatchOptions.ScimExternalIdColumn))
@@ -35,7 +44,7 @@ public sealed class PleasanterIdentityStore(IPleasanterConnectionFactory factory
         var input = command.CreateParameter(); input.ParameterName = "@value"; input.Value = value;
         command.Parameters.Add(tenant); command.Parameters.Add(input);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        IdentityRow? found = null;
+        var found = new List<IdentityRow>();
         while (await reader.ReadAsync(cancellationToken))
         {
             // DB の照合順序は、アクセント・末尾の空白・全角半角などの違いを同一視することがある。
@@ -47,13 +56,12 @@ public sealed class PleasanterIdentityStore(IPleasanterConnectionFactory factory
                 continue;
             }
 
-            if (found is not null)
+            found.Add(new IdentityRow(Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)), reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3)));
+            if (found.Count > 1)
             {
-                return null;
+                break;
             }
-
-            found = new IdentityRow(Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)), reader.GetString(2),
-                reader.IsDBNull(3) ? null : reader.GetString(3));
         }
 
         return found;
