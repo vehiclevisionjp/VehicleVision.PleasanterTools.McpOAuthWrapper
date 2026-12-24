@@ -34,8 +34,9 @@ public sealed record IdpButton(string Id, string Protocol, string Url, string La
 public sealed partial class AuthorizationController(BridgeOptions options, IPleasanterUserStore users,
     IOpenIddictApplicationManager applications, AttemptGuard guard, IBridgeState state, IDataProtectionProvider protection,
     Microsoft.Extensions.Localization.IStringLocalizer<UiText> text, PleasanterSsoClient sso, IPleasanterApiKeyCreator creator,
-    ILogger<AuthorizationController> logger, IAccessGate access, PasswordLoginService? passwordLogin = null, TotpVerifier? totp = null,
-    VehicleVision.PleasanterTools.Core.Passkey.PleasanterPasskeyVerifier? passkey = null, ContractIpRestriction? contractIp = null)
+    ILogger<AuthorizationController> logger, IAccessGate access, ContractIpRestriction contractIp,
+    PasswordLoginService? passwordLogin = null, TotpVerifier? totp = null,
+    VehicleVision.PleasanterTools.Core.Passkey.PleasanterPasskeyVerifier? passkey = null)
     : Controller
 {
     private ITimeLimitedDataProtector Protector<T>() => protection.CreateProtector("OAuth.Consent.v2", typeof(T).Name).ToTimeLimitedDataProtector();
@@ -83,6 +84,12 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
             if (!await AccessAllowedAsync(user, "authorize", cancellationToken))
             {
                 return Reject(Errors.AccessDenied);
+            }
+
+            var authorizeIp = await contractIp.CheckAsync(user.UserId, HttpContext.Connection.RemoteIpAddress, "authorize", cancellationToken);
+            if (authorizeIp != ContractIpVerdict.Allowed)
+            {
+                return authorizeIp == ContractIpVerdict.Denied ? Reject(Errors.AccessDenied) : StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
 
             var claims = new ClaimsIdentity(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
@@ -348,6 +355,13 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
             return View("Consent", ViewFor(info, text["LoginFailed"].Value));
         }
 
+        // テナントの許可 IP アドレス（全ログインモード共通）。キーの自動発行より前に確かめる。
+        if (await contractIp.CheckAsync(user.UserId, HttpContext.Connection.RemoteIpAddress, "consent", cancellationToken)
+            != ContractIpVerdict.Allowed)
+        {
+            return View("Consent", ViewFor(info, text["AccessDenied"].Value));
+        }
+
         // 許可画面の前の判定（全ログインモード共通）。拒否の理由は画面で区別せず、ログに分類と数値の UserId だけ残す。
         var verdict = await access.CheckAsync(user, cancellationToken);
         if (!verdict.IsAllowed)
@@ -510,6 +524,13 @@ public sealed partial class AuthorizationController(BridgeOptions options, IPlea
         if (!await AccessAllowedAsync(user, "token", cancellationToken))
         {
             return Reject(Errors.InvalidGrant);
+        }
+
+        // 接続元は、トークンを要求した側（MCP クライアント）。読めないときは invalid_grant にせず、更新トークンを残す。
+        var tokenIp = await contractIp.CheckAsync(user.UserId, HttpContext.Connection.RemoteIpAddress, "token", cancellationToken);
+        if (tokenIp != ContractIpVerdict.Allowed)
+        {
+            return tokenIp == ContractIpVerdict.Denied ? Reject(Errors.InvalidGrant) : StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);

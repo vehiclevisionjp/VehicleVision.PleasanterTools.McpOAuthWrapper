@@ -53,7 +53,6 @@ public sealed partial class BridgeFlowTests
         ALTER TABLE Users ADD COLUMN AllowApi INTEGER DEFAULT 0;
         ALTER TABLE Users ADD COLUMN TimeZone TEXT NULL;
         ALTER TABLE Users ADD COLUMN UpdatedTime TEXT NULL;
-        ALTER TABLE Tenants ADD COLUMN ContractSettings TEXT NULL;
         ALTER TABLE Tenants ADD COLUMN ContractDeadline TEXT NULL;
         """);
 
