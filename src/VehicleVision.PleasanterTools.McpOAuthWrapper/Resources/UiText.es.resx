@@ -114,4 +114,7 @@
   <data name="PasskeyLimited" xml:space="preserve"><value>Demasiados intentos. Espere 15 minutos e inténtelo de nuevo.</value></data>
   <data name="MissingKeyPasskey" xml:space="preserve"><value>Se confirmó el inicio de sesión, pero no se ha emitido una clave de API. Emítala en Pleasanter o pídala a su administrador e inténtelo de nuevo.</value></data>
   <data name="SecurityNotePasskey" xml:space="preserve"><value>La clave de acceso se verifica con la clave pública registrada en Pleasanter. El wrapper no recibe su contraseña ni guarda claves de API. Puede desconectar la aplicación en cualquier momento.</value></data>
+  <data name="SamlIdpInitiatedTitle" xml:space="preserve"><value>Inicie la conexión desde su cliente MCP</value></data>
+  <data name="SamlIdpInitiatedBody" xml:space="preserve"><value>No se admite el inicio de sesión comenzado en la pantalla del proveedor de identidad. No se ha iniciado sesión.</value></data>
+  <data name="SamlIdpInitiatedNext" xml:space="preserve"><value>Inicie la conexión desde un cliente MCP, como un asistente de IA. Entonces se abrirá la pantalla de inicio de sesión.</value></data>
 </root>

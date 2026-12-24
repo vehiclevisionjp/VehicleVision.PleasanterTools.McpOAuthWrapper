@@ -1,7 +1,3 @@
-using System.Globalization;
-using System.Net;
-using Microsoft.Extensions.Localization;
-
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 /// <summary>ブラウザで <c>/mcp</c> を開いた人に返す案内の画面（#447）。製品名や設定の値は載せない。</summary>
@@ -20,33 +16,7 @@ internal static class McpBrowserGuide
 
     public static Task WriteAsync(HttpContext context)
     {
-        var text = context.RequestServices.GetRequiredService<IStringLocalizer<UiText>>();
-        string T(string key) => WebUtility.HtmlEncode(text[key].Value);
-        var assets = WebUtility.HtmlEncode(context.Request.PathBase.ToUriComponent() + "/account/assets/");
-        var html = $"""
-            <!DOCTYPE html>
-            <html lang="{WebUtility.HtmlEncode(CultureInfo.CurrentUICulture.Name)}">
-            <head>
-                <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-                <meta name="robots" content="noindex">
-                <title>{T("McpGuideTitle")}</title>
-                <link rel="icon" href="{assets}favicon.svg" type="image/svg+xml">
-                <link rel="stylesheet" href="{assets}app-fonts.css">
-                <link rel="stylesheet" href="{assets}app.css">
-            </head>
-            <body>
-            <main class="shell">
-                <section class="card" aria-labelledby="card-title">
-                    <h2 id="card-title">{T("McpGuideTitle")}</h2>
-                    <p>{T("McpGuideBody")}</p>
-                    <p>{T("McpGuideRegister")}</p>
-                </section>
-            </main>
-            </body>
-            </html>
-            """;
-        context.Response.Headers["Content-Security-Policy"] =
-            "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'";
+        var html = GuidePage.Render(context, "McpGuideTitle", "McpGuideBody", "McpGuideRegister");
         context.Response.ContentType = "text/html; charset=utf-8";
         return context.Response.WriteAsync(html, context.RequestAborted);
     }
