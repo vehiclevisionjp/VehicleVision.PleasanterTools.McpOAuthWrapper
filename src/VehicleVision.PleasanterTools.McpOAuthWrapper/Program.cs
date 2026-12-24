@@ -71,6 +71,11 @@ else
         app.UseForwardedHeaders();
     }
 
+    if (!bridge.RequireTls)
+    {
+        app.Logger.LogWarning("RequireTls が false です。MCP のパス（{McpPath}）は HTTP でも受け付けます。API キーやトークンが平文で流れるため、暗号化された経路でだけ使ってください。", bridge.McpPath);
+    }
+
     var proxyWarned = 0;
     app.Use(async (context, next) =>
     {
@@ -97,7 +102,7 @@ else
         }
         if (context.Request.Path != "/health/live" &&
             (!string.Equals(context.Request.Host.Value, issuer.Authority, StringComparison.OrdinalIgnoreCase)
-             || context.Request.Scheme != issuer.Scheme))
+             || (context.Request.Scheme != issuer.Scheme && !(isMcpPath && TransportSecurity.AllowsMcp(context, bridge)))))
         { context.Response.StatusCode = 400; return; }
         // CORS（#392）。プリフライトは認証・レート制限より前に、ここで応答して終える。
         var corsOrigin = "";

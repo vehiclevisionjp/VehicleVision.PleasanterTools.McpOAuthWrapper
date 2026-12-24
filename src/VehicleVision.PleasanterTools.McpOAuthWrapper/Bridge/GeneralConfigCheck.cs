@@ -27,6 +27,7 @@ public static class GeneralConfigCheck
         ("PreviousSigningCertificateThumbprint", ConfigKind.Text), ("PreviousEncryptionCertificateThumbprint", ConfigKind.Text),
         ("PreviousSigningCertificateCloud", ConfigKind.Section), ("PreviousEncryptionCertificateCloud", ConfigKind.Section),
         ("CertificatePassword", ConfigKind.Text), ("AllowDevelopmentHttp", ConfigKind.Bool),
+        ("RequireTls", ConfigKind.Bool),
         ("TrustedProxyAddresses", ConfigKind.List), ("TrustedProxyNetworks", ConfigKind.List), ("ForwardLimit", ConfigKind.Int),
         ("AllowedOrigins", ConfigKind.List), ("EnableCors", ConfigKind.Bool), ("Clients", ConfigKind.Section), ("AllowedRedirectUris", ConfigKind.List),
         ("AllowDynamicClientRegistration", ConfigKind.Bool), ("MaxDynamicClients", ConfigKind.Int),
