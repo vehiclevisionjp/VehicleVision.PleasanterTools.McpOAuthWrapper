@@ -60,7 +60,7 @@ public sealed partial class AuthorizationController
         var saml = provider.Saml!;
         var relay = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var (requestId, redirectUrl) = SamlProtocol.CreateRequest(provider.SamlSpEntityId(options), saml.IdpEntityId, snapshot.SsoUrl,
-            provider.SamlAcsUrl(options), relay, saml.ForceReauthentication);
+            provider.SamlAcsUrl(options), relay, saml.ForceReauthentication, keys.SpKeys);
         var pending = Protect(new SamlPending(info, requestId, relay, System.Globalization.CultureInfo.CurrentUICulture.Name, provider.Id, DateTime.UtcNow),
             TimeSpan.FromMinutes(SamlPendingMinutes));
         if (pending.Length > 3800)
@@ -176,12 +176,12 @@ public sealed partial class AuthorizationController
         var saml = provider.Saml!;
         var expected = new SamlExpectation(saml.IdpEntityId, provider.SamlSpEntityId(options), provider.SamlAcsUrl(options), pending.RequestId,
             TimeSpan.FromSeconds(saml.ClockSkewSeconds), saml.RequireRecentAuthentication, pending.IssuedUtc);
-        var read = SamlProtocol.Read(response, expected, snapshot.SsoUrl, snapshot.Certificates);
+        var read = SamlProtocol.Read(response, expected, snapshot.SsoUrl, snapshot.Certificates, keys.SpKeys);
         // 署名の検証に失敗したとき、IdP が署名鍵を入れ替えた直後かもしれない。メタデータを取り直して 1 回だけやり直す（間隔の制限あり）。
         if (read.Facts is null && read.SignatureFailure && await keys.RefreshForSignatureFailureAsync(cancellationToken)
             && await keys.GetAsync(cancellationToken) is { } refreshed)
         {
-            read = SamlProtocol.Read(response, expected, refreshed.SsoUrl, refreshed.Certificates);
+            read = SamlProtocol.Read(response, expected, refreshed.SsoUrl, refreshed.Certificates, keys.SpKeys);
         }
 
         if (read.Facts is null)
@@ -264,7 +264,9 @@ public sealed partial class AuthorizationController
             return NotFound();
         }
 
-        return Content(SamlRules.BuildSpMetadata(provider.SamlSpEntityId(options), provider.SamlAcsUrl(options)),
+        var sp = HttpContext.RequestServices.GetRequiredService<SamlIdpKeyRegistry>().Get(provider.Id)!.SpKeys;
+        return Content(SamlRules.BuildSpMetadata(provider.SamlSpEntityId(options), provider.SamlAcsUrl(options), sp.Signing?.RawData,
+                sp.Decryption.Select(certificate => certificate.RawData).ToList()),
             "application/samlmetadata+xml; charset=utf-8");
     }
 }

@@ -49,6 +49,16 @@ public sealed partial class SamlLoginOptions
     // 実在の IdP が ForceAuthn をどう扱うかは未確認のため、IdP が ForceAuthn を無視する場合は、有効にするとログインできなくなる。
     public bool RequireRecentAuthentication { get; set; }
 
+    // AuthnRequest に署名するか（#463）。既定は署名しない。true にするときは SigningCertificatePath（この製品の秘密鍵付きの PFX）が要る。
+    public bool SignAuthnRequest { get; set; }
+    public string SigningCertificatePath { get; set; } = "";
+    // PFX のパスワードは設定ファイルに書かず、環境変数 MCP_GENERAL_Saml__SigningCertificatePassword で渡す。
+    public string SigningCertificatePassword { get; set; } = "";
+    // 暗号化アサーションの復号用の秘密鍵（PFX。#463）。指定したときだけ暗号化アサーションを受け付ける。既定は空（受け付けない）。
+    // 世代交代の間は複数並べる（どれかで復号できればよく、SP のメタデータには全部を載せる）。
+    public List<string> DecryptionCertificatePaths { get; set; } = [];
+    public string DecryptionCertificatePassword { get; set; } = "";
+
     internal bool UsesMetadata => IdpMetadataUrl.Length > 0;
 
     // 旧来の単一の Saml セクションが使われているか（IdentityProviders と併用するとき、空のままなら使わない）。
@@ -121,6 +131,26 @@ public sealed partial class SamlLoginOptions
         if (RequireRecentAuthentication && !ForceReauthentication)
         {
             throw new InvalidOperationException("Saml:RequireRecentAuthentication を使うには Saml:ForceReauthentication を true にしてください（ForceAuthn を送らないと、IdP は正当に既存のセッションを再利用するため、常に拒否されます）。");
+        }
+
+        if (SignAuthnRequest && SigningCertificatePath.Length == 0)
+        {
+            throw new InvalidOperationException("Saml:SignAuthnRequest を使うには Saml:SigningCertificatePath（秘密鍵付きの PFX）が必要です。");
+        }
+
+        if (!SignAuthnRequest && SigningCertificatePath.Length > 0)
+        {
+            throw new InvalidOperationException("Saml:SigningCertificatePath は Saml:SignAuthnRequest が true のときだけ指定してください。");
+        }
+
+        if (SigningCertificatePath.Length > 0 && !File.Exists(SigningCertificatePath))
+        {
+            throw new InvalidOperationException("Saml:SigningCertificatePath のファイルが見つかりません。");
+        }
+
+        if (DecryptionCertificatePaths.Count > 5 || DecryptionCertificatePaths.Any(path => string.IsNullOrWhiteSpace(path) || !File.Exists(path)))
+        {
+            throw new InvalidOperationException("Saml:DecryptionCertificatePaths には、存在する PFX のファイルを 5 個まで指定してください。");
         }
 
         Match.Validate("Saml:Match");
