@@ -38,6 +38,9 @@ public sealed class BridgeOptions
     public CloudCertificateOptions PreviousEncryptionCertificateCloud { get; set; } = new();
     public string CertificatePassword { get; set; } = "";
     public bool AllowDevelopmentHttp { get; set; }
+    // MCP のパスで HTTPS を必須にする（#432。McpServer の Auth.RequireTls と同じ意味）。既定 true。
+    // false にしても、認可・トークンなど MCP 以外のパスは HTTPS のまま。
+    public bool RequireTls { get; set; } = true;
     public List<string> TrustedProxyAddresses { get; set; } = [];
     // 信頼するプロキシを CIDR（IPv4・IPv6）で指定する。TrustedProxyAddresses と併用でき、どちらかに一致すれば信頼する。
     public List<string> TrustedProxyNetworks { get; set; } = [];

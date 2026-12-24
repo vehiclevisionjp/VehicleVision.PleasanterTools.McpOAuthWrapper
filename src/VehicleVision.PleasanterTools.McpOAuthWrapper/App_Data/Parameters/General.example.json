@@ -35,6 +35,7 @@
   "KvsKeyPrefix": "pleasanter-mcp-oauth",
   "StateDirectory": "App_Data/Wrapper",
   "AllowDevelopmentHttp": false,
+  "RequireTls": true,
   "TrustedProxyAddresses": [],
   "TrustedProxyNetworks": [],
   "ForwardLimit": 1,
