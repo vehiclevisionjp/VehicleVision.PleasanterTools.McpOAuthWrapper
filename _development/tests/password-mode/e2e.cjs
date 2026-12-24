@@ -544,7 +544,7 @@ async function totp() {
   const regBad = await submitCode(reg.b, reg.r, wrongCode(seed));
   check('[AllowUnregistered=true] 登録済みの利用者は、誤ったコードでは進めない', !regBad.consent && FAILED_CODE.test(regBad.alert));
   const unLogs = wrapperLogsAll();
-  check('[AllowUnregistered=true] 未登録を許して通したことがログに残る（UserId だけ。ID・種・コードは残らない）', /TOTP が未登録の利用者のため、設定により 2 段階目なしで進めます（UserId \d+）/.test(unLogs));
+  check('[AllowUnregistered=true] 未登録を許して通したことがログに残る（UserId だけ。ID・種・コードは残らない）', /TOTP が未登録の利用者のため、設定により 2 段階認証なしで進めます（モード \w+、UserId \d+）/.test(unLogs));
 
   // 登録状況を読めない（TotpConnectionString なし。通常の読み取りロールには SecretKey の列の権限がない）: 許可の設定でも通さない。
   startWrapper({ PasswordLogin: { ...base, Totp: { Enabled: true, AllowUnregistered: true } } }, { logLevel: 'Trace' });
