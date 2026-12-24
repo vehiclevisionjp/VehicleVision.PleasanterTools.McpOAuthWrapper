@@ -41,7 +41,8 @@ public sealed partial class BridgeFlowTests
         };
 
     private static BridgeFactory MultiFactory(IdentityProviderOptions[] entries, string[]? modes = null, CapturingLogs? logs = null,
-        Action<BridgeOptions>? configure = null, string issuer = "http://localhost/", bool subPath = false)
+        Action<BridgeOptions>? configure = null, string issuer = "http://localhost/", bool subPath = false,
+        Action<IServiceCollection>? services = null)
         => new(issuer: issuer, configure: o =>
         {
             o.LoginModes = [.. modes ?? [.. entries.Select(e => e.Protocol).Distinct()]];
@@ -54,6 +55,8 @@ public sealed partial class BridgeFlowTests
             {
                 AddTraceLogs(s, logs);
             }
+
+            services?.Invoke(s);
         });
 
     private sealed record IdpScreen(string Page, string RequestTicket, List<(string Action, string Label)> Buttons);

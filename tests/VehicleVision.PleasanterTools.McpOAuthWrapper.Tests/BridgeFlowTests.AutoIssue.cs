@@ -468,6 +468,41 @@ public sealed partial class BridgeFlowTests
     }
 
     [Fact]
+    public async Task 自動発行はIdentityProvidersのSAMLのログインでも発行し経路を証左にlogin_idp_samlと残す()
+    {
+        using var idp = new FakeSamlIdp();
+        var store = new SqliteKeyStore();
+        Environment.SetEnvironmentVariable(AutoIssueApiKeyOptions.ConnectionStringVariable, "Host=test-only;Username=wrapper_writer");
+        Environment.SetEnvironmentVariable(AutoIssueApiKeyOptions.HmacSecretVariable, AutoIssueSecretHex);
+        // 選択画面が出るように 2 件登録する。接頭辞で alice は s-alice に対応付く。
+        using var other = new FakeSamlIdp();
+        using var factory = MultiFactory([SamlEntry(idp, "sigma", "Sigma", "s-"), SamlEntry(other, "beta", "Beta", "b-", SamlEntityB, SamlSsoB)], configure: o =>
+        {
+            o.AutoIssueApiKey.Enabled = true;
+            o.AutoIssueApiKey.EvidenceLogPath = AutoIssueEvidence;
+        }, services: s =>
+        {
+            s.RemoveAll<IApiKeyStore>();
+            s.AddSingleton<IApiKeyStore>(store);
+        });
+        AddIssueColumns(factory);
+        store.Connect = factory.UsersConnection;
+        factory.ChangeUser("ApiKey", "");
+        factory.ChangeUser("LoginId", "s-alice");
+        using var browser = factory.Browser();
+        var screen = await IdpScreenAsync(browser);
+        var request = await SamlLegAsync(browser, StartUrl(screen, "/account/saml/sigma"));
+        var body = await SamlAcsBodyAsync(browser, "/account/saml/sigma/acs", SamlReply(idp, request, "sigma"), request.RelayState);
+        Assert.True(ReachedSamlConsent(body), body);
+        var key = factory.ReadApiKey(1);
+        Assert.Matches("^[0-9a-f]{128}$", key);
+        var issued = Assert.Single(EvidenceLines(factory), line => Outcome(line) == "Issued");
+        Assert.Equal("login_idp_saml", issued.GetProperty("route").GetString());
+        await OidcMcpAsync(factory, browser, body);
+        Assert.Equal([key], factory.Upstream.Keys);
+    }
+
+    [Fact]
     public async Task 自動発行はSAMLでもキーがある利用者には発行せず既存のキーを使う()
     {
         using var idp = new FakeSamlIdp();
