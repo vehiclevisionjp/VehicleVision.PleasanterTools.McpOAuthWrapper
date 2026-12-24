@@ -23,7 +23,7 @@ public sealed partial class BridgeFlowTests
         {
             if (logs is not null)
             {
-                s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+                AddTraceLogs(s, logs);
             }
         });
         if (withColumn)
@@ -91,6 +91,7 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(HttpStatusCode.OK, mcp.StatusCode);
         Assert.Equal(["original-key"], factory.Upstream.Keys);
 
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("TOTP を確認しました", logText);
         Assert.DoesNotContain(code, logText);
@@ -169,6 +170,25 @@ public sealed partial class BridgeFlowTests
         var wrong = CurrentTotp() == "000000" ? "111111" : "000000";
         Assert.DoesNotContain("name=\"ticket\"", await TotpPostAsync(browser, page, wrong));
         Assert.DoesNotContain("name=\"ticket\"", await TotpPostAsync(browser, page, CurrentTotp()));
+    }
+
+    // 利用者の上限で拒否した分まで接続元の回数に残すと、同じ接続元のほかの利用者が締め出される（#435）。
+    [Fact]
+    public async Task 利用者の上限で拒否した試行は接続元の回数に残さない()
+    {
+        using var factory = TotpFactory(o => { o.Totp.MaxAttemptsPerUser = 1; o.Totp.MaxAttemptsPerIp = 2; });
+        factory.Sql($"UPDATE Users SET SecretKey = '{TotpSecretBase32}', EnableSecretKey = 1 WHERE UserId = 3");
+        using var alice = factory.Browser();
+        var alicePage = await ApiKeyToTotpPageAsync(alice);
+        await TotpPostAsync(alice, alicePage, CurrentTotp() == "000000" ? "111111" : "000000");
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.DoesNotContain("name=\"ticket\"", await TotpPostAsync(alice, alicePage, CurrentTotp()));
+        }
+
+        using var bob = factory.Browser();
+        var bobPage = await ApiKeyToTotpPageAsync(bob, "bob-key");
+        Assert.Contains("name=\"ticket\"", await TotpPostAsync(bob, bobPage, CurrentTotp()));
     }
 
     [Theory]

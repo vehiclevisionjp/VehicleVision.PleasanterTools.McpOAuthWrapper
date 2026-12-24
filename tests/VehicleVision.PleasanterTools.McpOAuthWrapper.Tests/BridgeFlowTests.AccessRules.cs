@@ -28,7 +28,7 @@ public sealed partial class BridgeFlowTests
         {
             if (logs is not null)
             {
-                s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+                AddTraceLogs(s, logs);
             }
 
             services?.Invoke(s);

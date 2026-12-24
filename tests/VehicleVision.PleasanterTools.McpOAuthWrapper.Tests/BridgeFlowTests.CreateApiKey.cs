@@ -50,7 +50,7 @@ public sealed partial class BridgeFlowTests
             s.AddSingleton<IPleasanterApiKeyCreator>(creator);
             if (logs is not null)
             {
-                s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+                AddTraceLogs(s, logs);
             }
         });
         creator.Issue = key => factory.ChangeUser("ApiKey", key);
@@ -132,6 +132,7 @@ public sealed partial class BridgeFlowTests
         Assert.Equal([IssuedKey], factory.Upstream.Keys);
 
         // 監査は「誰の・どの方式で」だけ。キー・Cookie は、Trace ログにも出ない。
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("監査: API キーの発行を要求しました（方式 createapikey、UserId 1）", logText);
         Assert.DoesNotContain(IssuedKey, logText);

@@ -30,7 +30,7 @@ public sealed partial class BridgeFlowTests
         {
             if (logs is not null)
             {
-                s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+                AddTraceLogs(s, logs);
             }
 
             services?.Invoke(s);
@@ -106,6 +106,7 @@ public sealed partial class BridgeFlowTests
         Assert.False(string.IsNullOrEmpty(authorize["state"]));
         Assert.True(Assert.Single(idp.TokenRequests).ContainsKey("code_verifier"));
         // ログ・同意の画面・クライアントへのトークン・OAuth の状態に、クレームの値・ID トークン・IdP のトークン・シークレットが残らない。
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         var secrets = new[] { "secret.person", "idp-access-token-value", FakeIdp.ClientSecret, "eyJhbGciOiJSUzI1NiIs" /* IdP の ID トークン（RS256）の先頭 */ };
         for (var i = 0; i < secrets.Length; i++)
@@ -368,6 +369,7 @@ public sealed partial class BridgeFlowTests
         Assert.False(result.ReachedConsent, name + result.Body);
         Assert.Single(idp.TokenRequests);
         Assert.DoesNotContain("original-key", result.Body);
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("OIDC のログインに失敗しました", logText);
         // 「eyJ」だけの部分一致は、乱数の base64url（state・nonce）に偶然当たって不安定になる。JWT の形（ヘッダー.本文.署名）で調べる。

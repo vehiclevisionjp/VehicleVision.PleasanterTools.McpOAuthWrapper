@@ -16,7 +16,7 @@ public sealed partial class BridgeFlowTests
         {
             o.AuditToolCalls = true;
             configure?.Invoke(o);
-        }, configureServices: s => s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); }));
+        }, configureServices: s => AddTraceLogs(s, logs));
 
     private static HttpRequestMessage McpBody(string token, string body)
     {
@@ -35,6 +35,7 @@ public sealed partial class BridgeFlowTests
         using var response = await browser.SendAsync(McpBody(tokens.AccessToken, body));
         await response.Content.ReadAsStringAsync();
         var audit = string.Join("\n", logs.Messages.Where(m => m.Contains(AuditMarker)));
+        AssertFrameworkDetailCollected(logs);
         var all = string.Join("\n", logs.Messages);
         Assert.DoesNotContain(tokens.AccessToken, audit);
         return (response.StatusCode, audit, all);
