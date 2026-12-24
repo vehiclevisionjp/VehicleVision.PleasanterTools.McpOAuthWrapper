@@ -101,4 +101,17 @@
   <data name="MissingKeySaml" xml:space="preserve"><value>Ha iniciado sesión, pero no se ha emitido ninguna clave de API. Emítala en Pleasanter o pídasela a su administrador y vuelva a iniciar sesión.</value></data>
   <data name="SecurityNoteSaml" xml:space="preserve"><value>El proveedor de identidad de su organización verifica su cuenta mediante SAML. El wrapper no recibe su contraseña ni almacena claves de API. Puede desconectarse desde la aplicación en cualquier momento.</value></data>
   <data name="SamlUnavailable" xml:space="preserve"><value>No se puede conectar con el servicio de inicio de sesión. Inténtelo más tarde o póngase en contacto con su administrador.</value></data>
+  <data name="McpGuideTitle" xml:space="preserve"><value>Este es un punto de conexión MCP</value></data>
+  <data name="McpGuideBody" xml:space="preserve"><value>Esta dirección la utilizan los clientes MCP, como los asistentes de IA. No se puede realizar ninguna operación al abrirla en un navegador.</value></data>
+  <data name="McpGuideRegister" xml:space="preserve"><value>Registre la dirección de esta página en su cliente MCP.</value></data>
+  <data name="LoginWithPasskey" xml:space="preserve"><value>Iniciar sesión con una clave de acceso</value></data>
+  <data name="StepLoginPasskey" xml:space="preserve"><value>Iniciar sesión con clave de acceso</value></data>
+  <data name="PasskeyHelp" xml:space="preserve"><value>Use la clave de acceso registrada en Pleasanter y verifique su identidad en su dispositivo.</value></data>
+  <data name="PasskeyUse" xml:space="preserve"><value>Usar clave de acceso</value></data>
+  <data name="PasskeyBrowserFailed" xml:space="preserve"><value>No se pudo usar la clave de acceso en este navegador. Inténtelo de nuevo o use otro método de inicio de sesión.</value></data>
+  <data name="PasskeyFailed" xml:space="preserve"><value>No se pudo confirmar la clave de acceso. Inténtelo de nuevo.</value></data>
+  <data name="PasskeyUnavailable" xml:space="preserve"><value>El inicio de sesión con clave de acceso no está disponible ahora. Póngase en contacto con su administrador.</value></data>
+  <data name="PasskeyLimited" xml:space="preserve"><value>Demasiados intentos. Espere 15 minutos e inténtelo de nuevo.</value></data>
+  <data name="MissingKeyPasskey" xml:space="preserve"><value>Se confirmó el inicio de sesión, pero no se ha emitido una clave de API. Emítala en Pleasanter o pídala a su administrador e inténtelo de nuevo.</value></data>
+  <data name="SecurityNotePasskey" xml:space="preserve"><value>La clave de acceso se verifica con la clave pública registrada en Pleasanter. El wrapper no recibe su contraseña ni guarda claves de API. Puede desconectar la aplicación en cualquier momento.</value></data>
 </root>

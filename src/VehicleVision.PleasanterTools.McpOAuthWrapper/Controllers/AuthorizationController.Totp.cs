@@ -113,7 +113,8 @@ public sealed partial class AuthorizationController
         }
 
         var ipKey = "totp-ip:" + (HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
-        if (!await guard.TryAttemptKeyAsync(ipKey, options.Totp.MaxAttemptsPerIp, cancellationToken))
+        var lease = await guard.TryAcquireAsync([new(ipKey, options.Totp.MaxAttemptsPerIp)], cancellationToken);
+        if (lease is null)
         {
             logger.LogWarning("TOTP の試行がクライアント IP の上限に達しました。");
             return View("Consent", ViewFor(info, text["TotpLimited"].Value));
@@ -122,7 +123,7 @@ public sealed partial class AuthorizationController
         var status = await totp.VerifyAsync(ticket.TenantId, ticket.UserId, code.Length > 16 ? null : code, cancellationToken);
         if (status == TotpStatus.Verified)
         {
-            await guard.ReleaseKeyAsync(ipKey, cancellationToken);
+            await lease.ReleaseAsync(cancellationToken);
             logger.LogInformation("TOTP を確認しました（UserId {UserId}）。", user.UserId);
             return await ConsentViewAsync(info, user, ticket.Mode, cancellationToken, totpVerified: true, idPassRoute: ticket.IdPassRoute);
         }
