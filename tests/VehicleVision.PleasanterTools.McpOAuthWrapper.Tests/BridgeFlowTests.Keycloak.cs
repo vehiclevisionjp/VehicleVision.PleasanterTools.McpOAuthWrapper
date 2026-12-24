@@ -3,6 +3,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuance;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
@@ -229,6 +232,29 @@ public sealed partial class BridgeFlowTests
             o.Oidc.MatchClaim = "preferred_username";
         });
 
+    // SAML のログイン → キーが未発行 → 自動発行（#397）。書き込みは偽の Users（SQLite）へ行う。
+    private static BridgeFactory KeycloakSamlAutoIssueFactory(KeycloakEnv env, SqliteKeyStore store)
+    {
+        Environment.SetEnvironmentVariable(AutoIssueApiKeyOptions.ConnectionStringVariable, "Host=test-only;Username=wrapper_writer");
+        Environment.SetEnvironmentVariable(AutoIssueApiKeyOptions.HmacSecretVariable, AutoIssueSecretHex);
+        var factory = new BridgeFactory(configure: o =>
+        {
+            o.LoginModes = ["Saml"];
+            o.Saml.IdpEntityId = env.RealmUrl;
+            o.Saml.IdpMetadataUrl = env.RealmUrl + "/protocol/saml/descriptor";
+            o.AutoIssueApiKey.Enabled = true;
+            o.AutoIssueApiKey.EvidenceLogPath = AutoIssueEvidence;
+        }, configureServices: s =>
+        {
+            s.RemoveAll<IApiKeyStore>();
+            s.AddSingleton<IApiKeyStore>(store);
+        });
+        AddIssueColumns(factory);
+        store.Connect = factory.UsersConnection;
+        factory.ChangeUser("ApiKey", "");
+        return factory;
+    }
+
     private static async Task<(string Body, string Xml)> KeycloakSamlRunAsync(KeycloakEnv env, HttpClient browser, string user = "alice",
         Func<string, string>? tamper = null)
     {
@@ -280,6 +306,25 @@ public sealed partial class BridgeFlowTests
         Assert.Contains(response.Descendants(), e => e.Name.LocalName == "Assertion" && e.Elements().Any(c => c.Name.LocalName == "Signature"));
         await OidcMcpAsync(factory, browser, body);
         Assert.Equal(["original-key"], factory.Upstream.Keys);
+    }
+
+    [KeycloakFact]
+    public async Task Keycloak_SAMLのログインでキーがなければ自動発行して経路を証左にlogin_idp_samlと残す()
+    {
+        var env = await KeycloakAsync();
+        var store = new SqliteKeyStore();
+        using var factory = KeycloakSamlAutoIssueFactory(env, store);
+        using var browser = factory.Browser();
+        var (body, _) = await KeycloakSamlRunAsync(env, browser);
+        Assert.True(ReachedSamlConsent(body), body);
+        var key = factory.ReadApiKey(1);
+        Assert.Matches("^[0-9a-f]{128}$", key);
+        Assert.DoesNotContain(key, body);
+        var issued = Assert.Single(EvidenceLines(factory), line => Outcome(line) == "Issued");
+        Assert.Equal("login_idp_saml", issued.GetProperty("route").GetString());
+        Assert.Equal(1, issued.GetProperty("userId").GetInt32());
+        await OidcMcpAsync(factory, browser, body);
+        Assert.Equal([key], factory.Upstream.Keys);
     }
 
     [KeycloakFact]
