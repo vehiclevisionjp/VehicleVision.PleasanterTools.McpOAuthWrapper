@@ -192,7 +192,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     env:
-      EXPECTED_CHECKS: '16'
+      EXPECTED_CHECKS: '18'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -249,11 +249,11 @@ jobs:
         env:
           MCP_TEST_KEYCLOAK_DIR: ${{ runner.temp }}/keycloak
         run: dotnet test --no-build --no-restore -c Release --filter "FullyQualifiedName~Keycloak_" --logger trx --results-directory TestResults
-      - name: スキップされず 6 件が成功したことを確かめる
+      - name: スキップされず 7 件が成功したことを確かめる
         run: |
           counters=$(grep -ho '<Counters [^>]*>' TestResults/*.trx)
           echo "$counters"
-          for want in 'total="6"' 'executed="6"' 'passed="6"' 'failed="0"'; do
+          for want in 'total="7"' 'executed="7"' 'passed="7"' 'failed="0"'; do
             echo "$counters" | grep -q "$want" || { echo "::error::Keycloak の統合試験の件数が期待と異なります（$want）。"; exit 1; }
           done
       - name: コンテナの状態を残す
