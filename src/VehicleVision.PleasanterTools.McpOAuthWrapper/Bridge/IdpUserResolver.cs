@@ -84,6 +84,34 @@ public sealed class IdpUserResolver(BridgeOptions options, IPleasanterIdentitySt
         return await CheckStateAsync(row, cancellationToken);
     }
 
+    // 複数の候補（Windows の別名。#461）を通して、Users の 1 人に決める。どれかの候補が曖昧、または候補が別々の人を指せば拒否する。
+    // 候補の順で先勝ちにしない（別名の形で別人が当たる構成を、黙って通さないため）。
+    public async Task<IdpResolveResult> ResolveAnyAsync(IReadOnlyCollection<string> candidates, IdpMatchOptions match, CancellationToken cancellationToken)
+    {
+        IdentityRow? found = null;
+        foreach (var candidate in candidates.Distinct(StringComparer.Ordinal))
+        {
+            var value = candidate.Trim();
+            if (value.Length is 0 or > MaxValueLength || value.Any(char.IsControl))
+            {
+                return Fail("対応付けの値が不正");
+            }
+
+            var rows = await identities.FindMatchesAsync(options.TenantId, match.Column, match.ValuePrefix + value, match.CaseInsensitive, cancellationToken);
+            if (rows.Count > 1 || (rows.Count == 1 && found is not null && found.UserId != rows[0].UserId))
+            {
+                return Fail("Users に一意に対応する行がない");
+            }
+
+            if (rows.Count == 1)
+            {
+                found = rows[0];
+            }
+        }
+
+        return found is null ? Fail("Users に一意に対応する行がない") : await CheckStateAsync(found, cancellationToken);
+    }
+
     private async Task<IdpResolveResult> CheckStateAsync(IdentityRow row, CancellationToken cancellationToken)
     {
         // 状態は API キーモードと同じ列で読み直す（無効・ロックアウト・利用期限）。API 禁止は UserSettings の DisableApi。

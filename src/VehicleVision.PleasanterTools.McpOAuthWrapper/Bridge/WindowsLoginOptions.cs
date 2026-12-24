@@ -45,6 +45,11 @@ public sealed class WindowsLoginOptions
     public List<string> AllowedDomains { get; set; } = [];
     // 既定は大文字小文字を区別する完全一致。true にすると lower() 同士で比べる（大文字小文字だけが違う行が複数あれば曖昧として拒否）。
     public bool CaseInsensitive { get; set; }
+    // ドメイン名の別名・UPN での照合（#461）。キーは本人確認が返すドメイン名（ドメイン名\アカウント名 の前半）または
+    // Kerberos のレルム（アカウント名@レルム の後半。どちらも大文字小文字を区別しない）、値は {account} を含む追加の LoginId の形。
+    // 既定は空で、追加の照合をしない。今までの LoginId と追加の形を通して、Users の 1 人に決まらなければ拒否する。
+    public Dictionary<string, List<string>> LoginIdAliases { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public const string AccountPlaceholder = "{account}";
     // 2 段階目（Pleasanter 登録済みの TOTP）。既定は無効。
     public WindowsTotpOptions Totp { get; set; } = new();
 
@@ -87,6 +92,66 @@ public sealed class WindowsLoginOptions
         {
             throw new InvalidOperationException("Windows:AllowedDomains には、ドメイン名（\\ や @ を含まない）を 50 個まで指定してください。");
         }
+
+        if (LoginIdAliases.Count > 50 || LoginIdAliases.Keys.Any(d => string.IsNullOrWhiteSpace(d) || d.Length > 255 || d.Any(c => c <= ' ' || c is '\\' or '@')))
+        {
+            throw new InvalidOperationException("Windows:LoginIdAliases のキーには、ドメイン名またはレルム（\\ や @ を含まない）を 50 個まで指定してください。");
+        }
+
+        if (LoginIdAliases.Values.Any(forms => forms.Count is < 1 or > 10 || forms.Any(form => !IsAliasForm(form))))
+        {
+            throw new InvalidOperationException("Windows:LoginIdAliases の値は、{account} を 1 回だけ含む 256 文字以内の形を 1～10 個の配列で指定してください（前後の空白、制御文字、ほかの波括弧は使えません）。");
+        }
+    }
+
+    private static bool IsAliasForm(string? form)
+    {
+        if (string.IsNullOrEmpty(form) || form.Length > 256 || form != form.Trim() || form.Any(char.IsControl))
+        {
+            return false;
+        }
+
+        var at = form.IndexOf(AccountPlaceholder, StringComparison.Ordinal);
+        return at >= 0 && !form.Remove(at, AccountPlaceholder.Length).Any(c => c is '{' or '}');
+    }
+
+    // 追加の照合の候補（#461）。name は、Resolve で受け付けた認証済みのログイン名だけを渡す。
+    // ドメイン名\アカウント名 または アカウント名@レルム の形で、ドメインが LoginIdAliases にあるときだけ、その形を展開する。
+    public IReadOnlyList<string> AliasLoginIds(string? name)
+    {
+        if (LoginIdAliases.Count == 0 || string.IsNullOrEmpty(name))
+        {
+            return [];
+        }
+
+        string domain;
+        string account;
+        var slash = name.IndexOf('\\');
+        var at = name.LastIndexOf('@');
+        if (slash > 0)
+        {
+            (domain, account) = (name[..slash], name[(slash + 1)..]);
+        }
+        else if (slash < 0 && at > 0)
+        {
+            (domain, account) = (name[(at + 1)..], name[..at]);
+        }
+        else
+        {
+            return [];
+        }
+
+        // 区切りがさらに含まれる名前は、展開すると別の人を指し得るので扱わない。
+        if (account.Length == 0 || account.Any(c => c is '\\' or '@'))
+        {
+            return [];
+        }
+
+        return LoginIdAliases
+            .Where(alias => string.Equals(alias.Key, domain, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(alias => alias.Value)
+            .Select(form => form.Replace(AccountPlaceholder, account, StringComparison.Ordinal))
+            .ToList();
     }
 
     // 認証済みの主体から LoginId を決める。主体から取り出した値を、ASP.NET Core に依存しない規則（WindowsLoginNameRules）へ渡すだけ。

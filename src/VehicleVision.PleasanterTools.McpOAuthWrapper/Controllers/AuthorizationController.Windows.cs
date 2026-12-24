@@ -71,8 +71,12 @@ public sealed partial class AuthorizationController
         }
 
         // Users に完全一致する 1 行を探す。未登録は拒否し、利用者は作らない（本体が初回アクセスで登録する）。
-        var result = await HttpContext.RequestServices.GetRequiredService<IdpUserResolver>()
-            .ResolveAsync([loginId], options.Windows.Match, cancellationToken);
+        // LoginIdAliases（#461）にドメインがあるときは、別名の形も候補に足す（既定は空で、候補は 1 つだけ）。
+        var resolver = HttpContext.RequestServices.GetRequiredService<IdpUserResolver>();
+        var aliases = options.Windows.AliasLoginIds(authenticated.Principal?.Identity?.Name);
+        var result = aliases.Count == 0
+            ? await resolver.ResolveAsync([loginId], options.Windows.Match, cancellationToken)
+            : await resolver.ResolveAnyAsync([loginId, .. aliases], options.Windows.Match, cancellationToken);
         if (result.Status != IdpResolveStatus.Success)
         {
             logger.LogInformation("Windows ログインを拒否しました（分類 {Reason}）。", result.Reason);
