@@ -52,7 +52,7 @@ https://www.nuget.org/packages/Microsoft.Data.SqlClient.SNI.runtime/8.0.0
 MySqlConnector — MIT
 https://github.com/mysql-net/MySqlConnector/blob/master/LICENSE
 
-ID／パスワードモード（#216、参照日: 2026-12-01）の直接依存:
+ID／パスワードモード（#216、参照日: 2026-12-01）の LDAP の依存（#419 から Core.Ldap 経由の推移的依存。参照日: 2026-12-23）:
 Novell.Directory.Ldap.NETStandard 4.0.0 — MIT（Copyright (c) 2003 Novell Inc.。NuGet の .nuspec の license 式は MIT）
 https://github.com/dsbenghe/Novell.Directory.Ldap.NETStandard/blob/master/LICENSE
 Pleasanter 本体と同じライブラリー（本体は 3.6.0）だが、本体のコードは取り込んでいない。リポジトリの NOTICE.md が Bouncy Castle（MIT）の利用を記している（Portable.BouncyCastle は ThirdPartyNotices.txt に記載済み）。
@@ -62,6 +62,10 @@ Microsoft.AspNetCore.Authentication.OpenIdConnect 10.0.15 — MIT（ASP.NET Core
 https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt
 Microsoft.IdentityModel.Protocols.OpenIdConnect 8.23.0 — MIT（既存の Microsoft.IdentityModel.* と同じ系列。推移的な下限 8.0.1 を直接参照で 8.23.0 に揃えた）
 https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/dev/LICENSE.txt
+外部 IdP のアクセストークンの受け付け（#431、参照日: 2026-12-23）の直接依存:
+Microsoft.AspNetCore.Authentication.JwtBearer 10.0.15 — MIT（ASP.NET Core。NuGet の .nuspec の license 式は MIT）
+https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt
+
 Windows ログインモード（#314、参照日: 2026-12-17）の直接依存:
 Microsoft.AspNetCore.Authentication.Negotiate 10.0.15 — MIT（ASP.NET Core。NuGet の .nuspec の license 式は MIT。推移的に System.DirectoryServices.Protocols 10.0.15 も MIT）
 https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt
@@ -108,11 +112,30 @@ VehicleVision.PleasanterTools.SessionLink 0.7.0 — 当社の共通部品（Copy
 https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.SessionLink
 LICENSING.md の SessionLink の例外の節と「当社の共通部品との組み合わせ」のとおり、ラッパーと一体として扱い、ラッパーの利用条件（AGPL または商用ライセンス）で提供する。外部への依存は持たない。
 
-許可・拒否リストの評価（#315）と Windows ログイン名の規則（#316）の直接依存（参照日: 2026-12-17）:
-VehicleVision.PleasanterTools.Core.Security 0.8.0 — 当社の共通部品（Copyright (C) PMC Co., Ltd. IT Solution Div.。AGPL-3.0-or-later OR LicenseRef-PMC-Commercial）
+許可・拒否リストの評価（#315）・Windows ログイン名の規則（#316）・TOTP と試行制限（#420）の直接依存（参照日: 2026-12-23）:
+VehicleVision.PleasanterTools.Core.Security 0.9.0 — 当社の共通部品（Copyright (C) PMC Co., Ltd. IT Solution Div.。AGPL-3.0-or-later OR LicenseRef-PMC-Commercial）
 https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.Core
 LICENSING.md の Core.Security の例外の節と「当社の共通部品との組み合わせ」のとおり、ラッパーと一体として扱い、ラッパーの利用条件（AGPL または商用ライセンス）で提供する。外部への依存は持たない。
 ラッパー本体と評価部品（...AccessRules）が参照し、一括発行ツールも評価部品を通じて同じ版を使う。
+
+LDAP の検証（#419）の直接依存（参照日: 2026-12-23）:
+VehicleVision.PleasanterTools.Core.Ldap 0.9.0 — 当社の共通部品（Copyright (C) PMC Co., Ltd. IT Solution Div.。AGPL-3.0-or-later OR LicenseRef-PMC-Commercial）
+https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.Core
+LICENSING.md の Core の例外の節と「当社の共通部品との組み合わせ」のとおり、ラッパーと一体として扱い、ラッパーの利用条件（AGPL または商用ライセンス）で提供する。
+Novell.Directory.Ldap.NETStandard と Microsoft.Extensions.Logging.Abstractions（MIT）を伴う。
+
+パスキーログインモード（#421）の直接依存（参照日: 2026-12-23）:
+VehicleVision.PleasanterTools.Core.Passkey 0.9.0 — 当社の共通部品（Copyright (C) PMC Co., Ltd. IT Solution Div.。AGPL-3.0-or-later OR LicenseRef-PMC-Commercial）
+https://github.com/vehiclevisionjp/VehicleVision.PleasanterTools.Core
+LICENSING.md の Core の例外の節と「当社の共通部品との組み合わせ」のとおり、ラッパーと一体として扱い、ラッパーの利用条件（AGPL または商用ライセンス）で提供する。
+次の推移的依存を伴う（NuGet の .nuspec の license 式で確認）: Fido2・Fido2.Models 4.3.3（MIT）、NSec.Cryptography 25.4.0（MIT）、libsodium 1.0.20.1（ISC。ネイティブのライブラリ）、Microsoft.Bcl.Memory 9.0.14（MIT）。
+https://github.com/passwordless-lib/fido2-net-lib
+https://nsec.rocks/
+https://libsodium.org/
+
+LDAP の ADSI 方式（#417。Windows のみ）の直接依存（参照日: 2026-12-23）:
+System.DirectoryServices 10.0.15 — MIT（.NET。NuGet の .nuspec の license 式は MIT）
+https://github.com/dotnet/runtime
 
 テスト用の直接依存（配布する Web アプリには含めない）:
 Microsoft.AspNetCore.Mvc.Testing — MIT（上記 ASP.NET Core）

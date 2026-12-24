@@ -1,3 +1,4 @@
+using VehicleVision.PleasanterTools.Core.Security;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge.Kvs;
 using System.Net;
 using System.Net.Http.Json;
@@ -51,17 +52,17 @@ public sealed partial class BridgeFlowTests
         await left.CreateConsentAsync("race", CancellationToken.None);
         var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(i => (i % 2 == 0 ? left : right).ConsumeConsentAsync("race", CancellationToken.None)));
         Assert.Equal(1, results.Count(x => x));
-        var attempts = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => (i % 2 == 0 ? left : right).TryAttemptAsync("attempt", CancellationToken.None)));
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => (i % 2 == 0 ? left : right).TryAcquireAsync("attempt", 5, TimeSpan.FromMinutes(15)).AsTask()));
         Assert.Equal(5, attempts.Count(x => x));
         // 成功した試行を戻しても、過去の失敗は残る。
         for (var i = 0; i < 5; i++)
         {
-            Assert.True(await left.TryAttemptAsync("release", CancellationToken.None));
+            Assert.True(await left.TryAcquireAsync("release", 5, TimeSpan.FromMinutes(15)));
         }
 
         await right.ReleaseAsync("release", CancellationToken.None);
-        Assert.True(await left.TryAttemptAsync("release", CancellationToken.None));
-        Assert.False(await right.TryAttemptAsync("release", CancellationToken.None));
+        Assert.True(await left.TryAcquireAsync("release", 5, TimeSpan.FromMinutes(15)));
+        Assert.False(await right.TryAcquireAsync("release", 5, TimeSpan.FromMinutes(15)));
     }
 
     [KvsFact]
@@ -425,12 +426,29 @@ public sealed partial class BridgeFlowTests
         var state = factory.Services.GetRequiredService<IBridgeState>();
         for (var i = 0; i < 5; i++)
         {
-            Assert.True(await state.TryAttemptAsync("release", CancellationToken.None));
+            Assert.True(await state.TryAcquireAsync("release", 5, TimeSpan.FromMinutes(15)));
         }
 
         await state.ReleaseAsync("release", CancellationToken.None);
-        Assert.True(await state.TryAttemptAsync("release", CancellationToken.None));
-        Assert.False(await state.TryAttemptAsync("release", CancellationToken.None));
+        Assert.True(await state.TryAcquireAsync("release", 5, TimeSpan.FromMinutes(15)));
+        Assert.False(await state.TryAcquireAsync("release", 5, TimeSpan.FromMinutes(15)));
+    }
+
+    [Fact]
+    public async Task 上限で拒否した試行は数えず戻した分だけ再び試せる()
+    {
+        using var factory = new BridgeFactory();
+        using var browser = factory.Browser();
+        var state = factory.Services.GetRequiredService<IBridgeState>();
+        var window = TimeSpan.FromMinutes(15);
+        Assert.True(await state.TryAcquireAsync("limit", 1, window));
+        Assert.False(await state.TryAcquireAsync("limit", 1, window));
+        Assert.False(await state.TryAcquireAsync("limit", 1, window));
+        await state.ReleaseAsync("limit");
+        // 拒否した 2 回は数えていないので、1 回分の返却で再び試せる。0 より下には戻さない。
+        await state.ReleaseAsync("limit");
+        Assert.True(await state.TryAcquireAsync("limit", 1, window));
+        Assert.False(await state.TryAcquireAsync("limit", 1, window));
     }
 
     [Fact]
@@ -871,6 +889,8 @@ public sealed partial class BridgeFlowTests
             using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
             return Convert.ToBase64String(certificate.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx));
         });
+        public static System.Security.Cryptography.X509Certificates.X509Certificate2 SigningCertificate()
+            => System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(CertificateBase64.Value), null);
         public string Root { get; }
         public UpstreamHandler Upstream { get; } = new();
         public bool IsKvs => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("MCP_TEST_KVS_CONNECTION"));
@@ -959,6 +979,17 @@ public sealed partial class BridgeFlowTests
             using var command = connection.CreateCommand();
             command.CommandText = sql; command.ExecuteNonQuery();
         }
+        // テナントの許可 IP アドレスを読むパスキーの試験だけが使う列（自動発行の試験は、自分で足す）。
+        public void AddContractSettingsColumn()
+        {
+            using var connection = UsersConnection(); connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('Tenants') WHERE name = 'ContractSettings'";
+            if ((long)command.ExecuteScalar()! == 0)
+            {
+                Sql("ALTER TABLE Tenants ADD COLUMN ContractSettings TEXT NULL");
+            }
+        }
         public string ReadApiKey(int userId)
         {
             using var connection = UsersConnection(); connection.Open();
@@ -983,6 +1014,7 @@ public sealed partial class BridgeFlowTests
     private sealed class UpstreamHandler : HttpMessageHandler
     {
         public HttpContent? ContentOverride { get; set; }
+        public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
         public List<string> Keys { get; } = [];
         public bool ReceivedAuthorization { get; private set; }
         public bool ReceivedCookie { get; private set; }
@@ -990,9 +1022,15 @@ public sealed partial class BridgeFlowTests
         public string? LastSession { get; private set; }
         public string[] LastAccept { get; private set; } = [];
         public HttpMethod? LastMethod { get; private set; }
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Assert.Equal("/pleasanter/mcp", request.RequestUri!.AbsolutePath);
+            // 本物の上流と同じように、要求本文を読み切る（監査の写し取りの確認に要る）。
+            if (request.Content is not null)
+            {
+                await request.Content.CopyToAsync(Stream.Null, cancellationToken);
+            }
+
             Keys.Add(request.Headers.GetValues("X-API-Key").Single());
             ReceivedAuthorization |= request.Headers.Contains("Authorization");
             ReceivedCookie |= request.Headers.Contains("Cookie");
@@ -1000,9 +1038,9 @@ public sealed partial class BridgeFlowTests
             LastSession = request.Headers.TryGetValues("Mcp-Session-Id", out var ids) ? ids.Single() : null;
             LastAccept = request.Headers.Accept.Select(value => value.MediaType!).ToArray();
             LastMethod = request.Method;
-            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = ContentOverride ?? new StringContent("{\"jsonrpc\":\"2.0\",\"result\":{}}", Encoding.UTF8, "application/json") };
+            var response = new HttpResponseMessage(Status) { Content = ContentOverride ?? new StringContent("{\"jsonrpc\":\"2.0\",\"result\":{}}", Encoding.UTF8, "application/json") };
             response.Headers.Add("Mcp-Session-Id", "upstream-session");
-            return Task.FromResult(response);
+            return response;
         }
     }
 }

@@ -51,6 +51,8 @@ jobs:
             pkg:nuget/VehicleVision.PleasanterTools.Core.Cli,
             pkg:nuget/VehicleVision.PleasanterTools.Core.Cli.Testing,
             pkg:nuget/VehicleVision.PleasanterTools.Core.Security,
+            pkg:nuget/VehicleVision.PleasanterTools.Core.Ldap,
+            pkg:nuget/VehicleVision.PleasanterTools.Core.Passkey,
             pkg:nuget/VehicleVision.PleasanterTools.DotNetClient,
             pkg:nuget/VehicleVision.PleasanterTools.SessionLink
           comment-summary-in-pr: always

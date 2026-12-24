@@ -26,6 +26,8 @@ public sealed partial class SamlLoginOptions
     // 空なら NameID。属性の名前（Attribute の Name）を指定すると、その属性を使う。1 つだけ、重複なく含まれることを要求する。
     public string MatchAttribute { get; set; } = "";
     public IdpMatchOptions Match { get; set; } = new();
+    // IdP の識別子（NameID または MatchAttribute の値）から Users の UserId への対応表（#430）。扱いは Oidc:UserMappings と同じ。
+    public Dictionary<string, int> UserMappings { get; set; } = new(StringComparer.Ordinal);
     // アサーションの属性による許可・拒否（#242）。この IdP の規則だけが、この IdP の応答に当たる。既定は規則なし（現状と同じ）。
     public IdpAttributeAccessOptions AttributeAccess { get; set; } = new();
     // ログイン画面のボタンに出す名前。空なら既定の文言。
@@ -122,6 +124,7 @@ public sealed partial class SamlLoginOptions
         }
 
         Match.Validate("Saml:Match");
+        IdpMatchOptions.ValidateMappings("Saml", UserMappings, Match);
         AttributeAccess.Validate("Saml:AttributeAccess", AttributeName(), null);
     }
 

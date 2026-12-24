@@ -178,6 +178,34 @@ public sealed class FakeIdp : IAsyncDisposable
         return new JsonWebTokenHandler().CreateToken(descriptor);
     }
 
+    // /mcp へ直接渡すアクセストークン（#431）。クレームは呼び出し側が足す。
+    public string CreateAccessToken(string audience, Dictionary<string, object>? claims = null, string? issuer = null,
+        int expiresInSeconds = 300, bool unpublishedKey = false, bool symmetric = false, bool unsigned = false)
+    {
+        var now = DateTime.UtcNow;
+        var expires = now.AddSeconds(expiresInSeconds);
+        var all = new Dictionary<string, object> { ["sub"] = Subject, ["preferred_username"] = Subject };
+        foreach (var extra in claims ?? [])
+        {
+            all[extra.Key] = extra.Value;
+        }
+
+        var key = unpublishedKey ? RSA.Create(2048) : keys[SigningKid];
+        var descriptor = new SecurityTokenDescriptor
+        {
+            Issuer = issuer ?? Authority,
+            Audience = audience,
+            Claims = all,
+            IssuedAt = now,
+            NotBefore = expires < now ? expires.AddMinutes(-10) : now.AddSeconds(-1),
+            Expires = expires,
+            SigningCredentials = unsigned ? null
+                : symmetric ? new SigningCredentials(new SymmetricSecurityKey(new byte[64]) { KeyId = SigningKid }, SecurityAlgorithms.HmacSha256)
+                : new SigningCredentials(new RsaSecurityKey(key) { KeyId = SigningKid }, SecurityAlgorithms.RsaSha256)
+        };
+        return new JsonWebTokenHandler().CreateToken(descriptor);
+    }
+
     public async ValueTask DisposeAsync()
     {
         await app.StopAsync();
