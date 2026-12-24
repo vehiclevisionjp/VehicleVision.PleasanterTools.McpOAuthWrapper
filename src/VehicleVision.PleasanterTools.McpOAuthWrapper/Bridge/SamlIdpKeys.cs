@@ -33,6 +33,7 @@ public sealed class SamlIdpKeys : IDisposable
         this.providerId = providerId;
         this.logger = logger;
         time = timeProvider ?? TimeProvider.System;
+        SpKeys = SamlSpKeys.Load(options);
         if (options.UsesMetadata)
         {
             var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(options.TimeoutSeconds) };
@@ -50,6 +51,9 @@ public sealed class SamlIdpKeys : IDisposable
             snapshot = new SamlIdpSnapshot(options.SingleSignOnUrl, LoadFiles(options), time.GetUtcNow().UtcDateTime);
         }
     }
+
+    // この製品側の鍵（署名・復号）。
+    internal SamlSpKeys SpKeys { get; }
 
     // 有効期間内（NotBefore ≤ 今 < NotAfter）の証明書だけを、署名の検証に使う。
     private static bool IsCurrent(X509Certificate2 certificate, DateTime nowUtc)
@@ -208,6 +212,7 @@ public sealed class SamlIdpKeys : IDisposable
     {
         http?.Dispose();
         gate.Dispose();
+        SpKeys.Dispose();
         if (snapshot is not null)
         {
             foreach (var certificate in snapshot.Certificates)

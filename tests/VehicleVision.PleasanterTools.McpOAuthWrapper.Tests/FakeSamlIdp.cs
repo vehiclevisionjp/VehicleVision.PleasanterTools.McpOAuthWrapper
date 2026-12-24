@@ -67,12 +67,17 @@ public sealed class FakeSamlIdp : IDisposable
     // 署名付きの成功の応答（Base64）。configure は署名の前にトークンを変更する。
     public string Response(string requestId, string nameId = "alice", string? audience = null, Action<Saml2AuthnResponse>? configure = null,
         bool sign = true, Saml2AuthnResponseSignTypes signType = Saml2AuthnResponseSignTypes.SignAssertion, X509Certificate2? signer = null,
-        string destination = Acs, IEnumerable<Claim>? extraClaims = null, string? issuer = null)
+        string destination = Acs, IEnumerable<Claim>? extraClaims = null, string? issuer = null,
+        X509Certificate2? encryptFor = null, string? dataEncryption = null, string? keyEncryption = null)
     {
-        var response = new Saml2AuthnResponse(new Saml2Configuration
+        var configuration = new Saml2Configuration
         {
-            Issuer = issuer ?? EntityId, SigningCertificate = signer ?? Certificate, AuthnResponseSignType = signType
-        })
+            Issuer = issuer ?? EntityId, SigningCertificate = signer ?? Certificate, AuthnResponseSignType = signType,
+            EncryptionCertificate = encryptFor
+        };
+        configuration.EncryptionAlgorithm = dataEncryption ?? configuration.EncryptionAlgorithm;
+        configuration.KeyEncryptionAlgorithm = keyEncryption ?? configuration.KeyEncryptionAlgorithm;
+        var response = new Saml2AuthnResponse(configuration)
         {
             Destination = new Uri(destination), InResponseTo = new Saml2Id(requestId), Status = Saml2StatusCodes.Success,
             ClaimsIdentity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, nameId), new Claim("displayName", "Test User"), .. extraClaims ?? []], "saml")

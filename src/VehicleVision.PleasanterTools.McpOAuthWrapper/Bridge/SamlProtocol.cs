@@ -16,7 +16,8 @@ internal static class SamlProtocol
     // 応答の Base64 の長さの上限（フォームの上限と合わせる）。
     public const int MaxResponseChars = 256 * 1024;
 
-    private static Saml2Configuration Configuration(string spEntityId, string idpEntityId, Uri ssoUrl, IReadOnlyList<X509Certificate2> certificates) => new()
+    private static Saml2Configuration Configuration(string spEntityId, string idpEntityId, Uri ssoUrl, IReadOnlyList<X509Certificate2> certificates,
+        SamlSpKeys? sp = null) => new()
     {
         Issuer = spEntityId,
         AllowedIssuer = idpEntityId,
@@ -31,14 +32,17 @@ internal static class SamlProtocol
             Saml2SecurityAlgorithms.RsaSha512Signature],
         AudienceRestricted = true,
         SaveBootstrapContext = false,
-        SignAuthnRequest = false
+        SignAuthnRequest = sp?.Signing is not null,
+        SigningCertificate = sp?.Signing,
+        SignatureAlgorithm = Saml2SecurityAlgorithms.RsaSha256Signature,
+        DecryptionCertificates = [.. sp?.Decryption ?? []]
     };
 
     // AuthnRequest（HTTP-Redirect）。要求の ID と、IdP へ送る URL（RelayState 付き）を返す。
     public static (string RequestId, string RedirectUrl) CreateRequest(string spEntityId, string idpEntityId, string ssoUrl, string acsUrl,
-        string relayState, bool forceAuthn)
+        string relayState, bool forceAuthn, SamlSpKeys? sp = null)
     {
-        var request = new Saml2AuthnRequest(Configuration(spEntityId, idpEntityId, new Uri(ssoUrl), []))
+        var request = new Saml2AuthnRequest(Configuration(spEntityId, idpEntityId, new Uri(ssoUrl), [], sp))
         {
             AssertionConsumerServiceUrl = new Uri(acsUrl),
             ProtocolBinding = ProtocolBindings.HttpPost,
@@ -52,7 +56,7 @@ internal static class SamlProtocol
     // 応答を読み、署名を検証し、事実（SamlAssertionFacts）を取り出す。失敗は理由の分類（値は含めない）。
     // 署名の失敗かどうかを呼び出し側が区別できるよう、SignatureFailure も返す（メタデータの取り直しの契機）。
     public static (SamlAssertionFacts? Facts, string? Failure, bool SignatureFailure) Read(string encodedResponse, SamlExpectation expected,
-        string ssoUrl, IReadOnlyList<X509Certificate2> certificates)
+        string ssoUrl, IReadOnlyList<X509Certificate2> certificates, SamlSpKeys? sp = null)
     {
         string xml;
         try
@@ -64,7 +68,8 @@ internal static class SamlProtocol
             return (null, "応答が Base64 の XML ではない", false);
         }
 
-        if (SamlRules.CheckStructure(xml) is { } structure)
+        var decrypts = sp is { Decryption.Count: > 0 };
+        if (SamlRules.CheckStructure(xml, decrypts) is { } structure)
         {
             return (null, structure, false);
         }
@@ -77,7 +82,7 @@ internal static class SamlProtocol
         Saml2AuthnResponse response;
         try
         {
-            response = new Saml2AuthnResponse(Configuration(expected.SpEntityId, expected.IdpEntityId, new Uri(ssoUrl), certificates));
+            response = new Saml2AuthnResponse(Configuration(expected.SpEntityId, expected.IdpEntityId, new Uri(ssoUrl), certificates, sp));
             new Saml2PostBinding().Unbind(new ITfoxtec.Identity.Saml2.Http.HttpRequest
             {
                 Method = "POST", Form = new NameValueCollection { ["SAMLResponse"] = encodedResponse }
@@ -95,6 +100,16 @@ internal static class SamlProtocol
         if (assertion is null)
         {
             return (null, "検証済みのアサーションがない", false);
+        }
+
+        // 復号した後の XML でも、アサーションがちょうど 1 つであること（暗号化の中に別のアサーションを隠す形を通さない）。
+        if (decrypts)
+        {
+            xml = response.XmlDocument.OuterXml;
+            if (SamlRules.CheckDecrypted(xml) is { } decrypted)
+            {
+                return (null, decrypted, false);
+            }
         }
 
         var facts = new SamlAssertionFacts(
