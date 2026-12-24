@@ -66,7 +66,7 @@ public sealed partial class BridgeFlowTests
             s.AddSingleton<TimeProvider>(clock);
             if (logs is not null)
             {
-                s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+                AddTraceLogs(s, logs);
             }
         });
 

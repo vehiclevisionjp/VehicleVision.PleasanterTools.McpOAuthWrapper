@@ -42,6 +42,7 @@ public sealed partial class BridgeFlowTests
         Assert.Contains("name=\"ticket\"", consent);
         await OidcMcpAsync(factory, browser, consent);
         Assert.Equal(["winkey"], factory.Upstream.Keys);
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.DoesNotContain(code, logText);
         Assert.DoesNotContain(TotpSecretBase32, logText);

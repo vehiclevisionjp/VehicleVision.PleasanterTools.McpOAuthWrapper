@@ -128,6 +128,12 @@ public sealed partial class AuthorizationController
             return await ConsentViewAsync(info, user, ticket.Mode, cancellationToken, totpVerified: true, idPassRoute: ticket.IdPassRoute);
         }
 
+        // 利用者の上限で拒否した分は照合していないため、先に数えた接続元の 1 回分を戻す（#435）。
+        if (status == TotpStatus.Limited)
+        {
+            await lease.ReleaseAsync(cancellationToken);
+        }
+
         // 監査には分類と数値の UserId だけ残す。コード・秘密は残さない。
         logger.LogWarning("TOTP の確認に失敗しました（分類 {Reason}、UserId {UserId}）。", status, user.UserId);
         return status switch
