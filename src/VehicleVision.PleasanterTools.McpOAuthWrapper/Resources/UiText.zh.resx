@@ -94,6 +94,7 @@
   <data name="TotpUnavailable" xml:space="preserve"><value>目前无法验证验证码。请联系管理员检查设置。</value></data>
   <data name="SecurityNoteTotp" xml:space="preserve"><value>包装器仅将验证码与 Pleasanter 中注册的验证器进行比对，不保存密钥和验证码，也不保存 API 密钥。您可以随时断开与应用的连接。</value></data>
   <data name="SecurityNoteTotpPassword" xml:space="preserve"><value>包装器仅将验证码与 Pleasanter 中注册的验证器进行比对，不保存密钥、验证码、密码和 API 密钥。您可以随时断开与应用的连接。</value></data>
+  <data name="SecurityNoteTotpWindows" xml:space="preserve"><value>包装器仅将验证码与 Pleasanter 中注册的验证器进行比对，不保存密钥和验证码，也不会接触您的 Windows 密码。</value></data>
   <data name="StepLoginSaml" xml:space="preserve"><value>使用组织账户登录（SAML）</value></data>
   <data name="LoginWithSaml" xml:space="preserve"><value>使用组织账户登录（SAML）</value></data>
   <data name="SamlFailed" xml:space="preserve"><value>无法确认登录。请重试，或请管理员检查 SAML 设置以及 Pleasanter 中的用户注册。</value></data>

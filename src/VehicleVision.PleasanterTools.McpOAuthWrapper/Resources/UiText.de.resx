@@ -94,6 +94,7 @@
   <data name="TotpUnavailable" xml:space="preserve"><value>Der Code kann derzeit nicht geprüft werden. Bitten Sie Ihre Administration, die Einstellungen zu prüfen.</value></data>
   <data name="SecurityNoteTotp" xml:space="preserve"><value>Der Wrapper gleicht den Code nur mit der in Pleasanter registrierten Authenticator-App ab. Er speichert weder den geheimen Schlüssel noch den Code noch API-Schlüssel. Sie können die Verbindung jederzeit in der App trennen.</value></data>
   <data name="SecurityNoteTotpPassword" xml:space="preserve"><value>Der Wrapper gleicht den Code nur mit der in Pleasanter registrierten Authenticator-App ab. Er speichert weder den geheimen Schlüssel noch den Code, das Passwort oder API-Schlüssel. Sie können die Verbindung jederzeit in der App trennen.</value></data>
+  <data name="SecurityNoteTotpWindows" xml:space="preserve"><value>Der Wrapper gleicht den Code nur mit der in Pleasanter registrierten Authenticator-App ab. Er speichert weder den geheimen Schlüssel noch den Code und erhält Ihr Windows-Kennwort nie.</value></data>
   <data name="StepLoginSaml" xml:space="preserve"><value>Mit Organisationskonto anmelden (SAML)</value></data>
   <data name="LoginWithSaml" xml:space="preserve"><value>Mit Organisationskonto anmelden (SAML)</value></data>
   <data name="SamlFailed" xml:space="preserve"><value>Die Anmeldung konnte nicht bestätigt werden. Versuchen Sie es erneut oder bitten Sie Ihren Administrator, die SAML-Einstellungen und Ihre Benutzerregistrierung in Pleasanter zu prüfen.</value></data>

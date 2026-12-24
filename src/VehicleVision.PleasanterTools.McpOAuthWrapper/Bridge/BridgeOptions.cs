@@ -116,6 +116,9 @@ public sealed class BridgeOptions
     // ID／パスワードモードの 2 段階目（#239）が有効か。Password を LoginModes に含めたときだけ意味を持つ。
     [System.Text.Json.Serialization.JsonIgnore]
     public bool PasswordTotpEnabled => UsesPasswordLogin && PasswordLogin.Totp.Enabled;
+    // Windows ログインモードの 2 段階目が有効か。
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool WindowsTotpEnabled => UsesWindowsLogin && Windows.Totp.Enabled;
     [System.Text.Json.Serialization.JsonIgnore]
     public bool UsesOidcLogin => LoginModes.Contains(OidcMode, StringComparer.OrdinalIgnoreCase);
     [System.Text.Json.Serialization.JsonIgnore]

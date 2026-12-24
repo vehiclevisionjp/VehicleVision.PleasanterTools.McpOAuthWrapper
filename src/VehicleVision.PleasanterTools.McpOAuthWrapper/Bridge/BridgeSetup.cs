@@ -61,7 +61,7 @@ public static class BridgeSetup
 
         if (options.Totp.Enabled)
         {
-            throw new InvalidOperationException("DirectApiKey:Enabled は Totp:Enabled と併用できません（2 段階目を通らずに接続できるため）。");
+            throw new InvalidOperationException("DirectApiKey:Enabled は Totp:Enabled と併用できません（2 段階認証を通らずに接続できるため）。");
         }
     }
 
@@ -334,7 +334,7 @@ public static class BridgeSetup
                 provider.GetRequiredService<IPleasanterPasskeyCounterStore>(), provider.GetService<TimeProvider>()));
         }
 
-        if (options.Totp.Enabled || options.PasswordTotpEnabled)
+        if (options.Totp.Enabled || options.PasswordTotpEnabled || options.WindowsTotpEnabled)
         {
             builder.Services.AddSingleton<ITotpSecretStore, PleasanterTotpSecretStore>();
             builder.Services.AddSingleton(provider => new TotpVerifier(provider.GetRequiredService<ITotpSecretStore>(),
@@ -615,7 +615,7 @@ public static class BridgeSetup
         var publicHost = new Uri(options.PleasanterDisplayUrl).Host;
         if (!string.Equals(issuerHost, publicHost, StringComparison.OrdinalIgnoreCase))
         {
-            app.Logger.LogWarning("Pleasanter ログイン再利用モードでは、Issuer のホスト（{IssuerHost}）と Pleasanter の公開ホスト（{PublicHost}）が"
+            app.Logger.LogWarning("Pleasanter 統合認証モードでは、Issuer のホスト（{IssuerHost}）と Pleasanter の公開ホスト（{PublicHost}）が"
                 + "同じ名前でないと Cookie が届かず、本人確認が常に失敗します。同じホスト名でパスにより振り分けてください。"
                 + "PleasanterUrl に内部の URL を指定する場合は PleasanterSession:PublicUrl に公開 URL を指定してください。", issuerHost, publicHost);
         }
@@ -792,7 +792,17 @@ public static class BridgeSetup
         options.Totp.Validate();
         if (options.PasswordLogin.Totp.Enabled && !options.UsesPasswordLogin)
         {
-            throw new InvalidOperationException("PasswordLogin:Totp:Enabled は ID／パスワードモード（LoginModes の Password）の 2 段階目です。LoginModes に Password を含めてください。");
+            throw new InvalidOperationException("PasswordLogin:Totp:Enabled は ID／パスワードモード（LoginModes の Password）の 2 段階認証です。LoginModes に Password を含めてください。");
+        }
+
+        if (options.Windows.Totp.Enabled && !options.UsesWindowsLogin)
+        {
+            throw new InvalidOperationException("Windows:Totp:Enabled は Windows ログインモード（LoginModes の Windows）の 2 段階認証です。LoginModes に Windows を含めてください。");
+        }
+
+        if (options.Windows.Totp.AllowUnregistered && !options.Windows.Totp.Enabled)
+        {
+            throw new InvalidOperationException("Windows:Totp:AllowUnregistered を true にするときは Windows:Totp:Enabled も true にしてください。");
         }
 
         if (!options.Totp.Enabled)
@@ -802,7 +812,7 @@ public static class BridgeSetup
 
         if (!options.UsesApiKeyLogin)
         {
-            throw new InvalidOperationException("Totp:Enabled は API キーモード（LoginModes の ApiKey）の 2 段階目です。LoginModes に ApiKey を含めてください。");
+            throw new InvalidOperationException("Totp:Enabled は API キーモード（LoginModes の ApiKey）の 2 段階認証です。LoginModes に ApiKey を含めてください。");
         }
 
         if (options.Totp.Required)
@@ -810,7 +820,7 @@ public static class BridgeSetup
             var others = options.LoginModes.Where(x => !x.Equals(BridgeOptions.ApiKeyMode, StringComparison.OrdinalIgnoreCase)).ToList();
             if (others.Count > 0 || options.Admin.Enabled || options.IdentityProviders.Count > 0)
             {
-                throw new InvalidOperationException("Totp:Required を true にすると、2 段階目を通らない経路が残るため、LoginModes は ApiKey だけにしてください"
+                throw new InvalidOperationException("Totp:Required を true にすると、2 段階認証を通らない経路が残るため、LoginModes は ApiKey だけにしてください"
                     + "（Password・PleasanterSession・Oidc・Saml・Windows・Passkey、IdentityProviders で追加した IdP、およびそれを前提にする Admin は併用できません）。");
             }
         }

@@ -4,9 +4,9 @@ using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Controllers;
 
 public sealed record TotpView(string ClientName, string RedirectUri, string ActionUrl, string PleasanterUrl,
-    string RequestTicket, string Challenge, string LoginId, string? Error = null, bool IdPassLogin = false);
+    string RequestTicket, string Challenge, string LoginId, string? Error = null, string SecurityNoteKey = "SecurityNoteTotp");
 
-// API キーモード（#298）と ID／パスワードモード（#239）の 2 段階目（Pleasanter 登録済みの TOTP）。既定は無効で、無効のときは画面も経路も現れない（404）。
+// API キーモード（#298）・ID／パスワードモード（#239）・Windows ログインモード（#416）の 2 段階目（Pleasanter 登録済みの TOTP）。既定は無効で、無効のときは画面も経路も現れない（404）。
 // コードはアクションの引数にせず、フォームから直接読む（API キーと同じ理由。引数は Trace ログに残り得る）。
 public sealed partial class AuthorizationController
 {
@@ -16,13 +16,25 @@ public sealed partial class AuthorizationController
     private sealed record TotpChallenge(int TenantId, int UserId, string ApiKeyStamp, string Mode = BridgeOptions.ApiKeyMode, string IdPassRoute = "");
 
     // 2 段階目が掛かるログインモードか。
-    private bool TotpApplies(string mode) => mode == BridgeOptions.ApiKeyMode
-        ? options.Totp.Enabled
-        : mode == BridgeOptions.IdPassMode && options.PasswordTotpEnabled;
+    private bool TotpApplies(string mode) => mode switch
+    {
+        BridgeOptions.ApiKeyMode => options.Totp.Enabled,
+        BridgeOptions.IdPassMode => options.PasswordTotpEnabled,
+        BridgeOptions.WindowsMode => options.WindowsTotpEnabled,
+        _ => false
+    };
 
-    // 2 段階目を満たしているか。waived は、未登録の利用者を許す設定（ID／パスワードモード）で、登録がなくて通したことを表す。
+    // そのログインモードで、TOTP を未登録の利用者を通す設定か。
+    private bool TotpAllowsUnregistered(string mode) => mode switch
+    {
+        BridgeOptions.IdPassMode => options.PasswordLogin.Totp.AllowUnregistered,
+        BridgeOptions.WindowsMode => options.Windows.Totp.AllowUnregistered,
+        _ => false
+    };
+
+    // 2 段階目を満たしているか。waived は、未登録の利用者を許す設定（ID／パスワードと Windows のモード）で、登録がなくて通したことを表す。
     private bool TotpSatisfied(string mode, bool verified, bool waived)
-        => !TotpApplies(mode) || verified || (waived && mode == BridgeOptions.IdPassMode && options.PasswordLogin.Totp.AllowUnregistered);
+        => !TotpApplies(mode) || verified || (waived && TotpAllowsUnregistered(mode));
 
     private IActionResult TotpPrompt(AuthorizationInfo info, PleasanterUser user, string? error = null, string mode = BridgeOptions.ApiKeyMode,
         string idPassRoute = "")
@@ -30,12 +42,17 @@ public sealed partial class AuthorizationController
         var view = ViewFor(info);
         return View("Totp", new TotpView(view.ClientName, view.RedirectUri, CultureUrl("/account/totp"), view.PleasanterUrl,
             view.RequestTicket, Protect(new TotpChallenge(user.TenantId, user.UserId, McpProxy.Stamp(user.ApiKey), mode, idPassRoute)), user.LoginId, error,
-            mode == BridgeOptions.IdPassMode));
+            mode switch
+            {
+                BridgeOptions.IdPassMode => "SecurityNoteTotpPassword",
+                BridgeOptions.WindowsMode => "SecurityNoteTotpWindows",
+                _ => "SecurityNoteTotp"
+            }));
     }
 
-    // ID／パスワードモードで、パスワードの確認が済んだ利用者に 2 段階目を挟む。未登録は設定に従い、登録状況を読めないときは通さない。
-    private async Task<IActionResult> PasswordTotpStepAsync(AuthorizationInfo info, PleasanterUser user, string idPassRoute,
-        CancellationToken cancellationToken)
+    // ID／パスワードと Windows のモードで、本人の確認が済んだ利用者に 2 段階目を挟む。未登録は設定に従い、登録状況を読めないときは通さない。
+    private async Task<IActionResult> SecondFactorStepAsync(AuthorizationInfo info, PleasanterUser user, string mode,
+        CancellationToken cancellationToken, string idPassRoute = "")
     {
         if (totp is null)
         {
@@ -45,12 +62,13 @@ public sealed partial class AuthorizationController
         switch (await totp.CheckRegistrationAsync(user.TenantId, user.UserId, cancellationToken))
         {
             case TotpRegistration.Registered:
-                return TotpPrompt(info, user, mode: BridgeOptions.IdPassMode, idPassRoute: idPassRoute);
-            case TotpRegistration.NotRegistered when options.PasswordLogin.Totp.AllowUnregistered:
-                logger.LogInformation("TOTP が未登録の利用者のため、設定により 2 段階目なしで進めます（UserId {UserId}）。", user.UserId);
-                return await ConsentViewAsync(info, user, BridgeOptions.IdPassMode, cancellationToken, totpWaived: true, idPassRoute: idPassRoute);
+                return TotpPrompt(info, user, mode: mode, idPassRoute: idPassRoute);
+            case TotpRegistration.NotRegistered when TotpAllowsUnregistered(mode):
+                logger.LogInformation("TOTP が未登録の利用者のため、設定により 2 段階認証なしで進めます（モード {Mode}、UserId {UserId}）。", mode, user.UserId);
+                return await ConsentViewAsync(info, user, mode, cancellationToken, totpWaived: true, idPassRoute: idPassRoute);
             case TotpRegistration.NotRegistered:
-                logger.LogWarning("TOTP が未登録の利用者のため、パスワードログインを拒否しました（UserId {UserId}）。", user.UserId);
+                logger.LogWarning("TOTP が未登録の利用者のため、{Kind}ログインを拒否しました（UserId {UserId}）。",
+                    mode == BridgeOptions.IdPassMode ? "パスワード" : "Windows ", user.UserId);
                 return View("Consent", ViewFor(info, text["TotpNotRegistered"].Value));
             default:
                 return View("Consent", ViewFor(info, text["TotpUnavailable"].Value));
@@ -62,7 +80,7 @@ public sealed partial class AuthorizationController
     public async Task<IActionResult> TotpLogin([FromForm] string? requestTicket, [FromForm] string? challenge, [FromForm] string? decision,
         CancellationToken cancellationToken)
     {
-        if ((!(options.Totp.Enabled && options.UsesApiKeyLogin) && !options.PasswordTotpEnabled) || totp is null)
+        if ((!(options.Totp.Enabled && options.UsesApiKeyLogin) && !options.PasswordTotpEnabled && !options.WindowsTotpEnabled) || totp is null)
         {
             return NotFound();
         }
@@ -75,6 +93,7 @@ public sealed partial class AuthorizationController
         {
             BridgeOptions.ApiKeyMode => options.Totp.Enabled && options.UsesApiKeyLogin,
             BridgeOptions.IdPassMode => options.PasswordTotpEnabled,
+            BridgeOptions.WindowsMode => options.WindowsTotpEnabled,
             _ => false
         };
         if (info is null || ticket is null || ticket.TenantId != options.TenantId || !modeActive)
