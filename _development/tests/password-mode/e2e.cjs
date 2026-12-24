@@ -337,8 +337,8 @@ async function limit() {
   check('別の ID は影響を受けない', (await ok('vvlocal1', S.LOCAL_PW)).r.consent);
   for (let i = 0; i < 3; i++) { await ok('ghost-user', 'bad'); }
   check('存在しない ID も同じ上限で数える（ID の存在を区別させない）', (await ok('ghost-user', 'bad')).r.alert.includes(LIMIT));
-  // 接続元ごとの上限（12）。ここまでで 3+1+1+3+1=9 回
-  for (let i = 0; i < 5; i++) { await ok('spray' + i, 'bad'); }
+  // 接続元ごとの上限（12）。上限で拒否した試行と、成功した試行は数えない（#420）ので、ここまでで 3+3=6 回
+  for (let i = 0; i < 6; i++) { await ok('spray' + i, 'bad'); }
   check('接続元ごとの上限は ID を変えても超えられない', (await ok('vvlocal2', S.LOCAL_PW)).r.alert.includes(LIMIT));
   const logs = wrapperLogsAll();
   check('上限の発動がログに残り、パスワード・ID は含まない', logs.includes('試行回数が上限に達しました') && !logs.includes(S.LOCAL_PW) && !logs.includes('ghost-user'));
@@ -554,7 +554,7 @@ async function totp() {
   const regBad = await submitCode(reg.b, reg.r, wrongCode(seed));
   check('[AllowUnregistered=true] 登録済みの利用者は、誤ったコードでは進めない', !regBad.consent && FAILED_CODE.test(regBad.alert));
   const unLogs = wrapperLogsAll();
-  check('[AllowUnregistered=true] 未登録を許して通したことがログに残る（UserId だけ。ID・種・コードは残らない）', /TOTP が未登録の利用者のため、設定により 2 段階目なしで進めます（UserId \d+）/.test(unLogs));
+  check('[AllowUnregistered=true] 未登録を許して通したことがログに残る（UserId だけ。ID・種・コードは残らない）', /TOTP が未登録の利用者のため、設定により 2 段階認証なしで進めます（モード \w+、UserId \d+）/.test(unLogs));
 
   // 登録状況を読めない（TotpConnectionString なし。通常の読み取りロールには SecretKey の列の権限がない）: 許可の設定でも通さない。
   startWrapper({ PasswordLogin: { ...base, Totp: { Enabled: true, AllowUnregistered: true } } }, { logLevel: 'Trace' });

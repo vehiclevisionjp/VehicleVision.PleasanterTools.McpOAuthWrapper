@@ -145,6 +145,7 @@ Components:
   System.IO.Hashing 11.0.0  [© Microsoft Corporation. All rights reserved.]
   System.Management 7.0.2  [© Microsoft Corporation. All rights reserved.]
   System.Memory.Data 10.0.10  [© Microsoft Corporation. All rights reserved.]
+  System.Security.Cryptography.Pkcs 11.0.0  [© Microsoft Corporation. All rights reserved.]
   System.Security.Cryptography.ProtectedData 10.0.15  [© Microsoft Corporation. All rights reserved.]
   System.Security.Cryptography.Xml 11.0.0  [© Microsoft Corporation. All rights reserved.]
   System.ServiceModel.Primitives 10.1.0  [© .NET Foundation and Contributors]
