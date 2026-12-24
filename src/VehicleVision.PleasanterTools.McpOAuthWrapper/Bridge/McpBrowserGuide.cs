@@ -31,6 +31,8 @@ internal static class McpBrowserGuide
                 <meta name="robots" content="noindex">
                 <title>{T("McpGuideTitle")}</title>
                 <link rel="icon" href="{assets}favicon.svg" type="image/svg+xml">
+                <link rel="icon" href="{assets}biikurun-icon-32.png" type="image/png" sizes="32x32">
+                <link rel="apple-touch-icon" href="{assets}biikurun-icon-180.png">
                 <link rel="stylesheet" href="{assets}app-fonts.css">
                 <link rel="stylesheet" href="{assets}app.css">
             </head>
