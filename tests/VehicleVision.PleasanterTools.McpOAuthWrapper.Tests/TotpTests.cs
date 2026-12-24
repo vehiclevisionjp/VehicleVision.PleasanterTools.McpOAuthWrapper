@@ -1,7 +1,7 @@
-using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using VehicleVision.PleasanterTools.Core.Security;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
@@ -10,38 +10,33 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
 public sealed class TotpTests
 {
     private static readonly byte[] Sha1Key = Encoding.ASCII.GetBytes("12345678901234567890");
-    private static readonly byte[] Sha256Key = Encoding.ASCII.GetBytes("12345678901234567890123456789012");
-    private static readonly byte[] Sha512Key = Encoding.ASCII.GetBytes("1234567890123456789012345678901234567890123456789012345678901234");
     // Sha1Key の Base32。Pleasanter の SecretKey と同じ形（A-Z と 2-7）。
     private const string Sha1Secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 
+    // Core.Security の TotpCode は 6 桁（本体と同じ桁数・SHA-1・30 秒）なので、8 桁の試験ベクトルの下 6 桁と比べる。
     [Theory]
-    [InlineData(59L, "94287082", "46119246", "90693936")]
-    [InlineData(1111111109L, "07081804", "68084774", "25091201")]
-    [InlineData(1111111111L, "14050471", "67062674", "99943326")]
-    [InlineData(1234567890L, "89005924", "91819424", "93441116")]
-    [InlineData(2000000000L, "69279037", "90698825", "38618901")]
-    [InlineData(20000000000L, "65353130", "77737706", "47863826")]
-    public void RFC6238の試験ベクトルに一致する(long seconds, string sha1, string sha256, string sha512)
+    [InlineData(59L, "94287082")]
+    [InlineData(1111111109L, "07081804")]
+    [InlineData(1111111111L, "14050471")]
+    [InlineData(1234567890L, "89005924")]
+    [InlineData(2000000000L, "69279037")]
+    [InlineData(20000000000L, "65353130")]
+    public void RFC6238の試験ベクトルに一致する(long seconds, string sha1)
     {
-        var step = TotpCode.StepOf(DateTimeOffset.FromUnixTimeSeconds(seconds));
-        Assert.Equal(sha1, TotpCode.Compute(Sha1Key, step, 8, HashAlgorithmName.SHA1));
-        Assert.Equal(sha256, TotpCode.Compute(Sha256Key, step, 8, HashAlgorithmName.SHA256));
-        Assert.Equal(sha512, TotpCode.Compute(Sha512Key, step, 8, HashAlgorithmName.SHA512));
-        // 6 桁（本体と同じ桁数・SHA-1・30 秒）は 8 桁の下 6 桁。
+        var step = TotpCode.TimeStepOf(DateTimeOffset.FromUnixTimeSeconds(seconds));
         Assert.Equal(sha1[2..], TotpCode.Compute(Sha1Key, step));
     }
 
     [Fact]
     public void Base32は大文字小文字と末尾のイコールを許し不正な文字を拒否する()
     {
-        Assert.Equal(Sha1Key, TotpCode.DecodeBase32(Sha1Secret));
-        Assert.Equal(Sha1Key, TotpCode.DecodeBase32(Sha1Secret.ToLowerInvariant() + "===="));
-        Assert.Null(TotpCode.DecodeBase32("GEZD1"));
-        Assert.Null(TotpCode.DecodeBase32("GEZD GNBV"));
-        Assert.Null(TotpCode.DecodeBase32(""));
-        Assert.Null(TotpCode.DecodeBase32("===="));
-        Assert.Null(TotpCode.DecodeBase32(null));
+        Assert.Equal(Sha1Key, TotpCode.DecodeSecret(Sha1Secret));
+        Assert.Equal(Sha1Key, TotpCode.DecodeSecret(Sha1Secret.ToLowerInvariant() + "===="));
+        Assert.Null(TotpCode.DecodeSecret("GEZD1"));
+        Assert.Null(TotpCode.DecodeSecret("GEZD GNBV"));
+        Assert.Null(TotpCode.DecodeSecret(""));
+        Assert.Null(TotpCode.DecodeSecret("===="));
+        Assert.Null(TotpCode.DecodeSecret(null));
     }
 
     [Theory]
@@ -52,9 +47,9 @@ public sealed class TotpTests
     public void 許容幅は既定で前後1窓までで境界の外は通らない(int offset, bool accepted)
     {
         var now = DateTimeOffset.FromUnixTimeSeconds(1111111109);
-        var step = TotpCode.StepOf(now);
+        var step = TotpCode.TimeStepOf(now);
         var code = TotpCode.Compute(Sha1Key, step + offset);
-        var matched = TotpCode.Verify(Sha1Key, code, now);
+        var matched = TotpCode.FindTimeStep(Sha1Key, code, now);
         Assert.Equal(accepted ? step + offset : null, matched);
     }
 
@@ -62,10 +57,10 @@ public sealed class TotpTests
     public void 許容幅の設定が窓の数に効き0なら現在の窓だけを受け付ける()
     {
         var now = DateTimeOffset.FromUnixTimeSeconds(1111111109);
-        var step = TotpCode.StepOf(now);
-        Assert.Null(TotpCode.Verify(Sha1Key, TotpCode.Compute(Sha1Key, step - 1), now, driftSteps: 0));
-        Assert.Equal(step, TotpCode.Verify(Sha1Key, TotpCode.Compute(Sha1Key, step), now, driftSteps: 0));
-        Assert.Equal(step + 2, TotpCode.Verify(Sha1Key, TotpCode.Compute(Sha1Key, step + 2), now, driftSteps: 2));
+        var step = TotpCode.TimeStepOf(now);
+        Assert.Null(TotpCode.FindTimeStep(Sha1Key, TotpCode.Compute(Sha1Key, step - 1), now, driftSteps: 0));
+        Assert.Equal(step, TotpCode.FindTimeStep(Sha1Key, TotpCode.Compute(Sha1Key, step), now, driftSteps: 0));
+        Assert.Equal(step + 2, TotpCode.FindTimeStep(Sha1Key, TotpCode.Compute(Sha1Key, step + 2), now, driftSteps: 2));
     }
 
     [Theory]
@@ -78,7 +73,7 @@ public sealed class TotpTests
     [InlineData(" 94287 ")]
     public void 形式の合わないコードは窓を問わず拒否する(string? code)
     {
-        Assert.Null(TotpCode.Verify(Sha1Key, code, DateTimeOffset.FromUnixTimeSeconds(59)));
+        Assert.Null(TotpCode.FindTimeStep(Sha1Key, code, DateTimeOffset.FromUnixTimeSeconds(59)));
     }
 
     private sealed class FakeStore(TotpSecret? secret = null, bool throws = false) : ITotpSecretStore
@@ -93,36 +88,6 @@ public sealed class TotpTests
 
     private sealed class TestDbException(string message) : System.Data.Common.DbException(message);
 
-    private sealed class FakeState : IBridgeState
-    {
-        private readonly Dictionary<string, int> _attempts = [];
-        private readonly Dictionary<string, long> _steps = [];
-        public Task<bool> TryAttemptAsync(string id, CancellationToken ct, int limit = 5)
-        {
-            _attempts[id] = _attempts.GetValueOrDefault(id) + 1;
-            return Task.FromResult(_attempts[id] <= limit);
-        }
-
-        public Task ReleaseAsync(string id, CancellationToken ct)
-        {
-            _attempts[id] = Math.Max(0, _attempts.GetValueOrDefault(id) - 1);
-            return Task.CompletedTask;
-        }
-
-        public Task CreateConsentAsync(string id, CancellationToken ct, TimeSpan? lifetime = null) => Task.CompletedTask;
-        public Task<bool> ConsumeConsentAsync(string id, CancellationToken ct) => Task.FromResult(true);
-        public Task<bool> TryAdvanceStepAsync(string id, long step, CancellationToken ct)
-        {
-            if (_steps.TryGetValue(id, out var last) && last >= step)
-            {
-                return Task.FromResult(false);
-            }
-
-            _steps[id] = step;
-            return Task.FromResult(true);
-        }
-    }
-
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = now;
@@ -133,12 +98,12 @@ public sealed class TotpTests
     {
         var time = new FixedTime(DateTimeOffset.FromUnixTimeSeconds(1111111109));
         var store = new FakeStore(secret, throws);
-        var state = new FakeState();
-        return (new TotpVerifier(store, state, new LoginGuard(state), options ?? new TotpOptions { Enabled = true },
+        var guard = new AttemptGuard(new InMemoryAttemptStore(time), TimeSpan.FromMinutes(15));
+        return (new TotpVerifier(store, new InMemoryTotpStepStore(time), guard, options ?? new TotpOptions { Enabled = true },
             NullLogger<TotpVerifier>.Instance, time), time, store);
     }
 
-    private static string CodeAt(FixedTime time, int offset = 0) => TotpCode.Compute(Sha1Key, TotpCode.StepOf(time.Now) + offset);
+    private static string CodeAt(FixedTime time, int offset = 0) => TotpCode.Compute(Sha1Key, TotpCode.TimeStepOf(time.Now) + offset);
 
     [Fact]
     public async Task 登録済みの利用者の正しいコードは通り同じコードの再利用は拒否される()
@@ -200,6 +165,14 @@ public sealed class TotpTests
         Assert.Equal(TotpStatus.Unavailable, await missing.VerifyAsync(1, 1, CodeAt(time), default));
         var (broken, time2, _) = Create(new TotpSecret(true, "not base32 !!"));
         Assert.Equal(TotpStatus.Unavailable, await broken.VerifyAsync(1, 1, "123456", default));
+    }
+
+    [Fact]
+    public async Task 秘密が10バイト未満のときは使えない扱いにし通さない()
+    {
+        // Base32 の 8 文字は 5 バイト。共通部品は 10 バイト未満の秘密を受け付けない（#420）。
+        var (verifier, _, _) = Create(new TotpSecret(true, "GEZDGNBV"));
+        Assert.Equal(TotpStatus.Unavailable, await verifier.VerifyAsync(1, 1, "123456", default));
     }
 
     [Fact]

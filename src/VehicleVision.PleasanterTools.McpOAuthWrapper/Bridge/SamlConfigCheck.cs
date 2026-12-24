@@ -9,7 +9,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 public static class SamlConfigCheck
 {
     private static readonly string[] TopKeys = ["EntityId", "IdpEntityId", "SingleSignOnUrl", "SigningCertificatePaths", "IdpMetadataUrl", "MatchAttribute",
-        "Match", "AttributeAccess", "DisplayName", "ClockSkewSeconds", "TimeoutSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes", "CaCertificatePath", "ForceReauthentication", "RequireRecentAuthentication"];
+        "Match", "UserMappings", "AttributeAccess", "DisplayName", "ClockSkewSeconds", "TimeoutSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes", "CaCertificatePath", "ForceReauthentication", "RequireRecentAuthentication"];
     private static readonly string[] MatchKeys = ["Column", "CaseInsensitive", "StripEmailDomain", "ValuePrefix", "AllowSharedColumn"];
     private static readonly string[] IntKeys = ["ClockSkewSeconds", "TimeoutSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes"];
 

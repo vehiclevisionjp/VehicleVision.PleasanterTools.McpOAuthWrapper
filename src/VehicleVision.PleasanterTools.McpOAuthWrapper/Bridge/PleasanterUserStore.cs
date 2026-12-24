@@ -52,6 +52,8 @@ public interface IPleasanterConnectionFactory
     DbConnection CreatePasswordReader() => Create();
     // TOTP の 2 段階目が SecretKey などを読む接続。TotpConnectionString が未設定なら通常の読み取り接続を使う。
     DbConnection CreateTotpReader() => Create();
+    // パスキーログインが Passkeys を読む接続。PasskeyConnectionString が未設定なら通常の読み取り接続を使う。
+    DbConnection CreatePasskeyReader() => Create();
 }
 
 public sealed class PleasanterConnectionFactory(RdsOptions options) : IPleasanterConnectionFactory
@@ -63,6 +65,9 @@ public sealed class PleasanterConnectionFactory(RdsOptions options) : IPleasante
 
     public DbConnection CreateTotpReader() => Create(string.IsNullOrWhiteSpace(options.TotpConnectionString)
         ? options.UserConnectionString : options.TotpConnectionString);
+
+    public DbConnection CreatePasskeyReader() => Create(string.IsNullOrWhiteSpace(options.PasskeyConnectionString)
+        ? options.UserConnectionString : options.PasskeyConnectionString);
 
     private DbConnection Create(string connectionString) => options.Dbms.ToLowerInvariant() switch
     {
