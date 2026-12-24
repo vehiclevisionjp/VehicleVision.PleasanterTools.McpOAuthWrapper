@@ -101,3 +101,12 @@ API キーモード（上記）と同じ検証部を、ID／パスワードモ�
 ## Docker の通し確認への追加（Issue #372 段階2、2026-12-18）
 
 ID／パスワードモードの `Enabled`・`AllowUnregistered` を、実機の Pleasanter（PostgreSQL）の `Users` を使う Docker の通し確認（`run.sh password-mode` の `totp`）に加えました。結果と、確かめていないことは [パスワードモードの検証記録](パスワードモードの検証記録.md) の同日の節にあります。上の「未確認（ID／パスワードモード）」のうち、Pleasanter 本体の登録の画面を通した `SecretKey` での照合は、引き続き未確認です（種を SQL で直接入れています）。
+
+## API キーモードの 2 段階認証の実機確認（#415）
+
+実施日 2026-12-24（Issue #415）。Pleasanter は Docker の `implem/pleasanter:1.5.10.0`（参照ソースの上流の先頭は 1.5.11.1 の `9cac03b72e096d4a15a73ba513e8a8c75ca2063f` で、この版のイメージでは試していません）。ラッパーは Release の publish 出力を Linux のコンテナ（Development 環境）で動かしました。DB は PostgreSQL 17。実行は `_development/tests/password-mode/e2e.cjs <workdir> pg apikeytotp`（8 項目、すべて成功）。
+
+- TOTP の秘密は、Pleasanter の登録画面で本体が発行したもの（`Security.json` の `SecondaryAuthentication` を一時的に `DefaultEnable`・`Totp` にして登録し、`EnableSecretKey` が true になることを確認）
+- ラッパーは `TotpConnectionString` に `TenantId`・`UserId`・`SecretKey`・`EnableSecretKey` だけを読める PostgreSQL のロールを使いました
+- API キーの確認後にコードの入力画面になる、誤コードと使用済みコードの拒否、正しいコードで同意・トークン・MCP（tools/list 20 件）、未登録の利用者はコードを送ると未登録の案内になる、Trace ログに秘密・コード・API キーが残らない
+- 未確認: SQL Server・MySQL、Redis、実際の認証アプリ（コードは試験側で計算）、HTTPS 公開
