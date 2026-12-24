@@ -176,6 +176,10 @@ public sealed class BridgeOptions
 
     public bool EnableSse { get; set; } = true;
 
+    // true のとき、MCP の中継で利用者の接続元 IP を X-Forwarded-For として Pleasanter へ渡す（API キーの IP 制限の評価に使われる。#424）。
+    // 既定は false（ラッパーの IP を許可している環境が、急に拒否されないようにするため）。
+    public bool ForwardClientIpToMcp { get; set; }
+
     // 成功した MCP のツール呼び出しを監査ログに残す（#438）。既定は無効。
     public bool AuditToolCalls { get; set; }
 

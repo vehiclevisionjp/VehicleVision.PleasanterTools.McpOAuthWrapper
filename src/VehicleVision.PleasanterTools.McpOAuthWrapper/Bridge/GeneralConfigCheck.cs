@@ -39,7 +39,8 @@ public static class GeneralConfigCheck
         ("McpRateLimit", ConfigKind.Section), ("Admin", ConfigKind.Section), ("AutoIssueApiKey", ConfigKind.Section), ("ToolSets", ConfigKind.Section),
         ("BearerToken", ConfigKind.Section),
         ("AllowIssuerSubPath", ConfigKind.Bool), ("McpPath", ConfigKind.Text), ("EnableSse", ConfigKind.Bool),
-        ("AuditToolCalls", ConfigKind.Bool));
+        ("AuditToolCalls", ConfigKind.Bool),
+        ("ForwardClientIpToMcp", ConfigKind.Bool));
 
     internal static readonly IReadOnlyDictionary<string, ConfigKind> CloudCertificateKeys = ConfigShape.Keys(
         ("Provider", ConfigKind.Text), ("SecretId", ConfigKind.Text), ("Version", ConfigKind.Text), ("Region", ConfigKind.Text),
