@@ -30,6 +30,12 @@ public sealed partial class AuthorizationController
             return View("Consent", ViewFor(info, text["AccessDenied"].Value));
         }
 
+        if (await contractIp.CheckAsync(user.UserId, HttpContext.Connection.RemoteIpAddress, "createkey", cancellationToken)
+            != ContractIpVerdict.Allowed)
+        {
+            return View("Consent", ViewFor(info, text["AccessDenied"].Value));
+        }
+
         var nonce = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         await state.CreateConsentAsync(nonce, cancellationToken);
         var ticket = Protect(new CreateKeyApproval(user.TenantId, user.UserId, nonce));
@@ -103,6 +109,13 @@ public sealed partial class AuthorizationController
         {
             logger.LogInformation("許可・拒否リストにより接続を拒否しました（地点 createkey、モード {Mode}、分類 {Reason}、UserId {UserId}）。",
                 BridgeOptions.PleasanterSessionMode, verdict.Reason, user.UserId);
+            return View("Consent", ViewFor(info, text["AccessDenied"].Value));
+        }
+
+        // キーを発行する前に確かめる。
+        if (await contractIp.CheckAsync(user.UserId, HttpContext.Connection.RemoteIpAddress, "createkey", cancellationToken)
+            != ContractIpVerdict.Allowed)
+        {
             return View("Consent", ViewFor(info, text["AccessDenied"].Value));
         }
 

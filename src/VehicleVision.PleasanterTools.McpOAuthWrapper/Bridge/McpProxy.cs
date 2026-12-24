@@ -9,7 +9,8 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, IHttpForwarder forwarder,
     HttpMessageInvoker client, SessionBinding sessions, Microsoft.Extensions.Localization.IStringLocalizer<UiText> text,
-    IAccessGate access, McpRateLimiter rateLimiter, ILogger<McpProxy> logger, McpToolPolicy toolPolicy, AccessTokenStamps stamps)
+    IAccessGate access, McpRateLimiter rateLimiter, ILogger<McpProxy> logger, McpToolPolicy toolPolicy, AccessTokenStamps stamps,
+    ContractIpRestriction contractIp)
 {
     public async Task ForwardAsync(HttpContext context)
     {
@@ -40,6 +41,15 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
         {
             await Results.Problem(statusCode: 403, title: text["Unavailable"].Value,
                 detail: text["UnavailableHelp"].Value).ExecuteAsync(context);
+            return;
+        }
+        // テナントの許可 IP アドレス。通信のたびに確かめる（OAuth・API キーの直接接続・外部 IdP のトークンのすべて）。
+        var ipVerdict = await contractIp.CheckAsync(userId, context.Connection.RemoteIpAddress, "mcp", cancellationToken);
+        if (ipVerdict != ContractIpVerdict.Allowed)
+        {
+            await (ipVerdict == ContractIpVerdict.Denied
+                ? Results.Problem(statusCode: 403, title: text["AccessDenied"].Value)
+                : Results.Problem(statusCode: 503, title: text["Unavailable"].Value)).ExecuteAsync(context);
             return;
         }
         // 許可・拒否リスト。通信のたびに判定し、拒否した人は次の要求から止まる（理由は応答で区別せず、ログに分類だけ残す）。

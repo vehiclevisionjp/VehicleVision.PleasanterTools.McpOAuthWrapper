@@ -103,6 +103,11 @@ public static class BridgeSetup
 
         ValidateAccessTokenFormat(options);
         ValidateDirectApiKey(options);
+        if (options.IpRestrictionExcludeMembers.Any(member => !PasskeyLoginOptions.IsExcludeMember(member)))
+        {
+            throw new InvalidOperationException("IpRestrictionExcludeMembers は User{ID}・Dept{ID}・Group{ID}（ID は 1 以上）で指定してください。");
+        }
+
         ValidateLoginModes(options);
         ValidateTotp(options);
         ValidateAccessRules(options);
@@ -327,7 +332,6 @@ public static class BridgeSetup
         if (options.UsesPasskeyLogin)
         {
             builder.Services.AddSingleton<IPleasanterPasskeyStore, PleasanterPasskeyReader>();
-            builder.Services.AddScoped<ContractIpRestriction>();
             builder.Services.AddSingleton(provider => new PleasanterPasskeyVerifier(
                 new PleasanterPasskeyOptions(options.PasskeyLogin.RpId, PasskeyLoginOptions.OriginOf(options.Issuer)),
                 provider.GetRequiredService<IPleasanterPasskeyStore>(), provider.GetRequiredService<IPleasanterPasskeyChallengeStore>(),
@@ -511,6 +515,7 @@ public static class BridgeSetup
             AutomaticDecompression = System.Net.DecompressionMethods.None,
             ConnectTimeout = TimeSpan.FromSeconds(15)
         }));
+        builder.Services.AddScoped<ContractIpRestriction>();
         builder.Services.AddScoped<McpProxy>();
         builder.Services.AddRateLimiter(limits =>
         {

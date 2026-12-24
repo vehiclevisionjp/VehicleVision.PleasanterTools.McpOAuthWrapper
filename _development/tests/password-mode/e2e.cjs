@@ -89,6 +89,7 @@ function roles() {
   const reader = ['TenantId', 'UserId', 'LoginId', 'ApiKey', 'Disabled', 'Lockout', 'LoginExpirationLimit', 'LoginExpirationPeriod', 'LastLoginTime'];
   const pw = ['TenantId', 'UserId', 'LoginId', 'Password', 'PasswordExpirationTime', 'UserSettings'];
   roleSql('vv216_reader', S.ROLE_READER_PW, reader);
+  grantContractSettings('vv216_reader');
   roleSql('vv216_pw', S.ROLE_PW_PW, pw);
   // 2 段階目（PasswordLogin:Totp）の登録状況・種の読み取り専用。TotpConnectionString で渡し、ほかの読み取りと資格情報を分ける。
   roleSql('vv216_totp', S.ROLE_TOTP_PW, ['TenantId', 'UserId', 'SecretKey', 'EnableSecretKey']);
@@ -107,6 +108,18 @@ function autoIssueRoles() {
   grant('GroupMembers', ['GroupId', 'DeptId', 'UserId', 'ChildGroup']);
   roleSql('vv216_issuer', S.ROLE_ISSUER_PW, ['TenantId', 'UserId', 'ApiKey']);
   L.sql(`GRANT UPDATE (${['ApiKey', 'UpdatedTime'].map(L.C).join(', ')}) ON ${L.T('Users')} TO vv216_issuer`);
+}
+
+// テナントの許可 IP アドレスの確認で読む列（#450）。
+function grantContractSettings(name) {
+  const cols = ['TenantId', 'ContractSettings'].map(L.C).join(', ');
+  if (L.kind === 'pg') {
+    L.sql(`GRANT SELECT (${cols}) ON ${L.T('Tenants')} TO ${name}`);
+  } else if (L.kind === 'mssql') {
+    L.sql(`GRANT SELECT ON ${L.T('Tenants')} (${cols}) TO ${name}`);
+  } else {
+    L.sql(`GRANT SELECT (${cols}) ON \`Implem.Pleasanter\`.\`Tenants\` TO '${name}'@'%'`);
+  }
 }
 
 function roleSql(name, password, columns) {
