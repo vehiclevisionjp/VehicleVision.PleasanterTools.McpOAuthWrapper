@@ -192,7 +192,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     env:
-      EXPECTED_CHECKS: '16'
+      EXPECTED_CHECKS: '18'
     steps:
       - uses: actions/checkout@v7
         with:
