@@ -181,6 +181,8 @@ public static class IdpProviderRules
                 {
                     provider.Saml!.Validate(allowHttp);
                     SamlIdpKeys.CheckStatic(provider.Saml);
+                    // SP の秘密鍵も起動時に読めることを確かめる（パスワード違い・期限切れを最初のログインまで遅らせない）。
+                    SamlSpKeys.Load(provider.Saml).Dispose();
                 }
             }
             catch (InvalidOperationException ex) when (!provider.IsLegacy)

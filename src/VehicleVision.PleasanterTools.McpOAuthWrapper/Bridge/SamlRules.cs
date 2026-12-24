@@ -181,9 +181,10 @@ public static class SamlRules
         => facts.Attributes.Where(a => a.Name == name).SelectMany(a => a.Values).Where(v => !string.IsNullOrEmpty(v)).ToList();
 
     // SAML の応答（Base64 を復号した XML）の構造を、署名の検証の前に確かめる。
-    // DTD・外部実体を禁止し、アサーションがちょうど 1 つ（応答の直下）で、暗号化されたアサーションがないことを要求する。
+    // DTD・外部実体を禁止し、アサーションがちょうど 1 つ（応答の直下）であることを要求する。暗号化されたアサーションは、
+    // 復号用の鍵があるとき（allowEncrypted）だけ、応答の直下の 1 つを受け付ける（#463）。
     // 署名ラッピング（署名された要素とは別の偽のアサーションを挿入する攻撃）の入口を、検証の前に塞ぐ。
-    public static string? CheckStructure(string xml)
+    public static string? CheckStructure(string xml, bool allowEncrypted = false)
     {
         XDocument document;
         try
@@ -206,7 +207,21 @@ public static class SamlRules
             return "ルート要素が Response ではない";
         }
 
-        if (document.Root.Elements(saml + "EncryptedAssertion").Any() || document.Descendants(saml + "EncryptedAssertion").Any())
+        if (allowEncrypted)
+        {
+            XNamespace xenc = XmlEncNamespace;
+            if (document.Descendants(saml + "EncryptedAssertion").Any())
+            {
+                return CheckEncrypted(document);
+            }
+
+            // 復号の部品は文書内の EncryptedData をすべて復号するため、暗号化アサーション以外の場所には置かせない。
+            if (document.Descendants().Any(e => e.Name.Namespace == xenc))
+            {
+                return "暗号化アサーションの外に暗号化の要素がある";
+            }
+        }
+        else if (document.Descendants(saml + "EncryptedAssertion").Any())
         {
             return "暗号化されたアサーションは受け付けない";
         }
@@ -217,6 +232,68 @@ public static class SamlRules
         }
 
         return null;
+    }
+
+    private const string XmlEncNamespace = "http://www.w3.org/2001/04/xmlenc#";
+
+    // 受け付ける本文の暗号（AES の CBC・GCM）。
+    private static readonly string[] DataEncryptionAlgorithms =
+    [
+        "http://www.w3.org/2001/04/xmlenc#aes128-cbc", "http://www.w3.org/2001/04/xmlenc#aes192-cbc", "http://www.w3.org/2001/04/xmlenc#aes256-cbc",
+        "http://www.w3.org/2009/xmlenc11#aes128-gcm", "http://www.w3.org/2009/xmlenc11#aes192-gcm", "http://www.w3.org/2009/xmlenc11#aes256-gcm"
+    ];
+
+    // 受け付ける鍵の暗号（RSA-OAEP だけ。RSA 1.5 はパディングの判定を悪用されるため受け付けない）。
+    private static readonly string[] KeyEncryptionAlgorithms =
+    [
+        "http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p", "http://www.w3.org/2009/xmlenc11#rsa-oaep"
+    ];
+
+    // 暗号化アサーションの形を、復号の前に確かめる。復号の部品に、文書の外や別の場所を参照させない。
+    private static string? CheckEncrypted(XDocument document)
+    {
+        XNamespace saml = "urn:oasis:names:tc:SAML:2.0:assertion";
+        XNamespace xenc = XmlEncNamespace;
+        XNamespace ds = "http://www.w3.org/2000/09/xmldsig#";
+        var containers = document.Root!.Elements(saml + "EncryptedAssertion").ToList();
+        if (containers.Count != 1 || document.Descendants(saml + "EncryptedAssertion").Count() != 1 || document.Descendants(saml + "Assertion").Any())
+        {
+            return "暗号化アサーションが応答の直下にちょうど 1 つではない";
+        }
+
+        var container = containers[0];
+        var data = document.Descendants(xenc + "EncryptedData").ToList();
+        var keys = document.Descendants(xenc + "EncryptedKey").ToList();
+        if (data.Count != 1 || data[0].Parent != container || keys.Count != 1 || keys[0].Parent?.Name != ds + "KeyInfo" || keys[0].Parent!.Parent != data[0])
+        {
+            return "暗号化の要素の配置が想定と違う";
+        }
+
+        if (document.Descendants(xenc + "CipherReference").Any() || document.Descendants(ds + "RetrievalMethod").Any()
+            || container.Descendants().Any(e => e.Name.LocalName == "Transforms"))
+        {
+            return "暗号化の要素が別の場所を参照している";
+        }
+
+        if (!DataEncryptionAlgorithms.Contains((string?)data[0].Element(xenc + "EncryptionMethod")?.Attribute("Algorithm"))
+            || !KeyEncryptionAlgorithms.Contains((string?)keys[0].Element(xenc + "EncryptionMethod")?.Attribute("Algorithm")))
+        {
+            return "受け付けない暗号の方式";
+        }
+
+        return null;
+    }
+
+    // 復号した後の XML。アサーションは全体でちょうど 1 つで、応答の直下か、応答の直下の EncryptedAssertion の直下にあること。
+    public static string? CheckDecrypted(string xml)
+    {
+        XNamespace saml = "urn:oasis:names:tc:SAML:2.0:assertion";
+        var root = XDocument.Parse(xml).Root!;
+        var assertions = root.Descendants(saml + "Assertion").ToList();
+        return assertions.Count == 1 && (assertions[0].Parent == root
+            || (assertions[0].Parent?.Name == saml + "EncryptedAssertion" && assertions[0].Parent!.Parent == root))
+            ? null
+            : "復号した後のアサーションがちょうど 1 つではない";
     }
 
     // IdP のメタデータから、SSO の URL（HTTP-Redirect）と署名用の証明書（DER）を取り出す。EntityID が違うメタデータは受け付けない。
@@ -280,14 +357,19 @@ public static class SamlRules
         return certificates.Count == 0 ? (null, [], "メタデータに署名用の証明書がない") : (sso, certificates, null);
     }
 
-    // この SP のメタデータ。AuthnRequest には署名せず、アサーションの署名を要求する。
-    public static string BuildSpMetadata(string entityId, string acsUrl)
+    // この SP のメタデータ。アサーションの署名を要求する。AuthnRequest の署名用と、復号用の公開証明書があれば載せる（#463）。
+    public static string BuildSpMetadata(string entityId, string acsUrl, byte[]? signingCertificate = null, IReadOnlyList<byte[]>? encryptionCertificates = null)
     {
         XNamespace md = "urn:oasis:names:tc:SAML:2.0:metadata";
+        XNamespace ds = "http://www.w3.org/2000/09/xmldsig#";
+        XElement Key(string use, byte[] certificate) => new(md + "KeyDescriptor", new XAttribute("use", use),
+            new XElement(ds + "KeyInfo", new XElement(ds + "X509Data", new XElement(ds + "X509Certificate", Convert.ToBase64String(certificate)))));
         return new XElement(md + "EntityDescriptor", new XAttribute("entityID", entityId),
             new XElement(md + "SPSSODescriptor",
-                new XAttribute("AuthnRequestsSigned", "false"), new XAttribute("WantAssertionsSigned", "true"),
+                new XAttribute("AuthnRequestsSigned", signingCertificate is null ? "false" : "true"), new XAttribute("WantAssertionsSigned", "true"),
                 new XAttribute("protocolSupportEnumeration", "urn:oasis:names:tc:SAML:2.0:protocol"),
+                signingCertificate is null ? null : Key("signing", signingCertificate),
+                (encryptionCertificates ?? []).Select(certificate => Key("encryption", certificate)),
                 new XElement(md + "AssertionConsumerService", new XAttribute("Binding", "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"),
                     new XAttribute("Location", acsUrl), new XAttribute("index", "0"), new XAttribute("isDefault", "true"))))
             .ToString(SaveOptions.DisableFormatting);
