@@ -222,21 +222,11 @@ public static class BridgeSetup
             builder.Services.AddScoped<IPleasanterCredentialStore, PleasanterCredentialStore>();
             if (options.PasswordLogin.UsesLdap)
             {
-                if (options.PasswordLogin.Ldap.UsesAdsi)
+                builder.Services.AddSingleton<ILdapAuthenticator>(provider =>
                 {
-                    // 起動時の検査で Windows 以外は拒否している。
-                    if (OperatingSystem.IsWindows())
-                    {
-                        var directory = new SystemAdsiDirectory(options.PasswordLogin.Ldap);
-                        builder.Services.AddSingleton<ILdapAuthenticator>(provider => new AdsiLdapAuthenticator(options.PasswordLogin.Ldap,
-                            directory, provider.GetRequiredService<ILogger<AdsiLdapAuthenticator>>()));
-                    }
-                }
-                else
-                {
-                    builder.Services.AddSingleton<ILdapAuthenticator>(provider => new NovellLdapAuthenticator(
-                        options.PasswordLogin.Ldap.ToConnectionSettings(), provider.GetRequiredService<ILogger<NovellLdapAuthenticator>>()));
-                }
+                    var servers = options.PasswordLogin.LdapServers.Select(server => CreateLdapAuthenticator(provider, server)).ToList();
+                    return servers.Count == 1 ? servers[0] : new ChainedLdapAuthenticator(servers);
+                });
             }
 
             builder.Services.AddScoped<PasswordLoginService>(provider => new PasswordLoginService(options,
@@ -548,7 +538,7 @@ public static class BridgeSetup
 
         if (options.UsesPasswordLogin && options.PasswordLogin.UsesLdap)
         {
-            foreach (var name in options.PasswordLogin.Ldap.IgnoredSettings())
+            foreach (var name in options.PasswordLogin.LdapServers.SelectMany(server => server.IgnoredSettings()).Distinct())
             {
                 app.Logger.LogWarning("PasswordLogin:Ldap の {Name} は、選んでいる方式（DsProvider）では使いません。", name);
             }
@@ -699,6 +689,23 @@ public static class BridgeSetup
         {
             throw new InvalidOperationException($"{purpose}の旧世代の有効期限は現行より前でなければなりません。現行と旧世代の指定が逆でないか確認してください。");
         }
+    }
+
+    // 接続先 1 つ分の LDAP の認証器。方式は接続先ごとの DsProvider で選ぶ。
+    private static ILdapAuthenticator CreateLdapAuthenticator(IServiceProvider provider, PasswordLdapOptions server)
+    {
+        if (!server.UsesAdsi)
+        {
+            return new NovellLdapAuthenticator(server.ToConnectionSettings(), provider.GetRequiredService<ILogger<NovellLdapAuthenticator>>());
+        }
+
+        // 起動時の検査で Windows 以外は拒否している。
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException("ADSI 方式は Windows 専用です。");
+        }
+
+        return new AdsiLdapAuthenticator(server, new SystemAdsiDirectory(server), provider.GetRequiredService<ILogger<AdsiLdapAuthenticator>>());
     }
 
     internal static X509Certificate2 LoadCertificate(string path, string base64, string password, string root, string purpose,
