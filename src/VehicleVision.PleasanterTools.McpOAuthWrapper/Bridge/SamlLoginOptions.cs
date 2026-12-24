@@ -10,6 +10,7 @@ public sealed partial class SamlLoginOptions
     public const string AcsPath = "/account/saml/acs";
     public const string MetadataPath = "/account/saml/metadata";
     public const string CompletePath = "/account/saml/complete";
+    public const string SloPath = "/account/saml/slo";
 
     // このラッパー（SP）の EntityID。空なら、SP のメタデータの URL（{Issuer}account/saml/metadata）を使う。IdP に登録した値と合わせる。
     public string EntityId { get; set; } = "";
@@ -58,6 +59,12 @@ public sealed partial class SamlLoginOptions
     // 世代交代の間は複数並べる（どれかで復号できればよく、SP のメタデータには全部を載せる）。
     public List<string> DecryptionCertificatePaths { get; set; } = [];
     public string DecryptionCertificatePassword { get; set; } = "";
+
+    // IdP 起点の SLO（シングルログアウト。#464）を受けるか。既定は受けない。受けると、署名した LogoutRequest の利用者の
+    // トークンと認可をすべて失効させる。応答の署名に SigningCertificatePath が要り、NameID で対応付けるため MatchAttribute は使えない。
+    public bool SingleLogout { get; set; }
+    // IdP の SLO の URL（HTTP-Redirect。応答の送り先）。IdpMetadataUrl を使わないときに指定する（使うときはメタデータから取る）。
+    public string SingleLogoutUrl { get; set; } = "";
 
     internal bool UsesMetadata => IdpMetadataUrl.Length > 0;
 
@@ -138,9 +145,34 @@ public sealed partial class SamlLoginOptions
             throw new InvalidOperationException("Saml:SignAuthnRequest を使うには Saml:SigningCertificatePath（秘密鍵付きの PFX）が必要です。");
         }
 
-        if (!SignAuthnRequest && SigningCertificatePath.Length > 0)
+        if (!SignAuthnRequest && !SingleLogout && SigningCertificatePath.Length > 0)
         {
-            throw new InvalidOperationException("Saml:SigningCertificatePath は Saml:SignAuthnRequest が true のときだけ指定してください。");
+            throw new InvalidOperationException("Saml:SigningCertificatePath は Saml:SignAuthnRequest または Saml:SingleLogout が true のときだけ指定してください。");
+        }
+
+        if (SingleLogout && SigningCertificatePath.Length == 0)
+        {
+            throw new InvalidOperationException("Saml:SingleLogout を使うには、応答の署名用の Saml:SigningCertificatePath が必要です。");
+        }
+
+        if (SingleLogout && MatchAttribute.Length > 0)
+        {
+            throw new InvalidOperationException("Saml:SingleLogout は Saml:MatchAttribute と併用できません（LogoutRequest は NameID だけを持つため）。");
+        }
+
+        if (!SingleLogout && SingleLogoutUrl.Length > 0)
+        {
+            throw new InvalidOperationException("Saml:SingleLogoutUrl は Saml:SingleLogout が true のときだけ指定してください。");
+        }
+
+        if (SingleLogout && UsesMetadata == (SingleLogoutUrl.Length > 0))
+        {
+            throw new InvalidOperationException("Saml:SingleLogout の応答の送り先は、IdpMetadataUrl を使うときはメタデータから取り（SingleLogoutUrl は指定しない）、使わないときは SingleLogoutUrl で指定してください。");
+        }
+
+        if (SingleLogoutUrl.Length > 0)
+        {
+            RequireHttpUrl(SingleLogoutUrl, allowHttp, "Saml:SingleLogoutUrl");
         }
 
         if (SigningCertificatePath.Length > 0 && !File.Exists(SigningCertificatePath))

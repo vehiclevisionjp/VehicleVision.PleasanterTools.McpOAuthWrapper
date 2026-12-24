@@ -2,7 +2,8 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
-public sealed record SamlIdpSnapshot(string SsoUrl, IReadOnlyList<X509Certificate2> Certificates, DateTime FetchedAtUtc);
+public sealed record SamlIdpSnapshot(string SsoUrl, IReadOnlyList<X509Certificate2> Certificates, DateTime FetchedAtUtc,
+    string? SingleLogoutUrl = null);
 
 /// <summary>
 /// IdP の SSO の URL と署名用の証明書。設定のファイル（静的）か、メタデータの URL（取得して自動更新）から得る。
@@ -48,7 +49,8 @@ public sealed class SamlIdpKeys : IDisposable
         }
         else
         {
-            snapshot = new SamlIdpSnapshot(options.SingleSignOnUrl, LoadFiles(options), time.GetUtcNow().UtcDateTime);
+            snapshot = new SamlIdpSnapshot(options.SingleSignOnUrl, LoadFiles(options), time.GetUtcNow().UtcDateTime,
+                options.SingleLogoutUrl.Length > 0 ? options.SingleLogoutUrl : null);
         }
     }
 
@@ -183,7 +185,19 @@ public sealed class SamlIdpKeys : IDisposable
 
                 var certificates = certificateBytes.Select(b => X509CertificateLoader.LoadCertificate(b)).ToList();
                 // 古い証明書は、検証の途中で使われているかもしれないため、Dispose せずに回収へ任せる。
-                snapshot = new SamlIdpSnapshot(sso, certificates, now);
+                var slo = options.SingleLogout ? SamlRules.ParseSingleLogoutUrl(body, options.IdpEntityId) : null;
+                if (slo is not null && (!Uri.TryCreate(slo, UriKind.Absolute, out var sloUri)
+                    || (sloUri.Scheme != "https" && !(sloUri.Scheme == "http" && sloUri.IsLoopback && IsLoopbackMetadata()))))
+                {
+                    slo = null;
+                }
+
+                if (options.SingleLogout && slo is null)
+                {
+                    logger.LogWarning("SAML の IdP のメタデータに、使える SLO の URL（HTTP-Redirect）がありません（ID {ProviderId}）。ログアウトの要求は受けますが、IdP へ応答を返せません。", providerId);
+                }
+
+                snapshot = new SamlIdpSnapshot(sso, certificates, now, slo);
 
                 logger.LogInformation("SAML の IdP のメタデータを取得しました（署名用の証明書 {Count} 件、ID {ProviderId}）。", certificates.Count, providerId);
                 return true;

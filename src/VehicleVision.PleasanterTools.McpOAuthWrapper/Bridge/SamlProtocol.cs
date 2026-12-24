@@ -32,7 +32,7 @@ internal static class SamlProtocol
             Saml2SecurityAlgorithms.RsaSha512Signature],
         AudienceRestricted = true,
         SaveBootstrapContext = false,
-        SignAuthnRequest = sp?.Signing is not null,
+        SignAuthnRequest = sp is { SignAuthnRequest: true, Signing: not null },
         SigningCertificate = sp?.Signing,
         SignatureAlgorithm = Saml2SecurityAlgorithms.RsaSha256Signature,
         DecryptionCertificates = [.. sp?.Decryption ?? []]
@@ -51,6 +51,57 @@ internal static class SamlProtocol
         var binding = new Saml2RedirectBinding { RelayState = relayState };
         binding.Bind(request);
         return (request.IdAsString, binding.RedirectLocation.AbsoluteUri);
+    }
+
+    // IdP の LogoutRequest（HTTP-Redirect または HTTP-POST。#464）を読み、署名を検証して、事実を取り出す。署名のない要求は拒否する。
+    public static (SamlLogoutFacts? Facts, string? Failure, bool SignatureFailure) ReadLogoutRequest(ITfoxtec.Identity.Saml2.Http.HttpRequest request,
+        string spEntityId, string idpEntityId, IReadOnlyList<X509Certificate2> certificates)
+    {
+        var post = request.Method == "POST";
+        if (certificates.Count == 0)
+        {
+            return (null, "有効な IdP の署名用の証明書がない", false);
+        }
+
+        // POST は、署名の検証の前に XML の解析が走るため、DTD の禁止と大きさの上限を先に確かめる。
+        // Redirect は、部品がクエリの署名を検証してから展開する。
+        if (post && SamlRules.CheckLogoutPost(request.Form["SAMLRequest"] ?? "") is { } structure)
+        {
+            return (null, structure, false);
+        }
+
+        var logout = new Saml2LogoutRequest(Configuration(spEntityId, idpEntityId, new Uri("https://invalid.example/"), certificates));
+        string? relayState;
+        try
+        {
+            Saml2Binding binding = post ? new Saml2PostBinding() : new Saml2RedirectBinding();
+            binding.Unbind(request, logout);
+            relayState = binding.RelayState;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException and not OperationCanceledException)
+        {
+            var signature = ex.GetType().Name.Contains("Signature", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("signature", StringComparison.OrdinalIgnoreCase);
+            return (null, "署名または LogoutRequest の検証に失敗（" + ex.GetType().Name + "）", signature);
+        }
+
+        var (facts, failure) = SamlRules.ReadLogout(logout.XmlDocument.OuterXml);
+        return (facts is null ? null : facts with { RelayState = relayState }, failure, false);
+    }
+
+    // 署名付きの LogoutResponse を、IdP の SLO の URL へ返す URL（HTTP-Redirect）。
+    public static string CreateLogoutResponse(string spEntityId, string idpEntityId, string sloUrl, SamlSpKeys sp, string requestId,
+        string? relayState, bool success)
+    {
+        var configuration = Configuration(spEntityId, idpEntityId, new Uri(sloUrl), [], sp);
+        configuration.SingleLogoutDestination = new Uri(sloUrl);
+        var response = new Saml2LogoutResponse(configuration)
+        {
+            InResponseTo = new Microsoft.IdentityModel.Tokens.Saml2.Saml2Id(requestId), Status = success ? Saml2StatusCodes.Success : Saml2StatusCodes.Requester
+        };
+        var binding = new Saml2RedirectBinding { RelayState = relayState };
+        binding.Bind(response);
+        return binding.RedirectLocation.AbsoluteUri;
     }
 
     // 応答を読み、署名を検証し、事実（SamlAssertionFacts）を取り出す。失敗は理由の分類（値は含めない）。

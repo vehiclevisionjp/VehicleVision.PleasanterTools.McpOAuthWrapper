@@ -26,7 +26,7 @@ public sealed partial record IdpProvider(string Id, string Protocol, string Disp
     public const string LegacySamlId = "saml";
 
     // 追加の IdP の Id に使えない名前。旧来の URL の部品（callback・acs など）と旧来の Id（oidc・saml）。
-    internal static readonly string[] ReservedIds = ["callback", "complete", "acs", "metadata", "signed-out", "remote-signout", LegacyOidcId, LegacySamlId];
+    internal static readonly string[] ReservedIds = ["callback", "complete", "acs", "metadata", "slo", "signed-out", "remote-signout", LegacyOidcId, LegacySamlId];
 
     [GeneratedRegex(@"^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$", RegexOptions.CultureInvariant)]
     internal static partial Regex IdPattern();
@@ -45,6 +45,9 @@ public sealed partial record IdpProvider(string Id, string Protocol, string Disp
     public string SamlCookieSuffix => IsLegacy ? "" : "." + Id;
     public string StartPath => IsOidc ? (IsLegacy ? "/account/oidc" : $"/account/oidc/{Id}") : (IsLegacy ? SamlLoginOptions.StartPath : $"/account/saml/{Id}");
     public string SamlAcsPath => IsLegacy ? SamlLoginOptions.AcsPath : $"/account/saml/{Id}/acs";
+    public string SamlSloPath => IsLegacy ? SamlLoginOptions.SloPath : $"/account/saml/{Id}/slo";
+    // IdP に登録する SLO の URL。
+    public string SamlSloUrl(BridgeOptions options) => new Uri(new Uri(options.Issuer), SamlSloPath.TrimStart('/')).AbsoluteUri;
     public string SamlMetadataPath => IsLegacy ? SamlLoginOptions.MetadataPath : $"/account/saml/{Id}/metadata";
 
     // IdP に登録するリダイレクト URI（サブパスでも PathBase を含む）。

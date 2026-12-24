@@ -266,7 +266,8 @@ public sealed partial class AuthorizationController
 
         var sp = HttpContext.RequestServices.GetRequiredService<SamlIdpKeyRegistry>().Get(provider.Id)!.SpKeys;
         return Content(SamlRules.BuildSpMetadata(provider.SamlSpEntityId(options), provider.SamlAcsUrl(options), sp.Signing?.RawData,
-                sp.Decryption.Select(certificate => certificate.RawData).ToList()),
+                sp.Decryption.Select(certificate => certificate.RawData).ToList(), sp.SignAuthnRequest,
+                provider.Saml!.SingleLogout ? provider.SamlSloUrl(options) : null),
             "application/samlmetadata+xml; charset=utf-8");
     }
 }
