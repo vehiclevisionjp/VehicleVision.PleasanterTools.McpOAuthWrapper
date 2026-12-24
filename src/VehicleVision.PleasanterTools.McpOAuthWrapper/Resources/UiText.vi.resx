@@ -114,4 +114,7 @@
   <data name="PasskeyLimited" xml:space="preserve"><value>Đã đạt giới hạn số lần thử. Hãy đợi 15 phút rồi thử lại.</value></data>
   <data name="MissingKeyPasskey" xml:space="preserve"><value>Đã xác nhận đăng nhập nhưng chưa cấp khóa API. Hãy cấp trong Pleasanter hoặc yêu cầu quản trị viên rồi thử lại.</value></data>
   <data name="SecurityNotePasskey" xml:space="preserve"><value>Khóa truy cập được xác minh bằng khóa công khai đã đăng ký trong Pleasanter. Wrapper không nhận mật khẩu và không lưu khóa API. Bạn có thể ngắt kết nối ứng dụng bất cứ lúc nào.</value></data>
+  <data name="SamlIdpInitiatedTitle" xml:space="preserve"><value>Hãy bắt đầu kết nối từ ứng dụng MCP</value></data>
+  <data name="SamlIdpInitiatedBody" xml:space="preserve"><value>Không chấp nhận đăng nhập được bắt đầu từ màn hình của nhà cung cấp danh tính. Bạn chưa được đăng nhập.</value></data>
+  <data name="SamlIdpInitiatedNext" xml:space="preserve"><value>Hãy bắt đầu kết nối từ một ứng dụng MCP, chẳng hạn trợ lý AI. Khi đó màn hình đăng nhập sẽ mở ra.</value></data>
 </root>

@@ -114,4 +114,7 @@
   <data name="PasskeyLimited" xml:space="preserve"><value>Too many attempts. Wait 15 minutes and try again.</value></data>
   <data name="MissingKeyPasskey" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then try again.</value></data>
   <data name="SecurityNotePasskey" xml:space="preserve"><value>Your passkey is verified with the public key registered in Pleasanter. The wrapper does not receive your password and does not store API keys. You can disconnect from the app at any time.</value></data>
+  <data name="SamlIdpInitiatedTitle" xml:space="preserve"><value>Start the connection from your MCP client</value></data>
+  <data name="SamlIdpInitiatedBody" xml:space="preserve"><value>Sign-in started from the identity provider's screen is not accepted. You have not been signed in.</value></data>
+  <data name="SamlIdpInitiatedNext" xml:space="preserve"><value>Start the connection from an MCP client, such as an AI assistant. The sign-in screen then opens.</value></data>
 </root>

@@ -114,4 +114,7 @@
   <data name="PasskeyLimited" xml:space="preserve"><value>試行回数が上限に達しました。15 分待ってから、もう一度お試しください。</value></data>
   <data name="MissingKeyPasskey" xml:space="preserve"><value>ログインは確認できましたが、API キーが未発行です。Pleasanter で発行するか管理者へ依頼し、もう一度お試しください。</value></data>
   <data name="SecurityNotePasskey" xml:space="preserve"><value>パスキーは Pleasanter に登録された公開鍵で確認します。ラッパーはパスワードを受け取らず、API キーも保存しません。アプリからいつでも接続を解除できます。</value></data>
+  <data name="SamlIdpInitiatedTitle" xml:space="preserve"><value>MCP クライアントから接続を始めてください</value></data>
+  <data name="SamlIdpInitiatedBody" xml:space="preserve"><value>IdP の画面から始めたログインは受け付けていません。ログインはされていません。</value></data>
+  <data name="SamlIdpInitiatedNext" xml:space="preserve"><value>AI アシスタントなどの MCP クライアントで接続を始めると、ログイン画面が開きます。</value></data>
 </root>

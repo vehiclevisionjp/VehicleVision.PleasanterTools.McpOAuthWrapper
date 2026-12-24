@@ -79,7 +79,7 @@ public sealed class FakeSamlIdp : IDisposable
         configuration.KeyEncryptionAlgorithm = keyEncryption ?? configuration.KeyEncryptionAlgorithm;
         var response = new Saml2AuthnResponse(configuration)
         {
-            Destination = new Uri(destination), InResponseTo = new Saml2Id(requestId), Status = Saml2StatusCodes.Success,
+            Destination = new Uri(destination), InResponseTo = requestId.Length > 0 ? new Saml2Id(requestId) : null, Status = Saml2StatusCodes.Success,
             ClaimsIdentity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, nameId), new Claim("displayName", "Test User"), .. extraClaims ?? []], "saml")
         };
         response.CreateSecurityToken(audience ?? SpEntityId);
