@@ -327,8 +327,8 @@ async function limit() {
   check('別の ID は影響を受けない', (await ok('vvlocal1', S.LOCAL_PW)).r.consent);
   for (let i = 0; i < 3; i++) { await ok('ghost-user', 'bad'); }
   check('存在しない ID も同じ上限で数える（ID の存在を区別させない）', (await ok('ghost-user', 'bad')).r.alert.includes(LIMIT));
-  // 接続元ごとの上限（12）。ここまでで 3+1+1+3+1=9 回
-  for (let i = 0; i < 5; i++) { await ok('spray' + i, 'bad'); }
+  // 接続元ごとの上限（12）。上限で拒否した試行と、成功した試行は数えない（#420）ので、ここまでで 3+3=6 回
+  for (let i = 0; i < 6; i++) { await ok('spray' + i, 'bad'); }
   check('接続元ごとの上限は ID を変えても超えられない', (await ok('vvlocal2', S.LOCAL_PW)).r.alert.includes(LIMIT));
   const logs = wrapperLogsAll();
   check('上限の発動がログに残り、パスワード・ID は含まない', logs.includes('試行回数が上限に達しました') && !logs.includes(S.LOCAL_PW) && !logs.includes('ghost-user'));
