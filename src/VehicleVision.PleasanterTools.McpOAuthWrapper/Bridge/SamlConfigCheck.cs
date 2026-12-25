@@ -10,7 +10,7 @@ public static class SamlConfigCheck
 {
     private static readonly string[] TopKeys = ["EntityId", "IdpEntityId", "SingleSignOnUrl", "SigningCertificatePaths", "IdpMetadataUrl", "MatchAttribute",
         "Match", "UserMappings", "AttributeAccess", "DisplayName", "ClockSkewSeconds", "TimeoutSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes", "CaCertificatePath", "ForceReauthentication", "RequireRecentAuthentication", "ShowGuideForUnsolicitedResponse",
-        "SignAuthnRequest", "SigningCertificatePath", "SigningCertificatePassword", "DecryptionCertificatePaths", "DecryptionCertificatePassword"];
+        "SingleLogout", "SingleLogoutUrl", "SignAuthnRequest", "SigningCertificatePath", "SigningCertificatePassword", "DecryptionCertificatePaths", "DecryptionCertificatePassword"];
     private static readonly string[] MatchKeys = ["Column", "CaseInsensitive", "StripEmailDomain", "ValuePrefix", "AllowSharedColumn"];
     private static readonly string[] IntKeys = ["ClockSkewSeconds", "TimeoutSeconds", "AutomaticRefreshMinutes", "MinimumRefreshMinutes"];
 
@@ -51,7 +51,8 @@ public static class SamlConfigCheck
                 }
             }
             else if ((child.Key.Equals("ForceReauthentication", StringComparison.OrdinalIgnoreCase) || child.Key.Equals("RequireRecentAuthentication", StringComparison.OrdinalIgnoreCase)
-                || child.Key.Equals("SignAuthnRequest", StringComparison.OrdinalIgnoreCase) || child.Key.Equals("ShowGuideForUnsolicitedResponse", StringComparison.OrdinalIgnoreCase))
+                || child.Key.Equals("SignAuthnRequest", StringComparison.OrdinalIgnoreCase) || child.Key.Equals("ShowGuideForUnsolicitedResponse", StringComparison.OrdinalIgnoreCase)
+                || child.Key.Equals("SingleLogout", StringComparison.OrdinalIgnoreCase))
                 && !bool.TryParse(child.Value, out _))
             {
                 problems.Add($"{label}:{child.Key} が true または false ではありません。");

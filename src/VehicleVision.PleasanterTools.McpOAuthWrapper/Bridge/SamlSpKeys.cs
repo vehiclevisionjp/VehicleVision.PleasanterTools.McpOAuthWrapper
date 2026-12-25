@@ -6,6 +6,8 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 internal sealed class SamlSpKeys : IDisposable
 {
     public X509Certificate2? Signing { get; private init; }
+    // 署名用の鍵があっても、AuthnRequest に署名するのは設定で有効にしたときだけ（SLO の応答だけに使う構成がある）。
+    public bool SignAuthnRequest { get; private init; }
     public IReadOnlyList<X509Certificate2> Decryption { get; private init; } = [];
 
     // 読み込みの失敗の理由（パスワード・ファイルの中身）は、例外にもログにも含めない。
@@ -28,7 +30,7 @@ internal sealed class SamlSpKeys : IDisposable
                 decryption.Add(certificate);
             }
 
-            return new SamlSpKeys { Signing = signing, Decryption = decryption };
+            return new SamlSpKeys { Signing = signing, Decryption = decryption, SignAuthnRequest = options.SignAuthnRequest };
         }
         catch
         {

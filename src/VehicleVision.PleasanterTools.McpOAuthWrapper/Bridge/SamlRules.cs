@@ -27,6 +27,9 @@ public sealed record SamlAssertionFacts(
 public sealed record SamlExpectation(string IdpEntityId, string SpEntityId, string AcsUrl, string RequestId, TimeSpan ClockSkew,
     bool RequireRecentAuthentication = false, DateTime? RequestIssuedUtc = null);
 
+// 署名を検証した LogoutRequest（#464）の事実。時刻は UTC。
+public sealed record SamlLogoutFacts(string Id, string? Destination, DateTime IssueInstant, DateTime? NotOnOrAfter, string NameId, string? RelayState = null);
+
 public static class SamlRules
 {
     public const string SuccessStatus = "urn:oasis:names:tc:SAML:2.0:status:Success";
@@ -317,6 +320,142 @@ public static class SamlRules
             : "復号した後のアサーションがちょうど 1 つではない";
     }
 
+    // LogoutRequest を受け付ける新しさ（IssueInstant からの経過）。これより古い要求は拒否する。
+    public static readonly TimeSpan LogoutRequestMaxAge = TimeSpan.FromMinutes(5);
+
+    private static XDocument? Parse(string xml)
+    {
+        try
+        {
+            using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 100_000
+            });
+            return XDocument.Load(reader, LoadOptions.None);
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+    }
+
+    // POST の LogoutRequest の、署名の検証の前の確認。署名はルートの直下の 1 つだけ（署名の巻き付けの入口を塞ぐ）。
+    public static string? CheckLogoutPost(string encoded)
+    {
+        string xml;
+        try
+        {
+            xml = new System.Text.UTF8Encoding(false, true).GetString(Convert.FromBase64String(encoded));
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException)
+        {
+            return "要求が Base64 の XML ではない";
+        }
+
+        XNamespace ds = "http://www.w3.org/2000/09/xmldsig#";
+        var document = Parse(xml);
+        if (document?.Root is null)
+        {
+            return "XML として読めない（DTD の禁止を含む）";
+        }
+
+        return document.Descendants(ds + "Signature").Count() == 1 && document.Root.Elements(ds + "Signature").Count() == 1
+            ? null
+            : "署名がルートの直下にちょうど 1 つではない";
+    }
+
+    // 署名を検証した後の LogoutRequest から、事実を取り出す。
+    public static (SamlLogoutFacts? Facts, string? Failure) ReadLogout(string xml)
+    {
+        XNamespace samlp = "urn:oasis:names:tc:SAML:2.0:protocol";
+        XNamespace saml = "urn:oasis:names:tc:SAML:2.0:assertion";
+        var root = Parse(xml)?.Root;
+        if (root?.Name != samlp + "LogoutRequest")
+        {
+            return (null, "ルート要素が LogoutRequest ではない");
+        }
+
+        var names = root.Elements(saml + "NameID").ToList();
+        if (names.Count != 1 || names[0].Value.Length == 0 || root.Elements(saml + "EncryptedID").Any())
+        {
+            return (null, "NameID がちょうど 1 つではない（暗号化した識別子は扱わない）");
+        }
+
+        var id = (string?)root.Attribute("ID");
+        if (string.IsNullOrEmpty(id) || id.Length > 256)
+        {
+            return (null, "要求の ID がない、または長すぎる");
+        }
+
+        if (!TryUtc((string?)root.Attribute("IssueInstant"), out var issued))
+        {
+            return (null, "IssueInstant がない、または読めない");
+        }
+
+        var expiresValue = (string?)root.Attribute("NotOnOrAfter");
+        DateTime? expires = null;
+        if (expiresValue is not null)
+        {
+            if (!TryUtc(expiresValue, out var parsed))
+            {
+                return (null, "NotOnOrAfter が読めない");
+            }
+
+            expires = parsed;
+        }
+
+        return (new SamlLogoutFacts(id, (string?)root.Attribute("Destination"), issued, expires, names[0].Value), null);
+    }
+
+    private static bool TryUtc(string? value, out DateTime utc)
+    {
+        var parsed = DateTimeOffset.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var result);
+        utc = result.UtcDateTime;
+        return parsed;
+    }
+
+    // LogoutRequest の宛先と新しさ。問題がなければ null。
+    public static string? CheckLogout(SamlLogoutFacts facts, string sloUrl, TimeSpan clockSkew, DateTime nowUtc)
+    {
+        if (facts.Destination != sloUrl)
+        {
+            return "宛先（Destination）が SLO の URL と違う";
+        }
+
+        if (facts.IssueInstant > nowUtc + clockSkew || nowUtc >= facts.IssueInstant + LogoutRequestMaxAge + clockSkew)
+        {
+            return "発行時刻（IssueInstant）が古い、または未来";
+        }
+
+        return facts.NotOnOrAfter is { } expires && nowUtc >= expires + clockSkew ? "要求の有効期限が切れている" : null;
+    }
+
+    // IdP のメタデータから、SLO の応答の送り先（HTTP-Redirect の ResponseLocation、なければ Location）。なければ null。
+    public static string? ParseSingleLogoutUrl(string xml, string expectedEntityId)
+    {
+        XDocument document;
+        try
+        {
+            using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 4_000_000
+            });
+            document = XDocument.Load(reader, LoadOptions.None);
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+
+        XNamespace md = "urn:oasis:names:tc:SAML:2.0:metadata";
+        var service = document.Descendants(md + "EntityDescriptor").FirstOrDefault(e => (string?)e.Attribute("entityID") == expectedEntityId)?
+            .Elements(md + "IDPSSODescriptor").FirstOrDefault()?.Elements(md + "SingleLogoutService")
+            .FirstOrDefault(s => (string?)s.Attribute("Binding") == "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect");
+        var url = (string?)service?.Attribute("ResponseLocation") ?? (string?)service?.Attribute("Location");
+        return string.IsNullOrWhiteSpace(url) ? null : url;
+    }
+
     // IdP のメタデータから、SSO の URL（HTTP-Redirect）と署名用の証明書（DER）を取り出す。EntityID が違うメタデータは受け付けない。
     public static (string? SsoUrl, IReadOnlyList<byte[]> Certificates, string? Failure) ParseMetadata(string xml, string expectedEntityId)
     {
@@ -379,7 +518,8 @@ public static class SamlRules
     }
 
     // この SP のメタデータ。アサーションの署名を要求する。AuthnRequest の署名用と、復号用の公開証明書があれば載せる（#463）。
-    public static string BuildSpMetadata(string entityId, string acsUrl, byte[]? signingCertificate = null, IReadOnlyList<byte[]>? encryptionCertificates = null)
+    public static string BuildSpMetadata(string entityId, string acsUrl, byte[]? signingCertificate = null, IReadOnlyList<byte[]>? encryptionCertificates = null,
+        bool signsAuthnRequest = false, string? sloUrl = null)
     {
         XNamespace md = "urn:oasis:names:tc:SAML:2.0:metadata";
         XNamespace ds = "http://www.w3.org/2000/09/xmldsig#";
@@ -387,10 +527,12 @@ public static class SamlRules
             new XElement(ds + "KeyInfo", new XElement(ds + "X509Data", new XElement(ds + "X509Certificate", Convert.ToBase64String(certificate)))));
         return new XElement(md + "EntityDescriptor", new XAttribute("entityID", entityId),
             new XElement(md + "SPSSODescriptor",
-                new XAttribute("AuthnRequestsSigned", signingCertificate is null ? "false" : "true"), new XAttribute("WantAssertionsSigned", "true"),
+                new XAttribute("AuthnRequestsSigned", signsAuthnRequest ? "true" : "false"), new XAttribute("WantAssertionsSigned", "true"),
                 new XAttribute("protocolSupportEnumeration", "urn:oasis:names:tc:SAML:2.0:protocol"),
                 signingCertificate is null ? null : Key("signing", signingCertificate),
                 (encryptionCertificates ?? []).Select(certificate => Key("encryption", certificate)),
+                sloUrl is null ? null : new[] { "HTTP-Redirect", "HTTP-POST" }.Select(binding => new XElement(md + "SingleLogoutService",
+                    new XAttribute("Binding", "urn:oasis:names:tc:SAML:2.0:bindings:" + binding), new XAttribute("Location", sloUrl))),
                 new XElement(md + "AssertionConsumerService", new XAttribute("Binding", "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"),
                     new XAttribute("Location", acsUrl), new XAttribute("index", "0"), new XAttribute("isDefault", "true"))))
             .ToString(SaveOptions.DisableFormatting);
