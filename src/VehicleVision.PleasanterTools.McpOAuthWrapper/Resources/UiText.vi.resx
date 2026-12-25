@@ -94,10 +94,27 @@
   <data name="TotpUnavailable" xml:space="preserve"><value>Hiện chưa thể xác minh mã. Hãy nhờ quản trị viên kiểm tra cài đặt.</value></data>
   <data name="SecurityNoteTotp" xml:space="preserve"><value>Trình bao bọc chỉ đối chiếu mã với ứng dụng xác thực đã đăng ký trong Pleasanter. Nó không lưu khóa bí mật, mã hay khóa API. Bạn có thể ngắt kết nối với ứng dụng bất cứ lúc nào.</value></data>
   <data name="SecurityNoteTotpPassword" xml:space="preserve"><value>Trình bao bọc chỉ đối chiếu mã với ứng dụng xác thực đã đăng ký trong Pleasanter. Nó không lưu khóa bí mật, mã, mật khẩu hay khóa API. Bạn có thể ngắt kết nối với ứng dụng bất cứ lúc nào.</value></data>
+  <data name="SecurityNoteTotpWindows" xml:space="preserve"><value>Trình bao bọc chỉ đối chiếu mã với ứng dụng xác thực đã đăng ký trong Pleasanter. Nó không lưu khóa bí mật hay mã, và không bao giờ nhận mật khẩu Windows của bạn.</value></data>
   <data name="StepLoginSaml" xml:space="preserve"><value>Đăng nhập bằng tài khoản tổ chức (SAML)</value></data>
   <data name="LoginWithSaml" xml:space="preserve"><value>Đăng nhập bằng tài khoản tổ chức (SAML)</value></data>
   <data name="SamlFailed" xml:space="preserve"><value>Không thể xác nhận đăng nhập. Hãy thử lại hoặc nhờ quản trị viên kiểm tra cấu hình SAML và việc đăng ký người dùng trong Pleasanter.</value></data>
   <data name="MissingKeySaml" xml:space="preserve"><value>Bạn đã đăng nhập nhưng chưa có khóa API nào được cấp. Hãy cấp trong Pleasanter hoặc nhờ quản trị viên, rồi đăng nhập lại.</value></data>
   <data name="SecurityNoteSaml" xml:space="preserve"><value>Tài khoản của tổ chức được nhà cung cấp danh tính xác minh bằng SAML. Wrapper không nhận mật khẩu và không lưu khóa API. Bạn có thể ngắt kết nối từ ứng dụng bất cứ lúc nào.</value></data>
   <data name="SamlUnavailable" xml:space="preserve"><value>Không thể kết nối đến dịch vụ đăng nhập. Hãy thử lại sau hoặc liên hệ quản trị viên.</value></data>
+  <data name="McpGuideTitle" xml:space="preserve"><value>Đây là điểm kết nối MCP</value></data>
+  <data name="McpGuideBody" xml:space="preserve"><value>Địa chỉ này dành cho các ứng dụng MCP như trợ lý AI. Bạn không thể thao tác khi mở bằng trình duyệt.</value></data>
+  <data name="McpGuideRegister" xml:space="preserve"><value>Hãy đăng ký địa chỉ của trang này vào ứng dụng MCP của bạn.</value></data>
+  <data name="LoginWithPasskey" xml:space="preserve"><value>Đăng nhập bằng khóa truy cập</value></data>
+  <data name="StepLoginPasskey" xml:space="preserve"><value>Đăng nhập bằng khóa truy cập</value></data>
+  <data name="PasskeyHelp" xml:space="preserve"><value>Sử dụng khóa truy cập đã đăng ký trong Pleasanter và xác minh danh tính trên thiết bị của bạn.</value></data>
+  <data name="PasskeyUse" xml:space="preserve"><value>Dùng khóa truy cập</value></data>
+  <data name="PasskeyBrowserFailed" xml:space="preserve"><value>Không thể dùng khóa truy cập trên trình duyệt này. Hãy thử lại hoặc dùng cách đăng nhập khác.</value></data>
+  <data name="PasskeyFailed" xml:space="preserve"><value>Không thể xác nhận khóa truy cập. Hãy thử lại.</value></data>
+  <data name="PasskeyUnavailable" xml:space="preserve"><value>Hiện không thể đăng nhập bằng khóa truy cập. Hãy liên hệ quản trị viên.</value></data>
+  <data name="PasskeyLimited" xml:space="preserve"><value>Đã đạt giới hạn số lần thử. Hãy đợi 15 phút rồi thử lại.</value></data>
+  <data name="MissingKeyPasskey" xml:space="preserve"><value>Đã xác nhận đăng nhập nhưng chưa cấp khóa API. Hãy cấp trong Pleasanter hoặc yêu cầu quản trị viên rồi thử lại.</value></data>
+  <data name="SecurityNotePasskey" xml:space="preserve"><value>Khóa truy cập được xác minh bằng khóa công khai đã đăng ký trong Pleasanter. Wrapper không nhận mật khẩu và không lưu khóa API. Bạn có thể ngắt kết nối ứng dụng bất cứ lúc nào.</value></data>
+  <data name="SamlIdpInitiatedTitle" xml:space="preserve"><value>Hãy bắt đầu kết nối từ ứng dụng MCP</value></data>
+  <data name="SamlIdpInitiatedBody" xml:space="preserve"><value>Không chấp nhận đăng nhập được bắt đầu từ màn hình của nhà cung cấp danh tính. Bạn chưa được đăng nhập.</value></data>
+  <data name="SamlIdpInitiatedNext" xml:space="preserve"><value>Hãy bắt đầu kết nối từ một ứng dụng MCP, chẳng hạn trợ lý AI. Khi đó màn hình đăng nhập sẽ mở ra.</value></data>
 </root>

@@ -9,11 +9,23 @@ public interface IPleasanterIdentityStore
     // DB が返した行も、取得後に C# 側で確かめ直す（caseInsensitive が true なら OrdinalIgnoreCase、false なら Ordinal の完全一致）。
     // DB の照合順序が同一視する別の綴り（アクセント・末尾の空白など）の行は、一致から外す。確かめ直した後に 2 件以上残れば曖昧として null。
     Task<IdentityRow?> FindAsync(int tenantId, string column, string value, bool caseInsensitive, CancellationToken cancellationToken);
+
+    // FindAsync と同じ照合で、一致した行を 2 件まで返す。0 件と曖昧を区別する必要がある呼び出し（#461）が使う。
+    Task<IReadOnlyList<IdentityRow>> FindMatchesAsync(int tenantId, string column, string value, bool caseInsensitive, CancellationToken cancellationToken);
+
+    // 対応表（UserMappings。#430）の UserId の行を返す。テナントに無ければ null。
+    Task<IdentityRow?> FindByUserIdAsync(int tenantId, int userId, CancellationToken cancellationToken);
 }
 
 public sealed class PleasanterIdentityStore(IPleasanterConnectionFactory factory, RdsOptions options) : IPleasanterIdentityStore
 {
     public async Task<IdentityRow?> FindAsync(int tenantId, string column, string value, bool caseInsensitive, CancellationToken cancellationToken)
+    {
+        var rows = await FindMatchesAsync(tenantId, column, value, caseInsensitive, cancellationToken);
+        return rows.Count == 1 ? rows[0] : null;
+    }
+
+    public async Task<IReadOnlyList<IdentityRow>> FindMatchesAsync(int tenantId, string column, string value, bool caseInsensitive, CancellationToken cancellationToken)
     {
         // 識別子は固定の 2 つだけを許す。入力は必ずパラメーター。SELECT だけを実行する。
         if (column is not (IdpMatchOptions.LoginIdColumn or IdpMatchOptions.ScimExternalIdColumn))
@@ -21,12 +33,6 @@ public sealed class PleasanterIdentityStore(IPleasanterConnectionFactory factory
             throw new ArgumentException("対応していない列です。", nameof(column));
         }
 
-        string Quote(string identifier) => options.Dbms.ToLowerInvariant() switch
-        {
-            "sqlserver" => $"[{identifier}]",
-            "mysql" => $"`{identifier}`",
-            _ => $"\"{identifier}\""
-        };
         await using var connection = factory.Create();
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
@@ -38,7 +44,7 @@ public sealed class PleasanterIdentityStore(IPleasanterConnectionFactory factory
         var input = command.CreateParameter(); input.ParameterName = "@value"; input.Value = value;
         command.Parameters.Add(tenant); command.Parameters.Add(input);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        IdentityRow? found = null;
+        var found = new List<IdentityRow>();
         while (await reader.ReadAsync(cancellationToken))
         {
             // DB の照合順序は、アクセント・末尾の空白・全角半角などの違いを同一視することがある。
@@ -50,15 +56,39 @@ public sealed class PleasanterIdentityStore(IPleasanterConnectionFactory factory
                 continue;
             }
 
-            if (found is not null)
+            found.Add(new IdentityRow(Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)), reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3)));
+            if (found.Count > 1)
             {
-                return null;
+                break;
             }
-
-            found = new IdentityRow(Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)), reader.GetString(2),
-                reader.IsDBNull(3) ? null : reader.GetString(3));
         }
 
         return found;
     }
+
+    public async Task<IdentityRow?> FindByUserIdAsync(int tenantId, int userId, CancellationToken cancellationToken)
+    {
+        await using var connection = factory.Create();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT {Quote("TenantId")}, {Quote("UserId")}, {Quote("LoginId")}, {Quote("UserSettings")} FROM {Quote("Users")} "
+            + $"WHERE {Quote("TenantId")} = @tenant AND {Quote("UserId")} = @user";
+        command.CommandTimeout = options.SqlCommandTimeOut;
+        var tenant = command.CreateParameter(); tenant.ParameterName = "@tenant"; tenant.Value = tenantId;
+        var user = command.CreateParameter(); user.ParameterName = "@user"; user.Value = userId;
+        command.Parameters.Add(tenant); command.Parameters.Add(user);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken)
+            ? new IdentityRow(Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)), reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3))
+            : null;
+    }
+
+    private string Quote(string identifier) => options.Dbms.ToLowerInvariant() switch
+    {
+        "sqlserver" => $"[{identifier}]",
+        "mysql" => $"`{identifier}`",
+        _ => $"\"{identifier}\""
+    };
 }

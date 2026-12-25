@@ -10,6 +10,8 @@
     <title>@Text["Title"] | Pleasanter</title>
     <link rel="icon" href="~/account/assets/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="~/account/assets/favicon.ico" sizes="any">
+    <link rel="icon" href="~/account/assets/biikurun-icon-32.png" type="image/png" sizes="32x32">
+    <link rel="apple-touch-icon" href="~/account/assets/biikurun-icon-180.png">
     <link rel="preload" href="~/account/assets/fonts/ZenKakuGothicNew-Regular.latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="~/account/assets/fonts/ZenKakuGothicNew-Regular.kana.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="~/account/assets/app-fonts.css" asp-append-version="true">
@@ -54,7 +56,7 @@
             </form>
         </section>
     </div>
-    <footer class="footer">@Text[Model.IdPassLogin ? "SecurityNoteTotpPassword" : "SecurityNoteTotp"]</footer>
+    <footer class="footer">@Text[Model.SecurityNoteKey]</footer>
 </main>
 </body>
 </html>

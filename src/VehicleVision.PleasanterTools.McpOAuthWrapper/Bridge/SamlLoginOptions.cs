@@ -26,6 +26,8 @@ public sealed partial class SamlLoginOptions
     // 空なら NameID。属性の名前（Attribute の Name）を指定すると、その属性を使う。1 つだけ、重複なく含まれることを要求する。
     public string MatchAttribute { get; set; } = "";
     public IdpMatchOptions Match { get; set; } = new();
+    // IdP の識別子（NameID または MatchAttribute の値）から Users の UserId への対応表（#430）。扱いは Oidc:UserMappings と同じ。
+    public Dictionary<string, int> UserMappings { get; set; } = new(StringComparer.Ordinal);
     // アサーションの属性による許可・拒否（#242）。この IdP の規則だけが、この IdP の応答に当たる。既定は規則なし（現状と同じ）。
     public IdpAttributeAccessOptions AttributeAccess { get; set; } = new();
     // ログイン画面のボタンに出す名前。空なら既定の文言。
@@ -46,6 +48,20 @@ public sealed partial class SamlLoginOptions
     // （古い認証をそのまま返す IdP を拒否する。#332）。ForceReauthentication が true であることが前提。既定は無効（検証しない）。
     // 実在の IdP が ForceAuthn をどう扱うかは未確認のため、IdP が ForceAuthn を無視する場合は、有効にするとログインできなくなる。
     public bool RequireRecentAuthentication { get; set; }
+
+    // true なら、IdP の画面から直接始まった応答（InResponseTo の無い Response。IdP 起点）へ、「MCP クライアントから接続を始める」案内ページを返す（#465）。
+    // ログイン・セッション作成・トークン発行はしない。既定は無効（従来どおりの拒否の応答）。
+    public bool ShowGuideForUnsolicitedResponse { get; set; }
+
+    // AuthnRequest に署名するか（#463）。既定は署名しない。true にするときは SigningCertificatePath（この製品の秘密鍵付きの PFX）が要る。
+    public bool SignAuthnRequest { get; set; }
+    public string SigningCertificatePath { get; set; } = "";
+    // PFX のパスワードは設定ファイルに書かず、環境変数 MCP_GENERAL_Saml__SigningCertificatePassword で渡す。
+    public string SigningCertificatePassword { get; set; } = "";
+    // 暗号化アサーションの復号用の秘密鍵（PFX。#463）。指定したときだけ暗号化アサーションを受け付ける。既定は空（受け付けない）。
+    // 世代交代の間は複数並べる（どれかで復号できればよく、SP のメタデータには全部を載せる）。
+    public List<string> DecryptionCertificatePaths { get; set; } = [];
+    public string DecryptionCertificatePassword { get; set; } = "";
 
     internal bool UsesMetadata => IdpMetadataUrl.Length > 0;
 
@@ -121,7 +137,28 @@ public sealed partial class SamlLoginOptions
             throw new InvalidOperationException("Saml:RequireRecentAuthentication を使うには Saml:ForceReauthentication を true にしてください（ForceAuthn を送らないと、IdP は正当に既存のセッションを再利用するため、常に拒否されます）。");
         }
 
+        if (SignAuthnRequest && SigningCertificatePath.Length == 0)
+        {
+            throw new InvalidOperationException("Saml:SignAuthnRequest を使うには Saml:SigningCertificatePath（秘密鍵付きの PFX）が必要です。");
+        }
+
+        if (!SignAuthnRequest && SigningCertificatePath.Length > 0)
+        {
+            throw new InvalidOperationException("Saml:SigningCertificatePath は Saml:SignAuthnRequest が true のときだけ指定してください。");
+        }
+
+        if (SigningCertificatePath.Length > 0 && !File.Exists(SigningCertificatePath))
+        {
+            throw new InvalidOperationException("Saml:SigningCertificatePath のファイルが見つかりません。");
+        }
+
+        if (DecryptionCertificatePaths.Count > 5 || DecryptionCertificatePaths.Any(path => string.IsNullOrWhiteSpace(path) || !File.Exists(path)))
+        {
+            throw new InvalidOperationException("Saml:DecryptionCertificatePaths には、存在する PFX のファイルを 5 個まで指定してください。");
+        }
+
         Match.Validate("Saml:Match");
+        IdpMatchOptions.ValidateMappings("Saml", UserMappings, Match);
         AttributeAccess.Validate("Saml:AttributeAccess", AttributeName(), null);
     }
 

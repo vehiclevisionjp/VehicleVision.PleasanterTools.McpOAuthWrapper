@@ -8,7 +8,8 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 /// </summary>
 public static class WindowsLoginConfigCheck
 {
-    private static readonly string[] Keys = ["DisplayName", "Provider", "LoginIdFormat", "AllowedDomains", "CaseInsensitive"];
+    private static readonly string[] Keys = ["DisplayName", "Provider", "LoginIdFormat", "AllowedDomains", "CaseInsensitive", "LoginIdAliases", "Totp"];
+    private static readonly string[] TotpKeys = ["Enabled", "AllowUnregistered"];
 
     public static void Validate(IConfiguration general)
     {
@@ -18,6 +19,41 @@ public static class WindowsLoginConfigCheck
             if (!Keys.Contains(child.Key, StringComparer.OrdinalIgnoreCase))
             {
                 problems.Add($"Windows:{child.Key} は未知の項目です。");
+            }
+            else if (child.Key.Equals("Totp", StringComparison.OrdinalIgnoreCase))
+            {
+                if (child.Value is { Length: > 0 })
+                {
+                    problems.Add("Windows:Totp はオブジェクトで指定してください。");
+                }
+
+                foreach (var item in child.GetChildren())
+                {
+                    if (!TotpKeys.Contains(item.Key, StringComparer.OrdinalIgnoreCase))
+                    {
+                        problems.Add($"Windows:Totp:{item.Key} は未知の項目です。");
+                    }
+                    else if (!bool.TryParse(item.Value, out _))
+                    {
+                        problems.Add($"Windows:Totp:{item.Key} が true または false ではありません。");
+                    }
+                }
+            }
+            else if (child.Key.Equals("LoginIdAliases", StringComparison.OrdinalIgnoreCase))
+            {
+                if (child.Value is { Length: > 0 })
+                {
+                    problems.Add("Windows:LoginIdAliases はオブジェクトで指定してください。");
+                }
+
+                foreach (var item in child.GetChildren())
+                {
+                    // 値は配列だけ。単一の値は設定の結合が黙って捨てるため、起動を止める。
+                    if (item.Value is { Length: > 0 } || !item.GetChildren().All(entry => int.TryParse(entry.Key, out var index) && index >= 0 && !entry.GetChildren().Any()))
+                    {
+                        problems.Add("Windows:LoginIdAliases の値は文字列の配列で指定してください。");
+                    }
+                }
             }
             else if (child.Key.Equals("CaseInsensitive", StringComparison.OrdinalIgnoreCase) && !bool.TryParse(child.Value, out _))
             {

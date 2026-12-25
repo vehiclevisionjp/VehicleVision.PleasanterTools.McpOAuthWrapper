@@ -161,6 +161,7 @@ function Set-WrapperConfig([string]$issuer, [string[]]$trustedProxies) {
         Enabled = $true; Issuer = $issuer; AllowDevelopmentHttp = $true; AllowIssuerSubPath = $true
         StateStore = 'Sqlite'; StateDirectory = $script:stateDir
         LoginModes = @('Windows'); Windows = @{ Provider = 'Auto' }
+        PleasanterUrl = "http://127.0.0.1:$backendPort/"
         Clients = @(@{ ClientId = 'test-client'; DisplayName = 'CI'; RedirectUris = @('http://127.0.0.1:9/cb') })
     }
     if ($trustedProxies.Count -gt 0) { $general.TrustedProxyAddresses = $trustedProxies }
@@ -300,6 +301,9 @@ CREATE SCHEMA "Implem.Pleasanter";
 CREATE TABLE "Implem.Pleasanter"."Users" ("TenantId" int NOT NULL, "UserId" int NOT NULL, "LoginId" varchar(256) NOT NULL, "ApiKey" varchar(256) NULL,
   "Disabled" boolean NOT NULL, "Lockout" boolean NOT NULL, "LoginExpirationLimit" timestamp NULL, "LoginExpirationPeriod" int NOT NULL, "LastLoginTime" timestamp NULL,
   "UserSettings" text NULL);
+CREATE TABLE "Implem.Pleasanter"."Tenants" ("TenantId" int NOT NULL, "ContractSettings" text NULL);
+INSERT INTO "Implem.Pleasanter"."Tenants" VALUES (1, NULL);
+GRANT SELECT ("TenantId", "ContractSettings") ON "Implem.Pleasanter"."Tenants" TO mcp_reader;
 INSERT INTO "Implem.Pleasanter"."Users" ($columns) VALUES (1, 101, '$computer\$($okAccount.Name)', '$($okAccount.ApiKey)', false, false, NULL, 30, NULL);
 GRANT USAGE ON SCHEMA "Implem.Pleasanter" TO mcp_reader;
 GRANT SELECT ($readColumns) ON "Implem.Pleasanter"."Users" TO mcp_reader;
@@ -344,13 +348,18 @@ GRANT SELECT ($readColumns) ON "Implem.Pleasanter"."Users" TO mcp_reader;
     Invoke-Native icacls.exe @($work, '/grant', "IIS AppPool\${wrapperPool}:(OI)(CI)RX", "IIS AppPool\${parentPool}:(OI)(CI)RX", "IIS AppPool\${frontPool}:(OI)(CI)RX", '/T', '/C', '/Q')
     Invoke-Native icacls.exe @($script:stateDir, '/grant', "IIS AppPool\${wrapperPool}:(OI)(CI)M", '/T', '/C', '/Q')
 
+    # 簡易バックエンド（node。リポジトリの依存は使わない）
+    $backend = Start-Process node -ArgumentList @((Join-Path $PSScriptRoot 'backend.cjs'), "$backendPort") -PassThru -NoNewWindow
+    if (-not (Wait-Url "http://127.0.0.1:$backendPort/health" 30)) { throw '簡易バックエンドが起動しませんでした。' }
+
     # --- 1. サブアプリへの配置（直接）---
     Write-Host '== IIS のサブアプリ（直接）=='
     $directIssuer = "http://localhost:$sitePort/wrapper/"
     Set-WrapperConfig $directIssuer @()
     # Windows 認証の設定は applicationHost.config に書く（web.config からは既定でロックされている）。
     # 匿名認証は有効のまま、アプリ（/wrapper）で Windows 認証も有効にする。アプリが return で Challenge（401）を返したときに、IIS が Negotiate／NTLM で認証する。
-    # （return の URL だけに匿名無効・Windows 有効の場所指定を掛ける構成は、この環境では認証後に IIS が 404（Win32=2）を返し、アプリへ届かなかった。導入手順の記述と合わせて #372 に記録。）
+    # パス（return など）ごとの location は使わない。発行した web.config は handlers を location path="." inheritInChildApplications="false" の中に置くため、
+    # その下のパスに location を作ると aspNetCore のハンドラーが引き継がれず、IIS の静的ファイルが 404（Win32=2）を返す（#383）。
     $appPath = "$siteName/wrapper"
     Invoke-Appcmd @('set', 'config', $appPath, '-section:system.webServer/security/authentication/windowsAuthentication', '/enabled:true', '/commit:apphost')
 
@@ -392,15 +401,31 @@ GRANT SELECT ($readColumns) ON "Implem.Pleasanter"."Users" TO mcp_reader;
     Check '資格情報のない /connect/token には IIS の Negotiate の挑戦が掛からない' `
     ($token.StatusCode -lt 500 -and (Get-HeaderText $token 'WWW-Authenticate') -notmatch 'Negotiate|NTLM') "status=$($token.StatusCode)"
 
+    # アプリ全体で Windows 認証を有効にしても、Bearer の MCP は影響を受けないことを、実際に発行したトークンで確かめる（#383）。
+    $env:WINLOGIN_USER = "$computer\$($accounts['ok'].Name)"
+    $env:WINLOGIN_PASSWORD = $accounts['ok'].Phrase
+    try {
+        $r = & (Join-Path $repoRoot '_development/tests/windows-login/drive.ps1') -Mode user -Base "http://localhost:$sitePort" -PathBase '/wrapper' -PassThru -Approve -Language en
+    } finally {
+        Remove-Item Env:WINLOGIN_USER, Env:WINLOGIN_PASSWORD -ErrorAction SilentlyContinue
+    }
+    if ($r.AccessToken) { Write-Host "::add-mask::$($r.AccessToken)" }
+    $mcpHeaders = @{ Authorization = "Bearer $($r.AccessToken)"; Accept = 'application/json, text/event-stream' }
+    $response = Invoke-WebRequest "http://localhost:$sitePort/wrapper/mcp" -Method POST -Headers $mcpHeaders -ContentType 'application/json' `
+        -Body '{"jsonrpc":"2.0","id":1,"method":"ping"}' -SkipHttpErrorCheck -TimeoutSec 30
+    Check '匿名と Windows 認証が有効でも、Bearer 付きの /mcp は上流（簡易バックエンド）へ中継される' `
+    ($r.AccessToken -and $response.StatusCode -eq 200 -and "$($response.Content)".Contains('"backend":true')) "token=$([bool]$r.AccessToken) status=$($response.StatusCode)"
+
+    $response = Invoke-WebRequest "http://localhost:$sitePort/wrapper/mcp" -Method POST -Headers @{ Authorization = 'Bearer invalid' } -ContentType 'application/json' `
+        -Body '{}' -SkipHttpErrorCheck -TimeoutSec 30
+    Check '無効な Bearer の /mcp は 401 で、先頭の挑戦は Bearer（resource_metadata 付き）' `
+    ($response.StatusCode -eq 401 -and (Get-HeaderText $response 'WWW-Authenticate') -match '^Bearer .*resource_metadata=') "status=$($response.StatusCode) auth=$(Get-HeaderText $response 'WWW-Authenticate')"
+
     # --- 3. URL Rewrite + ARR（別のサイトで、/wrapper/* をラッパーへ、/mcp などをバックエンドへ）---
     Write-Host '== URL Rewrite + ARR =='
     Install-Msi $downloads.UrlRewrite
     Install-Msi $downloads.Arr
     Invoke-Native iisreset.exe @('/restart')
-
-    # 簡易バックエンド（node。リポジトリの依存は使わない）
-    $backend = Start-Process node -ArgumentList @((Join-Path $PSScriptRoot 'backend.cjs'), "$backendPort") -PassThru -NoNewWindow
-    if (-not (Wait-Url "http://127.0.0.1:$backendPort/health" 30)) { throw '簡易バックエンドが起動しませんでした。' }
 
     # ARR の設定（導入手順の例のとおり。Enable proxy、Host の保持、Location のホストを書き換えない、タイムアウト、バッファーしきい値 0）
     Invoke-Appcmd @('set', 'config', '-section:system.webServer/proxy', '/enabled:True', '/preserveHostHeader:True', '/reverseRewriteHostInResponseHeaders:False',

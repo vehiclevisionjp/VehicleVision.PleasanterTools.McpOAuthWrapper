@@ -41,7 +41,8 @@ public sealed partial class BridgeFlowTests
         };
 
     private static BridgeFactory MultiFactory(IdentityProviderOptions[] entries, string[]? modes = null, CapturingLogs? logs = null,
-        Action<BridgeOptions>? configure = null, string issuer = "http://localhost/", bool subPath = false)
+        Action<BridgeOptions>? configure = null, string issuer = "http://localhost/", bool subPath = false,
+        Action<IServiceCollection>? services = null)
         => new(issuer: issuer, configure: o =>
         {
             o.LoginModes = [.. modes ?? [.. entries.Select(e => e.Protocol).Distinct()]];
@@ -52,8 +53,10 @@ public sealed partial class BridgeFlowTests
         {
             if (logs is not null)
             {
-                s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+                AddTraceLogs(s, logs);
             }
+
+            services?.Invoke(s);
         });
 
     private sealed record IdpScreen(string Page, string RequestTicket, List<(string Action, string Label)> Buttons);
@@ -157,6 +160,7 @@ public sealed partial class BridgeFlowTests
         Assert.Contains("name=\"ticket\"", bodyB);
         Assert.Contains("bob", bodyB);
 
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("ID alpha、", logText);
         Assert.Contains("ID beta、", logText);
@@ -263,6 +267,7 @@ public sealed partial class BridgeFlowTests
         Assert.Contains("name=\"ticket\"", bodyB);
         Assert.Contains("bob", bodyB);
 
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("IdP の ID は alpha。", logText);
         Assert.Contains("IdP の ID は beta。", logText);
@@ -392,6 +397,7 @@ public sealed partial class BridgeFlowTests
         var body = await CallbackBodyAsync(browser, await OidcLegAsync(browser, first.Headers.Location!.OriginalString));
         Assert.Contains("name=\"ticket\"", body);
         await OidcMcpAsync(factory, browser, body);
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("ID alpha、UserId 1", logText);
         Assert.Contains("IdP 連携で認可コードを発行します", logText);

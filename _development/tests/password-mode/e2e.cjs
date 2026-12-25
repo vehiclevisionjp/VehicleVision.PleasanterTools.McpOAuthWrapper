@@ -7,7 +7,10 @@
 //   node e2e.cjs <workdir> <pg|mssql|mysql> apikey    API キーモードのログインと、Trace ログ・状態に API キーが残らないこと（#238）
 //   node e2e.cjs <workdir> pg totp                    PasswordLogin:Totp の Enabled・AllowUnregistered（#239）。登録済み・未登録・登録状況を読めない場合
 //   node e2e.cjs <workdir> pg config                  起動時の設定の検査（#352）。綴りの違うキー・型違いで起動を拒否し、正しい設定なら起動する
-//   node e2e.cjs <workdir> pg autoissue               ログイン中の API キーの自動発行（#388、#396）。発行・拒否リスト・API 禁止・既存のキーの不変・キーの非露出・証左
+//   node e2e.cjs <workdir> pg autoissueldap           LDAP で照合した利用者の自動発行（#415。ldap-up.sh の後）
+//   node e2e.cjs <workdir> pg autoissueidp            OIDC・SAML（Keycloak）のログインの自動発行（#415）。vv216-keycloak を起動して使う
+//   node e2e.cjs <workdir> pg apikeytotp              API キーモードの 2 段階目（#298、#415）。秘密は Pleasanter が登録画面で発行したものを使う（PLAYWRIGHT_CORE が必要）
+//   node e2e.cjs <workdir> <pg|mssql|mysql> autoissue               ログイン中の API キーの自動発行（#388、#396）。発行・拒否リスト・API 禁止・既存のキーの不変・キーの非露出・証左
 // 前提: up.sh（DB・Pleasanter）、ldap-up.sh（OpenLDAP。ldap のとき）、dotnet publish -c Release -o <workdir>/wrapper を済ませる。
 // 出力にパスワード・ハッシュ・キーの値は含めない。
 const fs = require('fs');
@@ -89,24 +92,42 @@ function roles() {
   const reader = ['TenantId', 'UserId', 'LoginId', 'ApiKey', 'Disabled', 'Lockout', 'LoginExpirationLimit', 'LoginExpirationPeriod', 'LastLoginTime'];
   const pw = ['TenantId', 'UserId', 'LoginId', 'Password', 'PasswordExpirationTime', 'UserSettings'];
   roleSql('vv216_reader', S.ROLE_READER_PW, reader);
+  grantContractSettings('vv216_reader');
   roleSql('vv216_pw', S.ROLE_PW_PW, pw);
   // 2 段階目（PasswordLogin:Totp）の登録状況・種の読み取り専用。TotpConnectionString で渡し、ほかの読み取りと資格情報を分ける。
   roleSql('vv216_totp', S.ROLE_TOTP_PW, ['TenantId', 'UserId', 'SecretKey', 'EnableSecretKey']);
   autoIssueRoles();
 }
 
-// 自動発行（autoissue）用。PostgreSQL だけ。読み取り（UserConnectionString）は、発行の判定に使う列（Users・Tenants・Groups 系）だけを SELECT でき、
+// 自動発行（autoissue）用。読み取り（UserConnectionString）は、発行の判定に使う列（Users・Tenants・Groups 系）だけを SELECT でき、
 // 書き込み用（vv216_issuer）は Users の TenantId・UserId・ApiKey の SELECT と、ApiKey・UpdatedTime の UPDATE だけ。2 つは別の DB ユーザー。
+function grantColumns(privilege, table, columns, name) {
+  const cols = columns.map(L.C).join(', ');
+  if (L.kind === 'mssql') { L.sql(`GRANT ${privilege} ON [${table}] (${cols}) TO ${name}`); }
+  else if (L.kind === 'mysql') { L.sql(`GRANT ${privilege} (${cols}) ON \`Implem.Pleasanter\`.\`${table}\` TO '${name}'@'%'`); }
+  else { L.sql(`GRANT ${privilege} (${cols}) ON ${L.T(table)} TO ${name}`); }
+}
+
 function autoIssueRoles() {
-  if (L.kind !== 'pg') { return; }
   roleSql('vv216_autoread', S.ROLE_AUTOREAD_PW, ['TenantId', 'UserId', 'DeptId', 'LoginId', 'ApiKey', 'Disabled', 'Lockout', 'LoginExpirationLimit', 'LoginExpirationPeriod', 'LastLoginTime', 'UserSettings', 'AllowApi', 'TimeZone']);
-  const grant = (table, cols) => L.sql(`GRANT SELECT (${cols.map(L.C).join(', ')}) ON ${L.T(table)} TO vv216_autoread`);
-  grant('Tenants', ['TenantId', 'DisableApi', 'ContractSettings', 'ContractDeadline']);
-  grant('Groups', ['GroupId', 'TenantId', 'Disabled']);
-  grant('GroupChildren', ['GroupId', 'ChildId']);
-  grant('GroupMembers', ['GroupId', 'DeptId', 'UserId', 'ChildGroup']);
+  grantColumns('SELECT', 'Tenants', ['TenantId', 'DisableApi', 'ContractSettings', 'ContractDeadline'], 'vv216_autoread');
+  grantColumns('SELECT', 'Groups', ['GroupId', 'TenantId', 'Disabled'], 'vv216_autoread');
+  grantColumns('SELECT', 'GroupChildren', ['GroupId', 'ChildId'], 'vv216_autoread');
+  grantColumns('SELECT', 'GroupMembers', ['GroupId', 'DeptId', 'UserId', 'ChildGroup'], 'vv216_autoread');
   roleSql('vv216_issuer', S.ROLE_ISSUER_PW, ['TenantId', 'UserId', 'ApiKey']);
-  L.sql(`GRANT UPDATE (${['ApiKey', 'UpdatedTime'].map(L.C).join(', ')}) ON ${L.T('Users')} TO vv216_issuer`);
+  grantColumns('UPDATE', 'Users', ['ApiKey', 'UpdatedTime'], 'vv216_issuer');
+}
+
+// テナントの許可 IP アドレスの確認で読む列（#450）。
+function grantContractSettings(name) {
+  const cols = ['TenantId', 'ContractSettings'].map(L.C).join(', ');
+  if (L.kind === 'pg') {
+    L.sql(`GRANT SELECT (${cols}) ON ${L.T('Tenants')} TO ${name}`);
+  } else if (L.kind === 'mssql') {
+    L.sql(`GRANT SELECT ON ${L.T('Tenants')} (${cols}) TO ${name}`);
+  } else {
+    L.sql(`GRANT SELECT (${cols}) ON \`Implem.Pleasanter\`.\`Tenants\` TO '${name}'@'%'`);
+  }
 }
 
 function roleSql(name, password, columns) {
@@ -146,7 +167,7 @@ function certificate() {
   return certB64;
 }
 
-function startWrapper(general, { separatePasswordRole = true, logLevel = 'Information', totpRole = false, readerRole = ['vv216_reader', S.ROLE_READER_PW], extraEnv = {} } = {}) {
+function startWrapper(general, { separatePasswordRole = true, logLevel = 'Information', totpRole = false, readerRole = ['vv216_reader', S.ROLE_READER_PW], extraEnv = {}, netContainer } = {}) {
   const dir = path.join(W, 'wrapper');
   fs.rmSync(path.join(dir, 'App_Data', 'Wrapper'), { recursive: true, force: true });
   fs.mkdirSync(path.join(dir, 'App_Data', 'Parameters'), { recursive: true });
@@ -168,6 +189,8 @@ function startWrapper(general, { separatePasswordRole = true, logLevel = 'Inform
   // 追加の環境変数は、値を引数へ出さず、クライアントの環境（-e 名前）で渡す。
   const extraNames = Object.keys(extraEnv).flatMap(k => ['-e', k]);
   args.splice(args.indexOf('mcr.microsoft.com/dotnet/sdk:10.0'), 0, ...extraNames);
+  // IdP の試験は、IdP のコンテナのネットワークの名前空間を共有する（ポートの公開は IdP のコンテナ側）。
+  if (netContainer) { args.splice(args.indexOf('--network'), 4, '--network', `container:${netContainer}`); }
   execFileSync('docker', args, { encoding: 'utf8', env: { ...ENV, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 async function waitWrapper() {
@@ -314,8 +337,8 @@ async function limit() {
   check('別の ID は影響を受けない', (await ok('vvlocal1', S.LOCAL_PW)).r.consent);
   for (let i = 0; i < 3; i++) { await ok('ghost-user', 'bad'); }
   check('存在しない ID も同じ上限で数える（ID の存在を区別させない）', (await ok('ghost-user', 'bad')).r.alert.includes(LIMIT));
-  // 接続元ごとの上限（12）。ここまでで 3+1+1+3+1=9 回
-  for (let i = 0; i < 5; i++) { await ok('spray' + i, 'bad'); }
+  // 接続元ごとの上限（12）。上限で拒否した試行と、成功した試行は数えない（#420）ので、ここまでで 3+3=6 回
+  for (let i = 0; i < 6; i++) { await ok('spray' + i, 'bad'); }
   check('接続元ごとの上限は ID を変えても超えられない', (await ok('vvlocal2', S.LOCAL_PW)).r.alert.includes(LIMIT));
   const logs = wrapperLogsAll();
   check('上限の発動がログに残り、パスワード・ID は含まない', logs.includes('試行回数が上限に達しました') && !logs.includes(S.LOCAL_PW) && !logs.includes('ghost-user'));
@@ -531,7 +554,7 @@ async function totp() {
   const regBad = await submitCode(reg.b, reg.r, wrongCode(seed));
   check('[AllowUnregistered=true] 登録済みの利用者は、誤ったコードでは進めない', !regBad.consent && FAILED_CODE.test(regBad.alert));
   const unLogs = wrapperLogsAll();
-  check('[AllowUnregistered=true] 未登録を許して通したことがログに残る（UserId だけ。ID・種・コードは残らない）', /TOTP が未登録の利用者のため、設定により 2 段階目なしで進めます（UserId \d+）/.test(unLogs));
+  check('[AllowUnregistered=true] 未登録を許して通したことがログに残る（UserId だけ。ID・種・コードは残らない）', /TOTP が未登録の利用者のため、設定により 2 段階認証なしで進めます（モード \w+、UserId \d+）/.test(unLogs));
 
   // 登録状況を読めない（TotpConnectionString なし。通常の読み取りロールには SecretKey の列の権限がない）: 許可の設定でも通さない。
   startWrapper({ PasswordLogin: { ...base, Totp: { Enabled: true, AllowUnregistered: true } } }, { logLevel: 'Trace' });
@@ -596,7 +619,7 @@ async function config() {
 async function autoissue() {
   const anyKey = /[0-9a-f]{128}/;
   const userId = loginId => Number(L.sql(`SELECT ${L.C('UserId')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = '${loginId}'`));
-  const keyOf = loginId => L.sql(`SELECT ${L.C('ApiKey')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = '${loginId}'`);
+  const keyOf = loginId => L.sql(`SELECT COALESCE(${L.C('ApiKey')}, '') FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = '${loginId}'`);
   const apiStatus = async key => (await L.apiPost('/api/users/get', { ApiKey: key, View: { ColumnFilterHash: { UserId: '["Own"]' } } })).json?.StatusCode;
   const evidenceDir = path.join(W, 'wrapper', 'App_Data', 'evidence');
   fs.rmSync(evidenceDir, { recursive: true, force: true });
@@ -666,7 +689,213 @@ async function autoissue() {
   walk(path.join(W, 'wrapper', 'App_Data', 'Wrapper'));
   const stateLeaks = files.filter(f => fs.readFileSync(f).toString('latin1').includes(key));
   check('5. OAuth の状態（SQLite・鍵）に、キーが 0 件', files.length > 0 && stateLeaks.length === 0, `${files.length} ファイル`);
-  check('[権限] 書き込み用（vv216_issuer）と読み取り用（vv216_autoread）は、別の DB ユーザー', L.sql(`SELECT count(*) FROM pg_roles WHERE rolname IN ('vv216_issuer','vv216_autoread')`) === '2');
+  const userCount = { pg: `SELECT count(*) FROM pg_roles WHERE rolname IN ('vv216_issuer','vv216_autoread')`, mssql: `SELECT count(*) FROM sys.database_principals WHERE name IN ('vv216_issuer','vv216_autoread')`, mysql: `SELECT count(*) FROM mysql.user WHERE user IN ('vv216_issuer','vv216_autoread')` }[L.kind];
+  check('[権限] 書き込み用（vv216_issuer）と読み取り用（vv216_autoread）は、別の DB ユーザー', L.sql(userCount) === '2');
+}
+
+// LDAP で照合した利用者（経路 login_ldap）の自動発行（#415）。
+async function autoissueldap() {
+  const ls = ldapSecrets();
+  const base = 'dc=example,dc=test';
+  const keyOf = () => L.sql(`SELECT ${L.C('ApiKey')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = 'ldapuser1'`);
+  L.sql(`UPDATE ${L.T('Users')} SET ${L.C('ApiKey')} = '' WHERE ${L.C('LoginId')} = 'ldapuser1'`);
+  const evidenceDir = path.join(W, 'wrapper', 'App_Data', 'evidence');
+  fs.rmSync(evidenceDir, { recursive: true, force: true });
+  fs.mkdirSync(evidenceDir, { recursive: true });
+  startWrapper({
+    PasswordLogin: { Provider: 'LDAP', MaxAttemptsPerIp: 500, MaxAttemptsPerLoginId: 500, MaxAttemptsPerLoginIdAndIp: 100,
+      Ldap: { LdapSearchRoot: `ldaps://vv216-ldap:636/${base}`, LdapSearchProperty: 'uid', LdapSyncUser: `cn=search,${base}`, LdapSyncPassword: ls.LDAP_SEARCH_PASSWORD, CaCertificatePath: '/certs/ca.crt', TimeoutSeconds: 10 } },
+    AutoIssueApiKey: { Enabled: true, EvidenceLogPath: '/app/App_Data/evidence/auto.jsonl' }
+  }, {
+    logLevel: 'Trace', readerRole: ['vv216_autoread', S.ROLE_AUTOREAD_PW],
+    extraEnv: { MCP_GENERAL_AutoIssueApiKey__ConnectionString: connString('vv216_issuer', S.ROLE_ISSUER_PW), MCP_GENERAL_AutoIssueApiKey__HmacSecretHex: S.AUTO_HMAC_HEX }
+  });
+  await waitWrapper();
+  check('[前提] ldapuser1 はキーが未発行', keyOf() === '');
+  const bad = (await ok('ldapuser1', ls.LDAP_USER_PASSWORD + 'x')).r;
+  check('LDAP の誤パスワードでは発行しない', !bad.consent && keyOf() === '');
+  const { r, b } = await ok('ldapuser1', ls.LDAP_USER_PASSWORD);
+  check('LDAP のログインで自動発行して同意画面へ進む', r.consent, r.alert);
+  const key = keyOf();
+  check('Users の ApiKey に 128 桁の 16 進が書かれた', /^[0-9a-f]{128}$/.test(key));
+  const used = await approveAndUse(b, r);
+  check('トークンを取得でき、MCP の initialize が 200 で tools/list が 20 件', used.mcp === 200 && used.tools === 20, `mcp=${used.mcp} tools=${used.tools}`);
+  const rows = fs.readFileSync(path.join(evidenceDir, 'auto.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+  check('証左の経路が login_ldap で Issued', rows.some(x => x.phase === 'result' && x.outcome === 'Issued' && x.route === 'login_ldap'), rows.map(x => `${x.route}:${x.phase}`).join(','));
+  const logs = wrapperLogsAll();
+  check('Trace のログに、発行されたキー・LDAP のパスワードがない', !logs.includes(key) && !logs.includes(ls.LDAP_USER_PASSWORD) && !/[0-9a-f]{128}/.test(logs));
+}
+
+// OIDC・SAML（Keycloak）でログインした利用者の自動発行（#415）。ラッパーと Keycloak は同じ URL（localhost:18217）で IdP に届く。
+const KC = 'http://localhost:18217';
+async function startKeycloak(adminPassword, userPassword, clientSecret) {
+  try { docker('rm', '-f', 'vv216-keycloak'); } catch { /* なし */ }
+  execFileSync('docker', ['run', '-d', '--name', 'vv216-keycloak', '--network', 'vv216-net', '-p', `127.0.0.1:${PORT}:8080`, '-p', '127.0.0.1:18217:18217',
+    '-e', 'KC_BOOTSTRAP_ADMIN_USERNAME=kcadmin', '-e', 'KC_BOOTSTRAP_ADMIN_PASSWORD', '-e', 'KC_HTTP_PORT=18217', '-e', `KC_HOSTNAME=${KC}`, '-e', 'KC_HTTP_ENABLED=true',
+    'quay.io/keycloak/keycloak:26.4', 'start-dev'], { env: { ...ENV, KC_BOOTSTRAP_ADMIN_PASSWORD: adminPassword }, stdio: ['ignore', 'pipe', 'pipe'] });
+  for (let i = 0; i < 90; i++) {
+    try { if ((await fetch(`${KC}/realms/master`)).ok) { break; } } catch { /* 待つ */ }
+    await new Promise(r => setTimeout(r, 3000));
+  }
+  const token = (await (await fetch(`${KC}/realms/master/protocol/openid-connect/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'password', client_id: 'admin-cli', username: 'kcadmin', password: adminPassword }) })).json()).access_token;
+  const admin = async (p, body) => {
+    const res = await fetch(`${KC}/admin${p}`, { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) { throw new Error(`Keycloak の設定に失敗しました（${p}: ${res.status}）`); }
+  };
+  await admin('/realms', { realm: 'vv216', enabled: true, sslRequired: 'none' });
+  await admin('/realms/vv216/clients', { clientId: ISSUER + 'account/saml/metadata', protocol: 'saml', enabled: true, redirectUris: [ISSUER + 'account/saml/acs'],
+    attributes: { 'saml.client.signature': 'false', 'saml.assertion.signature': 'true', 'saml.server.signature': 'true', 'saml.signature.algorithm': 'RSA_SHA256', saml_name_id_format: 'username', saml_force_name_id_format: 'true', 'saml.force.post.binding': 'true', saml_assertion_consumer_url_post: ISSUER + 'account/saml/acs', 'saml.authnstatement': 'true' } });
+  await admin('/realms/vv216/clients', { clientId: 'vv216-wrapper', protocol: 'openid-connect', enabled: true, publicClient: false, secret: clientSecret, standardFlowEnabled: true, redirectUris: [ISSUER + 'account/oidc/callback'], attributes: { 'pkce.code.challenge.method': 'S256' } });
+  await admin('/realms/vv216/users', { username: 'vvauto1', email: 'vvauto1@example.invalid', emailVerified: true, enabled: true, firstName: 'vvauto1', lastName: 'Test', credentials: [{ type: 'password', value: userPassword, temporary: false }] });
+}
+
+// 認可 → IdP のログイン画面の操作 → ラッパーの画面まで。
+async function idpLogin(userPassword) {
+  const b = new Browser();
+  const kc = new Map();
+  let url = authorizeUrl(), res;
+  for (let i = 0; i < 6; i++) {
+    res = await b.req(url);
+    const location = res.headers.get('location');
+    if (!location) { break; }
+    url = new URL(location, url).href;
+    if (url.startsWith(KC)) { break; }
+  }
+  const kcFetch = async (target, init = {}) => {
+    const r = await fetch(target, { redirect: 'manual', ...init, headers: { cookie: [...kc].map(([k, v]) => `${k}=${v}`).join('; '), ...(init.headers || {}) } });
+    for (const c of r.headers.getSetCookie()) { const [pair] = c.split(';'); const i = pair.indexOf('='); kc.set(pair.slice(0, i), pair.slice(i + 1)); }
+    return r;
+  };
+  const loginHtml = await (await kcFetch(url)).text();
+  const action = decode((loginHtml.match(/<form[^>]*id="kc-form-login"[^>]*action="([^"]+)"/) || loginHtml.match(/<form[^>]*action="([^"]+)"[^>]*id="kc-form-login"/) || [])[1] || '');
+  const post = await kcFetch(action, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ username: 'vvauto1', password: userPassword, credentialId: '' }).toString() });
+  let back;
+  if (post.status >= 300) {
+    back = await b.req(post.headers.get('location'));
+  } else {
+    const html = await post.text();
+    const value = name => decode((html.match(new RegExp(`name="${name}"\\s+value="([^"]*)"`, 'i')) || [])[1] || '');
+    back = await b.post(ISSUER + 'account/saml/acs', { SAMLResponse: value('SAMLResponse'), RelayState: value('RelayState') });
+  }
+  while (back.headers.get('location')) { back = await b.req(new URL(back.headers.get('location'), ISSUER).href); }
+  const html = await back.text();
+  return { b, r: { html, consent: /name="ticket"/.test(html), alert: alertText(html) } };
+}
+
+async function autoissueidp() {
+  const random = () => 'Aa1' + crypto.randomBytes(12).toString('hex');
+  const userPassword = random(), clientSecret = random();
+  await startKeycloak(random(), userPassword, clientSecret);
+  const keyOf = () => L.sql(`SELECT ${L.C('ApiKey')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = 'vvauto1'`);
+  const modes = [
+    ['login_idp_oidc', { LoginModes: ['Oidc'], Oidc: { Authority: `${KC}/realms/vv216`, ClientId: 'vv216-wrapper', ClientSecret: clientSecret, Scopes: ['profile'], MatchClaim: 'preferred_username' } }],
+    ['login_idp_saml', { LoginModes: ['Saml'], Saml: { IdpEntityId: `${KC}/realms/vv216`, IdpMetadataUrl: `${KC}/realms/vv216/protocol/saml/descriptor`, MatchAttribute: '' } }]
+  ];
+  try {
+    for (const [route, general] of modes) {
+      L.sql(`UPDATE ${L.T('Users')} SET ${L.C('ApiKey')} = '' WHERE ${L.C('LoginId')} = 'vvauto1'`);
+      const evidenceDir = path.join(W, 'wrapper', 'App_Data', 'evidence');
+      fs.rmSync(evidenceDir, { recursive: true, force: true });
+      fs.mkdirSync(evidenceDir, { recursive: true });
+      startWrapper({ ...general, AutoIssueApiKey: { Enabled: true, EvidenceLogPath: '/app/App_Data/evidence/auto.jsonl' } }, {
+        logLevel: 'Trace', readerRole: ['vv216_autoread', S.ROLE_AUTOREAD_PW], separatePasswordRole: false, netContainer: 'vv216-keycloak',
+        extraEnv: { MCP_GENERAL_AutoIssueApiKey__ConnectionString: connString('vv216_issuer', S.ROLE_ISSUER_PW), MCP_GENERAL_AutoIssueApiKey__HmacSecretHex: S.AUTO_HMAC_HEX }
+      });
+      await waitWrapper();
+      const { b, r } = await idpLogin(userPassword);
+      check(`[${route}] IdP のログインで自動発行して同意画面へ進む`, r.consent, r.alert);
+      const key = keyOf();
+      check(`[${route}] Users の ApiKey に 128 桁の 16 進が書かれた`, /^[0-9a-f]{128}$/.test(key));
+      const used = await approveAndUse(b, r);
+      check(`[${route}] トークンを取得でき、MCP の initialize が 200 で tools/list が 20 件`, used.mcp === 200 && used.tools === 20, `mcp=${used.mcp} tools=${used.tools}`);
+      const rows = fs.readFileSync(path.join(evidenceDir, 'auto.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+      check(`[${route}] 証左の経路が一致して Issued`, rows.some(x => x.phase === 'result' && x.outcome === 'Issued' && x.route === route), rows.map(x => `${x.route}:${x.phase}`).join(','));
+      const logs = wrapperLogsAll();
+      check(`[${route}] Trace のログに、発行されたキーがない`, !logs.includes(key) && !/[0-9a-f]{128}/.test(logs));
+    }
+  } finally {
+    try { docker('rm', '-f', 'vv216-wrapper', 'vv216-keycloak'); } catch { /* なし */ }
+  }
+}
+
+// API キーモードの 2 段階目（#298、#415）。TOTP の秘密は Pleasanter 本体の登録画面で発行させ、ラッパーはそれを Users から読んで照合する。
+async function apikeytotp() {
+  const { chromium } = require(process.env.PLAYWRIGHT_CORE);
+  const security = path.join(W, 'pg', 'Parameters', 'Security.json');
+  const original = fs.readFileSync(security, 'utf8');
+  const column = name => L.sql(`SELECT ${L.C(name)} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = 'vvtotp1'`);
+  L.sql(`UPDATE ${L.T('Users')} SET ${L.C('SecretKey')} = NULL, ${L.C('EnableSecretKey')} = false WHERE ${L.C('LoginId')} = 'vvtotp1'`);
+  const restartApp = async () => {
+    docker('restart', 'vv216-pg-app');
+    const port = docker('port', 'vv216-pg-app', '8080/tcp').split('\n')[0].split(':').pop().trim();
+    for (let i = 0; i < 90; i++) {
+      try {
+        if ((await fetch(`http://127.0.0.1:${port}/users/login`)).ok) {
+          // 再起動で公開ポートが変わるため、後続のコマンドが読む ports.env も直す。
+          const portsFile = path.join(W, 'pg', 'ports.env');
+          fs.writeFileSync(portsFile, fs.readFileSync(portsFile, 'utf8').replace(/APPPORT=\d+/, `APPPORT=${port}`));
+          return `http://127.0.0.1:${port}`;
+        }
+      } catch { /* 待つ */ }
+      await new Promise(r => setTimeout(r, 2000));
+    }
+    throw new Error('Pleasanter が応答しません');
+  };
+  let seed = '';
+  try {
+    const changed = original.replace(/("SecondaryAuthentication"\s*:\s*\{\s*"Mode"\s*:\s*)"[^"]*"(\s*,\s*"NotificationType"\s*:\s*)"[^"]*"/, '$1"DefaultEnable"$2"Totp"');
+    if (changed === original) { throw new Error('Security.json を書き換えられません'); }
+    fs.writeFileSync(security, changed);
+    const origin = await restartApp();
+    const browser = await chromium.launch({ channel: 'msedge', headless: true });
+    const page = await (await browser.newContext({ locale: 'ja-JP' })).newPage();
+    await page.goto(origin + '/users/login');
+    await page.locator('#Users_LoginId').fill('vvtotp1');
+    await page.locator('#Users_Password').fill(S.LOCAL_PW);
+    await page.locator('#Login').click();
+    await page.locator('#qrCodeText').waitFor();
+    seed = column('SecretKey');
+    await page.locator('#FirstTotpAuthenticationCode').click();
+    await page.keyboard.type(currentCode(seed));
+    await page.locator('#SecondaryAuthenticate').click();
+    for (let i = 0; i < 40 && column('EnableSecretKey') !== 't'; i++) { await page.waitForTimeout(500); }
+    await browser.close();
+    check('[前提] Pleasanter の登録画面で TOTP を登録した（SecretKey は本体が発行、EnableSecretKey が true）', seed.length >= 16 && column('EnableSecretKey') === 't', `秘密の長さ ${seed.length}`);
+  } finally {
+    fs.writeFileSync(security, original);
+    await restartApp();
+  }
+
+  const keyOf = id => L.sql(`SELECT ${L.C('ApiKey')} FROM ${L.T('Users')} WHERE ${L.C('LoginId')} = '${id}'`);
+  const key = keyOf('vvtotp1');
+  const otherKey = keyOf('vvlocal1');
+  startWrapper({ LoginModes: ['ApiKey'], Totp: { Enabled: true, MaxAttemptsPerUser: 100, MaxAttemptsPerIp: 500 } }, { logLevel: 'Trace', separatePasswordRole: false, totpRole: true });
+  await waitWrapper();
+  const login = async apiKey => {
+    const b = new Browser();
+    const html = await (await b.req(authorizeUrl())).text();
+    const action = decode((html.match(/<form[^>]*action="([^"]*account\/login[^"]*)"/) || [])[1] || '');
+    const post = await b.post(action, { __RequestVerificationToken: hidden(html, '__RequestVerificationToken'), requestTicket: hidden(html, 'requestTicket'), decision: 'login', apiKey });
+    const body = await post.text();
+    return { b, r: { html: body, consent: /name="ticket"/.test(body), alert: alertText(body) } };
+  };
+  const first = await login(key);
+  check('API キーの確認のあと、同意ではなくコードの入力画面になる', asksCode(first.r), first.r.alert);
+  const bad = await submitCode(first.b, first.r, wrongCode(seed));
+  check('誤ったコードは拒否される', !bad.consent && /コードが正しくありません/.test(bad.alert), bad.alert.slice(0, 40));
+  const code = currentCode(seed);
+  const good = await submitCode(first.b, bad.prompt ? bad : first.r, code);
+  check('本体が登録した秘密のコードで同意画面へ進む', good.consent, good.alert);
+  const used = await approveAndUse(first.b, good);
+  check('トークンを取得でき、MCP の initialize が 200 で tools/list が 20 件', used.mcp === 200 && used.tools === 20, `mcp=${used.mcp} tools=${used.tools}`);
+  const second = await login(key);
+  const replay = await submitCode(second.b, second.r, code);
+  check('使用済みのコードの再利用は拒否される', !replay.consent && /コードが正しくありません/.test(replay.alert), replay.alert.slice(0, 40));
+  const unregistered = await login(otherKey);
+  const refused = await submitCode(unregistered.b, unregistered.r, '000000');
+  check('TOTP が未登録の利用者は、コードを送ると未登録の案内になり、同意に進めない', !unregistered.r.consent && !refused.consent && /認証アプリが登録されていません/.test(refused.alert), refused.alert.slice(0, 40));
+  const logs = wrapperLogsAll();
+  check('Trace のログに、秘密・使用したコード・API キーがない', ![seed, code, key, otherKey].some(x => logs.includes(x)));
 }
 
 (async () => {
@@ -680,6 +909,9 @@ async function autoissue() {
   else if (cmd === 'totp') { await totp(); }
   else if (cmd === 'config') { await config(); }
   else if (cmd === 'autoissue') { await autoissue(); }
+  else if (cmd === 'autoissueldap') { await autoissueldap(); }
+  else if (cmd === 'apikeytotp') { await apikeytotp(); }
+  else if (cmd === 'autoissueidp') { await autoissueidp(); }
   else { console.log('unknown command'); process.exit(2); }
   const ng = checks.filter(c => !c[1]);
   if (checks.length) { console.log(`\n${checks.length - ng.length}/${checks.length} 項目 OK`); }

@@ -10,7 +10,7 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 internal sealed class AdminAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> schemeOptions,
     ILoggerFactory logger, UrlEncoder encoder, BridgeOptions bridge, PleasanterSsoClient sso,
-    IPleasanterUserStore users, IAccessGate access, AccessGate evaluator) : AuthenticationHandler<AuthenticationSchemeOptions>(schemeOptions, logger, encoder)
+    IPleasanterUserStore users, IAccessGate access, AccessGate evaluator, ContractIpRestriction contractIp) : AuthenticationHandler<AuthenticationSchemeOptions>(schemeOptions, logger, encoder)
 {
     internal const string SchemeName = "McpBridge.PleasanterAdmin";
     private bool _notLoggedIn;
@@ -43,7 +43,9 @@ internal sealed class AdminAuthenticationHandler(IOptionsMonitor<AuthenticationS
         if (user is null || !user.CanUseApi(bridge.DatabaseNow)
             || !string.Equals(user.LoginId, session.LoginId, StringComparison.OrdinalIgnoreCase)
             || !(await evaluator.EvaluateAsync(user, [rules], cancellationToken))[0].IsAllowed
-            || !(await access.CheckAsync(user, cancellationToken)).IsAllowed)
+            || !(await access.CheckAsync(user, cancellationToken)).IsAllowed
+            || await contractIp.CheckAsync(user.UserId, Context.Connection.RemoteIpAddress, "admin", cancellationToken)
+                != ContractIpVerdict.Allowed)
         {
             return AuthenticateResult.NoResult();
         }

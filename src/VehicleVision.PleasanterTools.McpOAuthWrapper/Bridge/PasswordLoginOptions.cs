@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using VehicleVision.PleasanterTools.Core.Ldap;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
@@ -25,6 +26,14 @@ public sealed class PasswordLoginOptions
     public int MaxAttemptsPerLoginId { get; set; } = 20;
 
     public PasswordLdapOptions Ldap { get; set; } = new();
+
+    // LDAP の追加の接続先（#462。本体の LdapParameters の 2 件目以降に当たる）。Ldap の後に、並びの順で試す。既定は空（接続先は 1 つ）。
+    // 項目は Ldap と同じで、引き継がない（接続先ごとにすべて指定する）。
+    public List<PasswordLdapOptions> AdditionalLdap { get; set; } = [];
+    public const int MaxAdditionalLdap = 5;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IEnumerable<PasswordLdapOptions> LdapServers => [Ldap, .. AdditionalLdap];
 
     // 2 段階目（Pleasanter に登録済みの TOTP。#239）。既定は無効。
     public PasswordTotpOptions Totp { get; set; } = new();
@@ -100,9 +109,35 @@ public sealed class PasswordLoginOptions
         if (UsesLdap)
         {
             Ldap.Validate();
+            ValidateAdditionalLdap();
+        }
+        else if (AdditionalLdap.Count > 0)
+        {
+            throw new InvalidOperationException("PasswordLogin:AdditionalLdap を指定するときは、Provider を LDAP または LDAP+Local にしてください。");
         }
 
         Totp.Validate();
+    }
+
+    private void ValidateAdditionalLdap()
+    {
+        if (AdditionalLdap.Count > MaxAdditionalLdap)
+        {
+            throw new InvalidOperationException($"PasswordLogin:AdditionalLdap は {MaxAdditionalLdap} 件までです。");
+        }
+
+        for (var i = 0; i < AdditionalLdap.Count; i++)
+        {
+            try
+            {
+                AdditionalLdap[i].Validate();
+            }
+            catch (InvalidOperationException ex)
+            {
+                // 検査の文言は Ldap のものを使うため、何件目かを添える。設定値は含まれない。
+                throw new InvalidOperationException($"PasswordLogin:AdditionalLdap の {i} 番目: {ex.Message}");
+            }
+        }
     }
 }
 
@@ -125,12 +160,17 @@ public sealed class PasswordTotpOptions
     }
 }
 
-// 本体の Authentication.json と同じ項目名。実装は Novell 方式（検索用アカウントで DN を引き、見つけた DN と入力パスワードで再バインド）の 1 つだけ。
+// 本体の Authentication.json と同じ項目名。方式は DsProvider で選ぶ。既定は Novell 方式（検索用アカウントで DN を引き、見つけた DN と入力パスワードで再バインド）。
+// ADSI 方式（Windows のみ。#417）は、利用者自身の資格情報で検索する。
 public sealed class PasswordLdapOptions
 {
     // ldaps://ホスト:ポート/検索の基点の DN。ldaps は接続の最初から TLS。ldap は接続後に StartTLS を必須にする（暗号化なしでは接続しない）。
     // 本体の LDAP://… の書式をそのまま使える。
     public string LdapSearchRoot { get; set; } = "";
+    // LDAP の方式。空か Novell（既定。どの OS でも同じ）、または ADSI（Windows のみ）。本体と違い、空は Windows でも ADSI にしない。
+    public string DsProvider { get; set; } = "";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesAdsi => DsProvider.Equals("ADSI", StringComparison.OrdinalIgnoreCase);
     // 入力された ID と突き合わせる属性。
     public string LdapSearchProperty { get; set; } = "sAMAccountName";
     // 空でなければ検索フィルター。{loginId} を、RFC 4515 でエスケープした入力に置換する。ドメイン付きの名前（UPN など）は、ここで受ける。
@@ -139,7 +179,7 @@ public sealed class PasswordLdapOptions
     // 検索用アカウント。空なら匿名で検索する（本体と同じ。匿名の検索を許す LDAP は少ないため、設定を推奨）。
     public string LdapSyncUser { get; set; } = "";
     public string LdapSyncPassword { get; set; } = "";
-    // 次の 3 項目は、本体では ADSI（Windows）または Windows 認証だけが使う。ラッパーは受け付けるが使わない（設定されていれば起動時に警告する）。
+    // 次の 3 項目は、本体では ADSI（Windows）または Windows 認証だけが使う。LdapLoginPattern は ADSI 方式で使う。ほかは受け付けるが使わない（設定されていれば起動時に警告する）。
     public string LdapLoginPattern { get; set; } = "";
     public string LdapAuthenticationType { get; set; } = "";
     public string NetBiosDomainName { get; set; } = "";
@@ -150,11 +190,36 @@ public sealed class PasswordLdapOptions
     // 接続・検索・バインド全体の上限（秒）。
     public int TimeoutSeconds { get; set; } = 10;
 
-    internal LdapTarget Target => LdapTarget.Parse(LdapSearchRoot);
-
-    internal void Validate()
+    // 検証は Core.Ldap（#419）。設定の項目名はラッパーが持ち、共通部品の接続設定へ写す。
+    internal LdapConnectionSettings ToConnectionSettings()
     {
-        var target = LdapTarget.TryParse(LdapSearchRoot) ?? throw new InvalidOperationException(
+        var root = Core.Ldap.LdapSearchRoot.TryParse(LdapSearchRoot)
+            ?? throw new InvalidOperationException("LdapSearchRoot を解釈できません。");
+        return new LdapConnectionSettings
+        {
+            Host = root.Host,
+            Port = root.Port,
+            Security = root.Security,
+            BaseDn = root.BaseDn,
+            SearchProperty = LdapSearchProperty,
+            SearchPattern = LdapSearchPattern,
+            SearchUserDn = LdapSyncUser,
+            SearchUserPassword = LdapSyncPassword,
+            CaCertificatePath = CaCertificatePath,
+            Timeout = TimeSpan.FromSeconds(TimeoutSeconds),
+        };
+    }
+
+    internal void Validate() => Validate(OperatingSystem.IsWindows());
+
+    internal void Validate(bool isWindows)
+    {
+        if (DsProvider.Length > 0 && !DsProvider.Equals("Novell", StringComparison.OrdinalIgnoreCase) && !UsesAdsi)
+        {
+            throw new InvalidOperationException("PasswordLogin:Ldap の DsProvider は Novell または ADSI で指定してください。");
+        }
+
+        var target = Core.Ldap.LdapSearchRoot.TryParse(LdapSearchRoot) ?? throw new InvalidOperationException(
             "PasswordLogin:Ldap の LdapSearchRoot は ldaps://ホスト:ポート/基点の DN または ldap://ホスト:ポート/基点の DN（StartTLS を必須にします）で指定してください。");
         if (target.BaseDn.Length == 0)
         {
@@ -183,15 +248,49 @@ public sealed class PasswordLdapOptions
             throw new InvalidOperationException("PasswordLogin:Ldap の LdapSyncUser を指定するときは LdapSyncPassword も指定してください（空のパスワードのバインドは使いません）。");
         }
 
+        if (UsesAdsi)
+        {
+            ValidateAdsi(isWindows, target);
+        }
+
         if (CaCertificatePath.Length > 0 && !File.Exists(CaCertificatePath))
         {
             throw new InvalidOperationException("PasswordLogin:Ldap の CaCertificatePath のファイルが見つかりません。");
         }
     }
 
+    private void ValidateAdsi(bool isWindows, Core.Ldap.LdapSearchRoot target)
+    {
+        if (!isWindows)
+        {
+            throw new InvalidOperationException("PasswordLogin:Ldap の DsProvider の ADSI は、Windows 上のラッパーでだけ使えます。");
+        }
+
+        if (target.Security != LdapTransportSecurity.Ldaps)
+        {
+            throw new InvalidOperationException("PasswordLogin:Ldap の ADSI 方式は LDAPS だけです。LdapSearchRoot を ldaps:// で指定してください（StartTLS は使えません）。");
+        }
+
+        // ADSI のパスでは / が区切りになる。
+        if (target.BaseDn.Contains('/'))
+        {
+            throw new InvalidOperationException("PasswordLogin:Ldap の ADSI 方式では、検索の基点の DN に / を含められません。");
+        }
+
+        if (CaCertificatePath.Length > 0)
+        {
+            throw new InvalidOperationException("PasswordLogin:Ldap の ADSI 方式では CaCertificatePath を使えません。認証局の証明書は Windows の「信頼されたルート証明機関」に登録してください。");
+        }
+
+        if (LdapLoginPattern.Length > 0 && !LdapLoginPattern.Contains("{loginId}"))
+        {
+            throw new InvalidOperationException("PasswordLogin:Ldap の LdapLoginPattern には {loginId} を含めてください。");
+        }
+    }
+
     internal IEnumerable<string> IgnoredSettings()
     {
-        if (LdapLoginPattern.Length > 0)
+        if (LdapLoginPattern.Length > 0 && !UsesAdsi)
         {
             yield return nameof(LdapLoginPattern);
         }
@@ -205,30 +304,15 @@ public sealed class PasswordLdapOptions
         {
             yield return nameof(NetBiosDomainName);
         }
-    }
-}
 
-// LdapSearchRoot の分解結果。
-internal sealed record LdapTarget(string Host, int Port, bool ImplicitTls, string BaseDn)
-{
-    public static LdapTarget Parse(string value) => TryParse(value) ?? throw new InvalidOperationException("LdapSearchRoot を解釈できません。");
-
-    public static LdapTarget? TryParse(string value)
-    {
-        if (!Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.Host)
-            || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment))
+        if (UsesAdsi && LdapSyncUser.Length > 0)
         {
-            return null;
+            yield return nameof(LdapSyncUser);
         }
 
-        var tls = uri.Scheme.ToLowerInvariant() switch { "ldaps" => true, "ldap" => false, _ => (bool?)null };
-        if (tls is null)
+        if (UsesAdsi && LdapSyncPassword.Length > 0)
         {
-            return null;
+            yield return nameof(LdapSyncPassword);
         }
-
-        var dn = uri.AbsolutePath.Length > 1 ? Uri.UnescapeDataString(uri.AbsolutePath[1..]) : "";
-        var port = uri.IsDefaultPort ? (tls.Value ? 636 : 389) : uri.Port;
-        return new LdapTarget(uri.IdnHost, port, tls.Value, dn);
     }
 }

@@ -1,6 +1,8 @@
 {
   "Enabled": false,
   "EnableSse": true,
+  "ForwardClientIpToMcp": false,
+  "AuditToolCalls": false,
   "Admin": {
     "Enabled": false,
     "EnableConnectorExport": false,
@@ -15,6 +17,15 @@
     "CommandTimeoutSeconds": 15
   },
   "ToolSets": [],
+  "BearerToken": {
+    "Enabled": false,
+    "Authority": "",
+    "Audience": "",
+    "ClaimName": "preferred_username",
+    "Match": { "Column": "LoginId", "CaseInsensitive": false, "StripEmailDomain": false },
+    "RequiredScopes": [],
+    "Scopes": []
+  },
   "Issuer": "https://localhost:7042/",
   "PleasanterUrl": "https://localhost/",
   "TenantId": 1,
@@ -24,6 +35,7 @@
   "KvsKeyPrefix": "pleasanter-mcp-oauth",
   "StateDirectory": "App_Data/Wrapper",
   "AllowDevelopmentHttp": false,
+  "RequireTls": true,
   "TrustedProxyAddresses": [],
   "TrustedProxyNetworks": [],
   "ForwardLimit": 1,
@@ -79,6 +91,11 @@
   "AllowDynamicClientRegistration": false,
   "MaxDynamicClients": 100,
   "AccessTokenMinutes": 15,
+  "AccessTokenFormat": "Reference",
+  "DirectApiKey": {
+    "Enabled": false,
+    "MaxFailedAttemptsPerIp": 20
+  },
   "RefreshTokenDays": 1,
   "AllowedRedirectUris": []
 }

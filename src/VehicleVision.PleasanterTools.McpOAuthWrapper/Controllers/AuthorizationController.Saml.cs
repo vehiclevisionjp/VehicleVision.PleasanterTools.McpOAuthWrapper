@@ -60,7 +60,7 @@ public sealed partial class AuthorizationController
         var saml = provider.Saml!;
         var relay = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var (requestId, redirectUrl) = SamlProtocol.CreateRequest(provider.SamlSpEntityId(options), saml.IdpEntityId, snapshot.SsoUrl,
-            provider.SamlAcsUrl(options), relay, saml.ForceReauthentication);
+            provider.SamlAcsUrl(options), relay, saml.ForceReauthentication, keys.SpKeys);
         var pending = Protect(new SamlPending(info, requestId, relay, System.Globalization.CultureInfo.CurrentUICulture.Name, provider.Id, DateTime.UtcNow),
             TimeSpan.FromMinutes(SamlPendingMinutes));
         if (pending.Length > 3800)
@@ -94,6 +94,14 @@ public sealed partial class AuthorizationController
         if (provider is null)
         {
             return NotFound();
+        }
+
+        // IdP の画面から始まった応答は、開始の Cookie より先に振り分ける（有効にしたときだけ）。何も読み書きせず、案内だけを返す。
+        // 本人が別のタブで開始した Cookie も消さない。
+        if (provider.Saml!.ShowGuideForUnsolicitedResponse && await IsUnsolicitedSamlResponseAsync(cancellationToken))
+        {
+            logger.LogInformation("SAML の応答を拒否し、案内ページを返しました（ID {ProviderId}、分類 {Reason}）。", provider.Id, "saml_idp_initiated");
+            return Content(GuidePage.Render(HttpContext, "SamlIdpInitiatedTitle", "SamlIdpInitiatedBody", "SamlIdpInitiatedNext"), "text/html; charset=utf-8");
         }
 
         // 開始の Cookie は、RelayState の一致を確かめた後に SamlVerifyAsync が消す（再生の足がかりを残さない）。
@@ -140,6 +148,26 @@ public sealed partial class AuthorizationController
         return SamlComplete(pending, ticket);
     }
 
+    private async Task<bool> IsUnsolicitedSamlResponseAsync(CancellationToken cancellationToken)
+    {
+        if (!Request.HasFormContentType)
+        {
+            return false;
+        }
+
+        try
+        {
+            var form = await Request.ReadFormAsync(cancellationToken);
+            var response = form["SAMLResponse"];
+            return response.Count == 1 && response.ToString() is { Length: > 0 and <= SamlProtocol.MaxResponseChars } encoded
+                && SamlRules.IsUnsolicitedResponse(encoded);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or BadHttpRequestException or IOException)
+        {
+            return false;
+        }
+    }
+
     private sealed record UserIdentityResult(int TenantId, int UserId);
 
     // 応答を検証し、Users の 1 行へ対応付ける。失敗は理由の分類（値は含めない）を返す。
@@ -176,12 +204,12 @@ public sealed partial class AuthorizationController
         var saml = provider.Saml!;
         var expected = new SamlExpectation(saml.IdpEntityId, provider.SamlSpEntityId(options), provider.SamlAcsUrl(options), pending.RequestId,
             TimeSpan.FromSeconds(saml.ClockSkewSeconds), saml.RequireRecentAuthentication, pending.IssuedUtc);
-        var read = SamlProtocol.Read(response, expected, snapshot.SsoUrl, snapshot.Certificates);
+        var read = SamlProtocol.Read(response, expected, snapshot.SsoUrl, snapshot.Certificates, keys.SpKeys);
         // 署名の検証に失敗したとき、IdP が署名鍵を入れ替えた直後かもしれない。メタデータを取り直して 1 回だけやり直す（間隔の制限あり）。
         if (read.Facts is null && read.SignatureFailure && await keys.RefreshForSignatureFailureAsync(cancellationToken)
             && await keys.GetAsync(cancellationToken) is { } refreshed)
         {
-            read = SamlProtocol.Read(response, expected, refreshed.SsoUrl, refreshed.Certificates);
+            read = SamlProtocol.Read(response, expected, refreshed.SsoUrl, refreshed.Certificates, keys.SpKeys);
         }
 
         if (read.Facts is null)
@@ -214,7 +242,7 @@ public sealed partial class AuthorizationController
         }
 
         var result = await HttpContext.RequestServices.GetRequiredService<IdpUserResolver>()
-            .ResolveAsync(SamlRules.MatchValues(read.Facts, saml.MatchAttribute), saml.Match, cancellationToken);
+            .ResolveAsync(SamlRules.MatchValues(read.Facts, saml.MatchAttribute), saml.Match, saml.UserMappings, cancellationToken);
         if (result.Status != IdpResolveStatus.Success)
         {
             return (result.Reason, null);
@@ -264,7 +292,9 @@ public sealed partial class AuthorizationController
             return NotFound();
         }
 
-        return Content(SamlRules.BuildSpMetadata(provider.SamlSpEntityId(options), provider.SamlAcsUrl(options)),
+        var sp = HttpContext.RequestServices.GetRequiredService<SamlIdpKeyRegistry>().Get(provider.Id)!.SpKeys;
+        return Content(SamlRules.BuildSpMetadata(provider.SamlSpEntityId(options), provider.SamlAcsUrl(options), sp.Signing?.RawData,
+                sp.Decryption.Select(certificate => certificate.RawData).ToList()),
             "application/samlmetadata+xml; charset=utf-8");
     }
 }

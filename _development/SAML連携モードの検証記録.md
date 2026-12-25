@@ -45,7 +45,8 @@
 - **実在の IdP**（Microsoft Entra ID・Okta・AD FS・Google Workspace など）。Keycloak だけで確認した。特に、IdP ごとの NameID の形式、属性名の URI 形式、署名の既定（アサーション署名が既定でない IdP がある）は未確認
 - **HTTPS 公開**での `SameSite=None; Secure`（`__Secure-` の名前）の開始の Cookie。IdP からのクロスサイトの POST で Cookie が届くことは、ブラウザーでは HTTP の `Lax` までしか実機で確認していない（Docker の確認は HTTP）
 - **IdP 起点のログイン**（IdP のポータルからの開始）は、拒否する設計で、実機では Cookie なしの応答の拒否だけを確認した
-- **暗号化アサーション**・**署名付き AuthnRequest**・**SLO（シングルログアウト）**は未対応（暗号化は拒否する設計。自動試験で確認）
+- **暗号化アサーション**・**署名付き AuthnRequest**は、2026-12-24 に追加した（#463。既定は無効）。確認は偽の IdP を使う自動試験だけで、Keycloak・実在の IdP では未確認
+- **SLO（シングルログアウト）**は未対応
 - SQL Server・MySQL との組み合わせ、IIS・Azure App Service 上の配置
 - 複数の IdP の同時利用（`Saml` は 1 つ）
 - 属性（部署・グループ）による許可・拒否（#242）

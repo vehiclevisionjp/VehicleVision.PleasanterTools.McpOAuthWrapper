@@ -173,6 +173,9 @@ CREATE SCHEMA "Implem.Pleasanter";
 CREATE TABLE "Implem.Pleasanter"."Users" ("TenantId" int NOT NULL, "UserId" int NOT NULL, "LoginId" varchar(256) NOT NULL, "ApiKey" varchar(256) NULL,
   "Disabled" boolean NOT NULL, "Lockout" boolean NOT NULL, "LoginExpirationLimit" timestamp NULL, "LoginExpirationPeriod" int NOT NULL, "LastLoginTime" timestamp NULL,
   "UserSettings" text NULL);
+CREATE TABLE "Implem.Pleasanter"."Tenants" ("TenantId" int NOT NULL, "ContractSettings" text NULL);
+INSERT INTO "Implem.Pleasanter"."Tenants" VALUES (1, NULL);
+GRANT SELECT ("TenantId", "ContractSettings") ON "Implem.Pleasanter"."Tenants" TO mcp_reader;
 INSERT INTO "Implem.Pleasanter"."Users" ($columns) VALUES $($rows -join ', ');
 GRANT USAGE ON SCHEMA "Implem.Pleasanter" TO mcp_reader;
 GRANT SELECT ($readColumns) ON "Implem.Pleasanter"."Users" TO mcp_reader;

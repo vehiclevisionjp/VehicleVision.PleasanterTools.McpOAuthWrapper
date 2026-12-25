@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using VehicleVision.PleasanterTools.Core.Ldap;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.ApiKeyIssuance;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
@@ -36,7 +37,7 @@ public sealed partial class BridgeFlowTests
             s.AddSingleton<IApiKeyStore>(store);
             if (logs is not null)
             {
-                s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+                AddTraceLogs(s, logs);
             }
 
             services?.Invoke(s);
@@ -52,7 +53,6 @@ public sealed partial class BridgeFlowTests
         ALTER TABLE Users ADD COLUMN AllowApi INTEGER DEFAULT 0;
         ALTER TABLE Users ADD COLUMN TimeZone TEXT NULL;
         ALTER TABLE Users ADD COLUMN UpdatedTime TEXT NULL;
-        ALTER TABLE Tenants ADD COLUMN ContractSettings TEXT NULL;
         ALTER TABLE Tenants ADD COLUMN ContractDeadline TEXT NULL;
         """);
 
@@ -135,6 +135,7 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(KeyFingerprint.Compute(secret, key), lines[1].GetProperty("fingerprint").GetString());
         Assert.Null(EvidenceLog.Verify(EvidencePath(factory), secret));
 
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("API キーの自動発行", logText);
         foreach (var text in new[] { consent, payload, logText, EvidenceText(factory) })
@@ -462,6 +463,41 @@ public sealed partial class BridgeFlowTests
         var issued = Assert.Single(EvidenceLines(factory), line => Outcome(line) == "Issued");
         Assert.Equal("login_idp_saml", issued.GetProperty("route").GetString());
         Assert.Equal(1, issued.GetProperty("userId").GetInt32());
+        await OidcMcpAsync(factory, browser, body);
+        Assert.Equal([key], factory.Upstream.Keys);
+    }
+
+    [Fact]
+    public async Task 自動発行はIdentityProvidersのSAMLのログインでも発行し経路を証左にlogin_idp_samlと残す()
+    {
+        using var idp = new FakeSamlIdp();
+        var store = new SqliteKeyStore();
+        Environment.SetEnvironmentVariable(AutoIssueApiKeyOptions.ConnectionStringVariable, "Host=test-only;Username=wrapper_writer");
+        Environment.SetEnvironmentVariable(AutoIssueApiKeyOptions.HmacSecretVariable, AutoIssueSecretHex);
+        // 選択画面が出るように 2 件登録する。接頭辞で alice は s-alice に対応付く。
+        using var other = new FakeSamlIdp();
+        using var factory = MultiFactory([SamlEntry(idp, "sigma", "Sigma", "s-"), SamlEntry(other, "beta", "Beta", "b-", SamlEntityB, SamlSsoB)], configure: o =>
+        {
+            o.AutoIssueApiKey.Enabled = true;
+            o.AutoIssueApiKey.EvidenceLogPath = AutoIssueEvidence;
+        }, services: s =>
+        {
+            s.RemoveAll<IApiKeyStore>();
+            s.AddSingleton<IApiKeyStore>(store);
+        });
+        AddIssueColumns(factory);
+        store.Connect = factory.UsersConnection;
+        factory.ChangeUser("ApiKey", "");
+        factory.ChangeUser("LoginId", "s-alice");
+        using var browser = factory.Browser();
+        var screen = await IdpScreenAsync(browser);
+        var request = await SamlLegAsync(browser, StartUrl(screen, "/account/saml/sigma"));
+        var body = await SamlAcsBodyAsync(browser, "/account/saml/sigma/acs", SamlReply(idp, request, "sigma"), request.RelayState);
+        Assert.True(ReachedSamlConsent(body), body);
+        var key = factory.ReadApiKey(1);
+        Assert.Matches("^[0-9a-f]{128}$", key);
+        var issued = Assert.Single(EvidenceLines(factory), line => Outcome(line) == "Issued");
+        Assert.Equal("login_idp_saml", issued.GetProperty("route").GetString());
         await OidcMcpAsync(factory, browser, body);
         Assert.Equal([key], factory.Upstream.Keys);
     }

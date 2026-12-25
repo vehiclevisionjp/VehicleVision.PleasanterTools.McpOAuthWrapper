@@ -94,10 +94,27 @@
   <data name="TotpUnavailable" xml:space="preserve"><value>The code cannot be verified right now. Ask your administrator to check the settings.</value></data>
   <data name="SecurityNoteTotp" xml:space="preserve"><value>The wrapper checks the code against the authenticator registered in Pleasanter. It does not store the secret or the code, and does not store API keys. You can disconnect from the app at any time.</value></data>
   <data name="SecurityNoteTotpPassword" xml:space="preserve"><value>The wrapper checks the code against the authenticator registered in Pleasanter. It does not store the secret, the code, the password, or API keys. You can disconnect from the app at any time.</value></data>
+  <data name="SecurityNoteTotpWindows" xml:space="preserve"><value>The wrapper checks the code against the authenticator registered in Pleasanter. It does not store the secret or the code, and never sees your Windows password.</value></data>
   <data name="StepLoginSaml" xml:space="preserve"><value>Sign in with your organization account (SAML)</value></data>
   <data name="LoginWithSaml" xml:space="preserve"><value>Sign in with your organization account (SAML)</value></data>
   <data name="SamlFailed" xml:space="preserve"><value>Unable to confirm your sign-in. Try again, or ask your administrator to check the SAML settings and your Pleasanter user registration.</value></data>
   <data name="MissingKeySaml" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then sign in again.</value></data>
   <data name="SecurityNoteSaml" xml:space="preserve"><value>Your organization account is verified by your identity provider using SAML. The wrapper does not receive your password and does not store API keys. You can disconnect from the app at any time.</value></data>
   <data name="SamlUnavailable" xml:space="preserve"><value>Cannot reach the sign-in service. Try again later, or contact your administrator.</value></data>
+  <data name="McpGuideTitle" xml:space="preserve"><value>This is an MCP endpoint</value></data>
+  <data name="McpGuideBody" xml:space="preserve"><value>This address is used by MCP clients such as AI assistants. You cannot operate anything by opening it in a browser.</value></data>
+  <data name="McpGuideRegister" xml:space="preserve"><value>Register the address of this page in your MCP client.</value></data>
+  <data name="LoginWithPasskey" xml:space="preserve"><value>Sign in with a passkey</value></data>
+  <data name="StepLoginPasskey" xml:space="preserve"><value>Sign in with a passkey</value></data>
+  <data name="PasskeyHelp" xml:space="preserve"><value>Use a passkey you registered in Pleasanter. Your device will ask you to verify your identity.</value></data>
+  <data name="PasskeyUse" xml:space="preserve"><value>Use passkey</value></data>
+  <data name="PasskeyBrowserFailed" xml:space="preserve"><value>The passkey could not be used in this browser. Try again, or use another sign-in method.</value></data>
+  <data name="PasskeyFailed" xml:space="preserve"><value>Unable to confirm your passkey. Try again.</value></data>
+  <data name="PasskeyUnavailable" xml:space="preserve"><value>Passkey sign-in is unavailable right now. Contact your administrator.</value></data>
+  <data name="PasskeyLimited" xml:space="preserve"><value>Too many attempts. Wait 15 minutes and try again.</value></data>
+  <data name="MissingKeyPasskey" xml:space="preserve"><value>You signed in, but no API key has been issued. Issue one in Pleasanter or ask your administrator, then try again.</value></data>
+  <data name="SecurityNotePasskey" xml:space="preserve"><value>Your passkey is verified with the public key registered in Pleasanter. The wrapper does not receive your password and does not store API keys. You can disconnect from the app at any time.</value></data>
+  <data name="SamlIdpInitiatedTitle" xml:space="preserve"><value>Start the connection from your MCP client</value></data>
+  <data name="SamlIdpInitiatedBody" xml:space="preserve"><value>Sign-in started from the identity provider's screen is not accepted. You have not been signed in.</value></data>
+  <data name="SamlIdpInitiatedNext" xml:space="preserve"><value>Start the connection from an MCP client, such as an AI assistant. The sign-in screen then opens.</value></data>
 </root>

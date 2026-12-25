@@ -93,11 +93,13 @@ const kindDir = () => L.kind;
 const loadIds = () => JSON.parse(fs.readFileSync(path.join(W, L.kind, 'ids.json'), 'utf8'));
 
 const READER_USERS = ['TenantId', 'UserId', 'LoginId', 'ApiKey', 'Disabled', 'Lockout', 'LoginExpirationLimit', 'LoginExpirationPeriod', 'LastLoginTime'];
+// テナントの許可 IP アドレスの確認（全ログインモードと MCP 通信）で読む列（#450）。
+const TENANT_COLS = ['TenantId', 'ContractSettings'];
 // 許可・拒否リストの最小権限（導入手順に載せる列）。組織・グループを使うときだけ足す。
 const GROUP_COLS = { Users: ['DeptId'], Groups: ['TenantId', 'GroupId', 'Disabled'], GroupMembers: ['GroupId', 'DeptId', 'UserId', 'ChildGroup'], GroupChildren: ['GroupId', 'ChildId'] };
 function roles() {
-  roleSql('vv213_reader', S.ROLE_READER_PW, { Users: [...READER_USERS, ...GROUP_COLS.Users], Groups: GROUP_COLS.Groups, GroupMembers: GROUP_COLS.GroupMembers, GroupChildren: GROUP_COLS.GroupChildren });
-  roleSql('vv213_nogroup', S.ROLE_NOGROUP_PW, { Users: READER_USERS });
+  roleSql('vv213_reader', S.ROLE_READER_PW, { Users: [...READER_USERS, ...GROUP_COLS.Users], Groups: GROUP_COLS.Groups, GroupMembers: GROUP_COLS.GroupMembers, GroupChildren: GROUP_COLS.GroupChildren, Tenants: TENANT_COLS });
+  roleSql('vv213_nogroup', S.ROLE_NOGROUP_PW, { Users: READER_USERS, Tenants: TENANT_COLS });
   // ID／パスワードモードの Password などの読み取りは、別の資格情報（PasswordConnectionString）に分ける。
   roleSql('vv213_pw', S.ROLE_PW_PW, { Users: ['TenantId', 'UserId', 'LoginId', 'Password', 'PasswordExpirationTime', 'UserSettings'] });
 }

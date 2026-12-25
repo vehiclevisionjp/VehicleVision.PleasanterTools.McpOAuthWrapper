@@ -5,16 +5,19 @@
     var idps = Model.IdpButtons ?? [];
     var hasOidc = idps.Any(b => b.Protocol == "Oidc");
     var hasSaml = idps.Any(b => b.Protocol == "Saml");
-    var noOthers = !Model.ShowPassword && !Model.ShowApiKey && Model.PleasanterLoginUrl is null;
+    var noOthers = !Model.ShowPassword && !Model.ShowApiKey && Model.PleasanterLoginUrl is null && Model.PasskeyStartUrl is null;
+    var passkeyOnly = Model.PasskeyStartUrl is not null && !Model.ShowPassword && !Model.ShowApiKey && Model.PleasanterLoginUrl is null
+        && idps.Count == 0 && Model.WindowsActionUrl is null;
+    var confirmingPasskey = Model.PasskeyOptions is not null;
     var oidcOnly = hasOidc && !hasSaml && noOthers && Model.WindowsActionUrl is null;
     var windowsOnly = Model.WindowsActionUrl is not null && noOthers && idps.Count == 0;
     var samlOnly = hasSaml && !hasOidc && noOthers && Model.WindowsActionUrl is null;
-    var loginTitle = Model.ShowPassword && Model.ShowApiKey ? Text["StepLoginAny"] : Model.ShowPassword ? Text["StepLoginPassword"]
+    var loginTitle = passkeyOnly ? Text["StepLoginPasskey"] : Model.ShowPassword && Model.ShowApiKey ? Text["StepLoginAny"] : Model.ShowPassword ? Text["StepLoginPassword"]
         : Model.ShowApiKey ? Text["StepLogin"] : oidcOnly ? Text["StepLoginOidc"]
         : windowsOnly ? Text["StepLoginWindows"] : samlOnly ? Text["StepLoginSaml"]
-        : Model.WindowsActionUrl is not null || hasSaml ? Text["StepLoginAny"] : Text["StepLoginPleasanter"];
+        : Model.WindowsActionUrl is not null || hasSaml || Model.PasskeyStartUrl is not null ? Text["StepLoginAny"] : Text["StepLoginPleasanter"];
     var creatingKey = Model.CreateKeyTicket is not null;
-    var showApiForm = !creatingKey && (Model.Ticket is not null || Model.ShowApiKey || (!Model.ShowPassword && idps.Count == 0 && Model.WindowsActionUrl is null));
+    var showApiForm = !creatingKey && !confirmingPasskey && (Model.Ticket is not null || Model.ShowApiKey || (!Model.ShowPassword && idps.Count == 0 && Model.WindowsActionUrl is null && Model.PasskeyStartUrl is null));
     // 旧来の単一の設定だけのときは、失敗後のボタンを「もう一度」にする（従来どおり）。追加の IdP があるときは、どの IdP かが分かる表示名のままにする。
     var retryLabel = Model.Error is not null && idps.All(b => b.IsLegacy);
 }
@@ -29,6 +32,8 @@
     <title>@Text["Title"] | Pleasanter</title>
     <link rel="icon" href="~/account/assets/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="~/account/assets/favicon.ico" sizes="any">
+    <link rel="icon" href="~/account/assets/biikurun-icon-32.png" type="image/png" sizes="32x32">
+    <link rel="apple-touch-icon" href="~/account/assets/biikurun-icon-180.png">
     <link rel="preload" href="~/account/assets/fonts/ZenKakuGothicNew-Regular.latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="~/account/assets/fonts/ZenKakuGothicNew-Regular.kana.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="~/account/assets/app-fonts.css" asp-append-version="true">
@@ -87,7 +92,7 @@
                     </div>
                 </form>
             }
-            @if (Model.Ticket is null && Model.ShowPassword)
+            @if (!confirmingPasskey && Model.Ticket is null && Model.ShowPassword)
             {
                 <form method="post" action="@Model.PasswordActionUrl" data-auth-form>
                     @Html.AntiForgeryToken()
@@ -134,7 +139,7 @@
                 </div>
             </form>
             }
-            @if (Model.Ticket is null && Model.PleasanterLoginUrl is not null)
+            @if (!confirmingPasskey && Model.Ticket is null && Model.PleasanterLoginUrl is not null)
             {
                 <form method="get" action="@Model.PleasanterLoginUrl" class="actions">
                     <input type="hidden" name="culture" value="@culture">
@@ -142,7 +147,7 @@
                     <button class="@(Model.ShowApiKey ? "" : "primary")" type="submit">@(Model.Error is null ? Text["LoginWithPleasanter"] : Text["Retry"])</button>
                 </form>
             }
-            @if (!creatingKey && Model.Ticket is null)
+            @if (!creatingKey && !confirmingPasskey && Model.Ticket is null)
             {
                 foreach (var idp in idps)
                 {
@@ -153,7 +158,7 @@
                     </form>
                 }
             }
-            @if (!creatingKey && Model.Ticket is null && Model.WindowsActionUrl is not null)
+            @if (!creatingKey && !confirmingPasskey && Model.Ticket is null && Model.WindowsActionUrl is not null)
             {
                 <form method="post" action="@Model.WindowsActionUrl" class="actions">
                     @Html.AntiForgeryToken()
@@ -161,10 +166,34 @@
                     <button class="@(Model.ShowApiKey || Model.ShowPassword ? "" : "primary")" type="submit">@(Model.Error is not null ? Text["Retry"] : string.IsNullOrEmpty(Model.WindowsLabel) ? Text["LoginWithWindows"] : Model.WindowsLabel)</button>
                 </form>
             }
+            @if (confirmingPasskey)
+            {
+                <form method="post" action="@Model.PasskeyActionUrl" data-auth-form data-passkey-options="@Model.PasskeyOptions">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="requestTicket" value="@Model.RequestTicket">
+                    <input type="hidden" name="passkeyTicket" value="@Model.PasskeyTicket">
+                    <input type="hidden" name="assertion" value="">
+                    <p class="hint">@Text["PasskeyHelp"]</p>
+                    <div class="alert" role="alert" data-passkey-error hidden>@Text["PasskeyBrowserFailed"]</div>
+                    <noscript><div class="alert" role="alert">@Text["PasskeyBrowserFailed"]</div></noscript>
+                    <div class="actions">
+                        <button class="primary" type="button" data-passkey-use>@Text["PasskeyUse"]</button>
+                        <button type="submit" name="decision" value="deny" formnovalidate>@Text["Cancel"]</button>
+                    </div>
+                </form>
+            }
+            else if (!creatingKey && Model.Ticket is null && Model.PasskeyStartUrl is not null)
+            {
+                <form method="post" action="@Model.PasskeyStartUrl" class="actions">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="requestTicket" value="@Model.RequestTicket">
+                    <button class="@(Model.ShowApiKey || Model.ShowPassword ? "" : "primary")" type="submit">@Text["LoginWithPasskey"]</button>
+                </form>
+            }
             <p class="support">@Text["MissingBefore"]<a href="@Model.PleasanterUrl" target="_blank" rel="noopener noreferrer">Pleasanter</a>@Text["MissingAfter"]</p>
         </section>
     </div>
-    <footer class="footer">@(Model.ShowPassword ? Text["SecurityNotePassword"] : Model.ShowApiKey ? Text["SecurityNote"] : oidcOnly ? Text["SecurityNoteOidc"] : windowsOnly ? Text["SecurityNoteWindows"] : samlOnly ? Text["SecurityNoteSaml"] : Text["SecurityNoteSession"])</footer>
+    <footer class="footer">@(Model.ShowPassword ? Text["SecurityNotePassword"] : Model.ShowApiKey ? Text["SecurityNote"] : oidcOnly ? Text["SecurityNoteOidc"] : windowsOnly ? Text["SecurityNoteWindows"] : samlOnly ? Text["SecurityNoteSaml"] : passkeyOnly ? Text["SecurityNotePasskey"] : Text["SecurityNoteSession"])</footer>
 </main>
 </body>
 </html>

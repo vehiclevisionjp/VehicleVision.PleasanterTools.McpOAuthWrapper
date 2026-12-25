@@ -63,7 +63,7 @@ public sealed partial class BridgeFlowTests
 
             if (logs is not null)
             {
-                s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+                AddTraceLogs(s, logs);
             }
         });
         // 本体が統合 Windows 認証で登録する LoginId（ドメイン\アカウント名）。
@@ -173,6 +173,7 @@ public sealed partial class BridgeFlowTests
         Assert.Contains(@"CORP\user-a", body);
         var payload = await OidcMcpAsync(factory, browser, body);
         Assert.Equal(["winkey"], factory.Upstream.Keys);
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("Windows ログインを確認しました（UserId 10）", logText);
         Assert.DoesNotContain(@"CORP\user-a", logText);
@@ -218,6 +219,7 @@ public sealed partial class BridgeFlowTests
         Assert.DoesNotContain("name=\"ticket\"", body);
         Assert.Contains(WindowsFailedMessage, body);
         Assert.Equal(before, CountUsers(factory));
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.DoesNotContain("nobody", logText);
         Assert.Contains("Users に一意に対応する行がない", logText);

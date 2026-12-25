@@ -21,6 +21,7 @@ if (bridge.Enabled)
     LegacyAccessRulesConfigCheck.Validate(general);
     SharedApiKeyConfigCheck.Validate(general);
     OidcConfigCheck.Validate(general);
+    BearerTokenConfigCheck.Validate(general);
     IdentityProvidersConfigCheck.Validate(general);
     IdpAttributeAccessConfigCheck.ValidateScope(general);
     WindowsLoginConfigCheck.Validate(general);
@@ -30,6 +31,7 @@ if (bridge.Enabled)
     TrustedProxySettings.ValidateRaw(general);
     GeneralConfigCheck.Validate(general);
     PasswordLoginConfigCheck.Validate(general);
+    PasskeyLoginConfigCheck.Validate(general);
     PleasanterSessionConfigCheck.Validate(general);
     AdminConfigCheck.Validate(general);
     // 秘密（自動発行の書き込み用の接続文字列・HMAC の秘密、クライアントシークレット）が General.json に書かれていないかを、ファイルだけの設定で確かめる。
@@ -69,6 +71,11 @@ else
         app.UseForwardedHeaders();
     }
 
+    if (!bridge.RequireTls)
+    {
+        app.Logger.LogWarning("RequireTls が false です。MCP のパス（{McpPath}）は HTTP でも受け付けます。API キーやトークンが平文で流れるため、暗号化された経路でだけ使ってください。", bridge.McpPath);
+    }
+
     var proxyWarned = 0;
     app.Use(async (context, next) =>
     {
@@ -95,7 +102,7 @@ else
         }
         if (context.Request.Path != "/health/live" &&
             (!string.Equals(context.Request.Host.Value, issuer.Authority, StringComparison.OrdinalIgnoreCase)
-             || context.Request.Scheme != issuer.Scheme))
+             || (context.Request.Scheme != issuer.Scheme && !(isMcpPath && TransportSecurity.AllowsMcp(context, bridge)))))
         { context.Response.StatusCode = 400; return; }
         // CORS（#392）。プリフライトは認証・レート制限より前に、ここで応答して終える。
         var corsOrigin = "";
@@ -130,7 +137,8 @@ else
         {
             if (context.Response.StatusCode == 401 && isMcpPath)
             {
-                context.Response.Headers.WWWAuthenticate = $"Bearer resource_metadata=\"{new Uri(new Uri(bridge.Issuer), ".well-known/oauth-protected-resource")}\", scope=\"mcp\"";
+                context.Response.Headers.WWWAuthenticate = bridge.BearerToken.Enabled ? BearerTokenAuthentication.Challenge(bridge)
+                    : $"Bearer resource_metadata=\"{BearerTokenAuthentication.MetadataUrl(bridge)}\", scope=\"mcp\"";
             }
 
             // 例外処理などで応答ヘッダーが消されても付くよう、送信の直前に付ける。
@@ -142,16 +150,27 @@ else
             return Task.CompletedTask;
         });
         await next();
+        // ブラウザで /mcp を開いた人には、401 のまま案内の画面を返す（#447）。MCP クライアントの応答は変えない。
+        if (isMcpPath && McpBrowserGuide.IsNeeded(context))
+        {
+            await McpBrowserGuide.WriteAsync(context);
+        }
     });
     app.UseRouting();
     app.UseRateLimiter();
     app.UseAuthentication();
     app.UseAuthorization();
-    app.MapControllers();
+    // 外部の IdP のトークンを受ける構成（#431）では、組み込みの OAuth の画面・エンドポイントを公開しない。
+    if (!bridge.BearerToken.Enabled)
+    {
+        app.MapControllers();
+    }
     var resourceMetadata = () => Results.Json(new
     {
-        resource = bridge.Resource, authorization_servers = new[] { bridge.Issuer },
-        scopes_supported = new[] { "mcp" }, bearer_methods_supported = new[] { "header" }
+        resource = bridge.Resource,
+        authorization_servers = new[] { bridge.BearerToken.Enabled ? bridge.BearerToken.Authority : bridge.Issuer },
+        scopes_supported = bridge.BearerToken.Enabled ? bridge.BearerToken.PublishedScopes : ["mcp"],
+        bearer_methods_supported = new[] { "header" }
     });
     app.MapGet("/.well-known/oauth-protected-resource", resourceMetadata);
     // RFC 9728 のパス挿入形式（リソースのパスを付けた形）。公開の MCP のパスに連動し、同じメタデータをそのまま返す。
@@ -163,7 +182,12 @@ else
     {
         await proxy.ForwardAsync(context);
     }).RequireAuthorization(new Microsoft.AspNetCore.Authorization.AuthorizeAttribute
-    { AuthenticationSchemes = OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme });
+    {
+        // 外部 IdP のトークン（#431）と API キーでの直接接続（#428）は併用できない（起動時に拒否する）。
+        AuthenticationSchemes = bridge.BearerToken.Enabled ? BearerTokenAuthentication.SchemeName
+            : bridge.DirectApiKey.Enabled ? DirectApiKeyAuthenticationHandler.SchemeName
+            : OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme
+    });
 }
 
 app.Run();

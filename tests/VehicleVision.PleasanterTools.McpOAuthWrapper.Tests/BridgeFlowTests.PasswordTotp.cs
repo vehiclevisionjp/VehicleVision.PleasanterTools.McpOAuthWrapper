@@ -1,6 +1,7 @@
 using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using VehicleVision.PleasanterTools.Core.Ldap;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
@@ -56,6 +57,7 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(HttpStatusCode.OK, mcp.StatusCode);
         Assert.Equal(["original-key"], factory.Upstream.Keys);
 
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("TOTP を確認しました", logText);
         foreach (var secret in new[] { code, TotpSecretBase32, GoodPassword, PasswordLoginService.Hash(GoodPassword), "original-key" })
@@ -195,11 +197,12 @@ public sealed partial class BridgeFlowTests
         using var browser = factory.Browser();
         var page = await PasswordPostAsync(browser, "alice", GoodPassword);
         Assert.DoesNotContain("name=\"code\"", page);
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         if (allow)
         {
             Assert.Contains("name=\"ticket\"", page);
-            Assert.Contains("2 段階目なしで進めます", logText);
+            Assert.Contains("2 段階認証なしで進めます", logText);
             var approval = await PostAsync(browser, AuthorizationUrl(), page, new() { ["decision"] = "approve", ["ticket"] = Hidden(page, "ticket") });
             Assert.Equal(HttpStatusCode.Redirect, approval.StatusCode);
             var finalStep = await browser.GetAsync(approval.Headers.Location);

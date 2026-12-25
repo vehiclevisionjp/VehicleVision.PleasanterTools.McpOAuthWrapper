@@ -50,6 +50,7 @@ async function setup() {
   L.sql('GRANT CONNECT ON DATABASE "Implem.Pleasanter" TO vv250_reader');
   L.sql('GRANT USAGE ON SCHEMA "Implem.Pleasanter" TO vv250_reader');
   L.sql(`GRANT SELECT (${cols}) ON ${L.T('Users')} TO vv250_reader`);
+  L.sql(`GRANT SELECT (${['TenantId', 'ContractSettings'].map(L.C).join(', ')}) ON ${L.T('Tenants')} TO vv250_reader`);
   console.log('setup 完了');
 }
 

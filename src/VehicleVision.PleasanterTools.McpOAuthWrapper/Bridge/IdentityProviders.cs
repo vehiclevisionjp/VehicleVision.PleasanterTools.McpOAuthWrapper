@@ -34,6 +34,7 @@ public sealed partial record IdpProvider(string Id, string Protocol, string Disp
     public bool IsOidc => Oidc is not null;
     public bool IsSaml => Saml is not null;
     public IdpMatchOptions Match => Oidc?.Match ?? Saml!.Match;
+    public IReadOnlyDictionary<string, int> UserMappings => Oidc?.UserMappings ?? Saml!.UserMappings;
 
     // 認可画面・認証ハンドラーが使う、プロバイダーごとの名前。
     public string Scheme => IsLegacy ? OidcLoginOptions.Scheme : OidcLoginOptions.Scheme + ":" + Id;
@@ -85,8 +86,9 @@ public static class IdpProviderRules
     // 同じ列を使う IdP が 2 つ以上あるときは、(a) すべてが重ならない ValuePrefix を持つ、または (b) すべてが AllowSharedColumn を明示する、のどちらかだけを許す。
     private static void CheckMatchCollisions(IReadOnlyList<IdpProvider> providers)
     {
+        // 対応表（UserMappings）の IdP は、値が自分の表の中だけで解釈されるため、列の照合の衝突の対象にしない（#430）。
         // 旧来の Oidc・Saml だけの組み合わせは、従来どおり検査しない（後方互換。両方とも IdP 自体が管理者の登録した 1 つずつ）。追加の IdP を含む組から検査する。
-        foreach (var group in providers.GroupBy(p => p.Match.Column, StringComparer.Ordinal).Where(g => g.Count() > 1 && g.Any(p => !p.IsLegacy)))
+        foreach (var group in providers.Where(p => p.UserMappings.Count == 0).GroupBy(p => p.Match.Column, StringComparer.Ordinal).Where(g => g.Count() > 1 && g.Any(p => !p.IsLegacy)))
         {
             var ids = string.Join("、", group.Select(p => p.Id));
             var shared = group.Count(p => p.Match.AllowSharedColumn);
@@ -179,6 +181,8 @@ public static class IdpProviderRules
                 {
                     provider.Saml!.Validate(allowHttp);
                     SamlIdpKeys.CheckStatic(provider.Saml);
+                    // SP の秘密鍵も起動時に読めることを確かめる（パスワード違い・期限切れを最初のログインまで遅らせない）。
+                    SamlSpKeys.Load(provider.Saml).Dispose();
                 }
             }
             catch (InvalidOperationException ex) when (!provider.IsLegacy)

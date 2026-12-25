@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using VehicleVision.PleasanterTools.Core.Security;
 using VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Tests;
@@ -22,7 +23,7 @@ public sealed partial class BridgeFlowTests
         {
             if (logs is not null)
             {
-                s.AddLogging(b => { b.AddProvider(logs); b.AddFilter(null, LogLevel.Trace); });
+                AddTraceLogs(s, logs);
             }
         });
         if (withColumn)
@@ -38,7 +39,7 @@ public sealed partial class BridgeFlowTests
     }
 
     private static string CurrentTotp(int offset = 0)
-        => TotpCode.Compute(TotpCode.DecodeBase32(TotpSecretBase32)!, TotpCode.StepOf(DateTimeOffset.UtcNow) + offset);
+        => TotpCode.Compute(TotpCode.DecodeSecret(TotpSecretBase32)!, TotpCode.TimeStepOf(DateTimeOffset.UtcNow) + offset);
 
     private static async Task<string> ApiKeyToTotpPageAsync(HttpClient browser, string apiKey = "original-key")
     {
@@ -90,6 +91,7 @@ public sealed partial class BridgeFlowTests
         Assert.Equal(HttpStatusCode.OK, mcp.StatusCode);
         Assert.Equal(["original-key"], factory.Upstream.Keys);
 
+        AssertFrameworkDetailCollected(logs);
         var logText = string.Join("\n", logs.Messages);
         Assert.Contains("TOTP を確認しました", logText);
         Assert.DoesNotContain(code, logText);
@@ -170,6 +172,25 @@ public sealed partial class BridgeFlowTests
         Assert.DoesNotContain("name=\"ticket\"", await TotpPostAsync(browser, page, CurrentTotp()));
     }
 
+    // 利用者の上限で拒否した分まで接続元の回数に残すと、同じ接続元のほかの利用者が締め出される（#435）。
+    [Fact]
+    public async Task 利用者の上限で拒否した試行は接続元の回数に残さない()
+    {
+        using var factory = TotpFactory(o => { o.Totp.MaxAttemptsPerUser = 1; o.Totp.MaxAttemptsPerIp = 2; });
+        factory.Sql($"UPDATE Users SET SecretKey = '{TotpSecretBase32}', EnableSecretKey = 1 WHERE UserId = 3");
+        using var alice = factory.Browser();
+        var alicePage = await ApiKeyToTotpPageAsync(alice);
+        await TotpPostAsync(alice, alicePage, CurrentTotp() == "000000" ? "111111" : "000000");
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.DoesNotContain("name=\"ticket\"", await TotpPostAsync(alice, alicePage, CurrentTotp()));
+        }
+
+        using var bob = factory.Browser();
+        var bobPage = await ApiKeyToTotpPageAsync(bob, "bob-key");
+        Assert.Contains("name=\"ticket\"", await TotpPostAsync(bob, bobPage, CurrentTotp()));
+    }
+
     [Theory]
     [InlineData("unregistered")]
     [InlineData("disabled")]
@@ -244,11 +265,11 @@ public sealed partial class BridgeFlowTests
     {
         using var factory = TotpFactory();
         var state = factory.Services.GetRequiredService<IBridgeState>();
-        Assert.True(await state.TryAdvanceStepAsync("totp-step:1:9", 100, default));
-        Assert.False(await state.TryAdvanceStepAsync("totp-step:1:9", 100, default));
-        Assert.False(await state.TryAdvanceStepAsync("totp-step:1:9", 99, default));
-        Assert.True(await state.TryAdvanceStepAsync("totp-step:1:9", 101, default));
-        Assert.True(await state.TryAdvanceStepAsync("totp-step:1:10", 50, default));
+        Assert.True(await state.TryAdvanceAsync("totp-step:1:9", 100, DateTimeOffset.UtcNow.AddMinutes(2)));
+        Assert.False(await state.TryAdvanceAsync("totp-step:1:9", 100, DateTimeOffset.UtcNow.AddMinutes(2)));
+        Assert.False(await state.TryAdvanceAsync("totp-step:1:9", 99, DateTimeOffset.UtcNow.AddMinutes(2)));
+        Assert.True(await state.TryAdvanceAsync("totp-step:1:9", 101, DateTimeOffset.UtcNow.AddMinutes(2)));
+        Assert.True(await state.TryAdvanceAsync("totp-step:1:10", 50, DateTimeOffset.UtcNow.AddMinutes(2)));
     }
 
     [Fact]

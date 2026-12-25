@@ -9,7 +9,8 @@ namespace VehicleVision.PleasanterTools.McpOAuthWrapper.Bridge;
 
 public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, IHttpForwarder forwarder,
     HttpMessageInvoker client, SessionBinding sessions, Microsoft.Extensions.Localization.IStringLocalizer<UiText> text,
-    IAccessGate access, McpRateLimiter rateLimiter, ILogger<McpProxy> logger, McpToolPolicy toolPolicy)
+    IAccessGate access, McpRateLimiter rateLimiter, ILogger<McpProxy> logger, McpToolPolicy toolPolicy, AccessTokenStamps stamps,
+    ContractIpRestriction contractIp)
 {
     public async Task ForwardAsync(HttpContext context)
     {
@@ -26,7 +27,7 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
         var user = await users.FindForAccessRulesAsync(tenantId, userId, toolPolicy.NeedsDeptColumn || rateLimiter.NeedsDeptColumn,
             toolPolicy.UsesTenantManagers, cancellationToken);
         if (user is null || !user.CanUseApi(options.DatabaseNow)
-            || Stamp(user.ApiKey) != context.User.FindFirstValue("api_key_stamp"))
+            || Stamp(user.ApiKey) != stamps.Read(context.User, "api_key_stamp"))
         { context.Response.StatusCode = 401; return; }
         // 本人と別のアカウントを指すトークン（共通アカウントの廃止前に発行されたもの）は通さず、接続し直してもらう（#301）。
         if (ownerId != userId)
@@ -36,10 +37,19 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
             return;
         }
         // 毎回 DB の最新値を読む。OAuth DB、トークン、セッションに API キーを格納しない。
-        if (string.IsNullOrWhiteSpace(user.ApiKey) || Stamp(user.ApiKey) != context.User.FindFirstValue("key_owner_stamp"))
+        if (string.IsNullOrWhiteSpace(user.ApiKey) || Stamp(user.ApiKey) != stamps.Read(context.User, "key_owner_stamp"))
         {
             await Results.Problem(statusCode: 403, title: text["Unavailable"].Value,
                 detail: text["UnavailableHelp"].Value).ExecuteAsync(context);
+            return;
+        }
+        // テナントの許可 IP アドレス。通信のたびに確かめる（OAuth・API キーの直接接続・外部 IdP のトークンのすべて）。
+        var ipVerdict = await contractIp.CheckAsync(userId, context.Connection.RemoteIpAddress, "mcp", cancellationToken);
+        if (ipVerdict != ContractIpVerdict.Allowed)
+        {
+            await (ipVerdict == ContractIpVerdict.Denied
+                ? Results.Problem(statusCode: 403, title: text["AccessDenied"].Value)
+                : Results.Problem(statusCode: 503, title: text["Unavailable"].Value)).ExecuteAsync(context);
             return;
         }
         // 許可・拒否リスト。通信のたびに判定し、拒否した人は次の要求から止まる（理由は応答で区別せず、ログに分類だけ残す）。
@@ -80,6 +90,10 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
         var forwardToken = deadline?.Token ?? cancellationToken;
 
         var originalBody = request.Body;
+        // 成功したツール呼び出しの監査（#438。既定は無効）。
+        var audit = options.AuditToolCalls && HttpMethods.IsPost(request.Method);
+        var encodedRequest = audit && PayloadLength(request.Headers, 0) is null;
+        McpToolCallAudit.CapturingStream? capture = null;
         using var bufferedBody = convertResponse ? new MemoryStream() : null;
         try
         {
@@ -116,9 +130,30 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
                 }
             }
 
+            if (audit && !encodedRequest && bufferedBody is null)
+            {
+                // 逐次の中継では本文を先に読み切らず、流れた分を写し取る。
+                capture = new McpToolCallAudit.CapturingStream(request.Body);
+                request.Body = capture;
+            }
+
+            var transformer = new KeyTransformer(user.ApiKey, ForwardedClientIp(context), upstreamSession, binding, sessions, convertResponse, requestId, listTools);
             var error = await forwarder.SendAsync(context, options.PleasanterUrl, client,
-                new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromMinutes(10) },
-                new KeyTransformer(user.ApiKey, upstreamSession, binding, sessions, convertResponse, requestId, listTools), forwardToken);
+                new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromMinutes(10) }, transformer, forwardToken);
+            // 上流が 2xx で応答を始めたツール呼び出しを残す（途中で切れても、上流では実行されているため残す）。
+            if (audit && context.Response.StatusCode is >= 200 and < 300 && (error == ForwarderError.None || context.Response.HasStarted))
+            {
+                var tool = encodedRequest ? McpToolCallAudit.UnknownTool
+                    : capture is not null ? capture.Describe()
+                    : McpToolCallAudit.Describe(bufferedBody!.GetBuffer().AsSpan(0, (int)bufferedBody.Length), complete: true);
+                if (tool is not null)
+                {
+                    logger.LogInformation(McpToolCallAudit.AuditEvent,
+                        "MCP のツール呼び出しを中継しました（ツール {Tool}、結果 {Result}、TenantId {TenantId}、UserId {UserId}、クライアント {ClientId}、接続元 {Ip}）。",
+                        tool, error == ForwarderError.None ? transformer.ResultCategory : "interrupted", tenantId, userId,
+                        context.User.GetPresenters().SingleOrDefault(), context.Connection.RemoteIpAddress);
+                }
+            }
             if (error == ForwarderError.None && context.Response.StatusCode is >= 200 and < 300)
             {
                 var response = context.Response;
@@ -146,7 +181,7 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
         }
         finally
         {
-            if (bufferedBody is not null)
+            if (bufferedBody is not null || capture is not null)
             {
                 request.Body = originalBody;
             }
@@ -167,9 +202,23 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
             && int.TryParse(principal.FindFirstValue("key_owner_id"), out owner) && owner > 0;
     }
 
-    private sealed class KeyTransformer(string key, string? session, string binding, SessionBinding sessions,
+    // クライアントが送った X-Forwarded-For は引き継がず、信頼するプロキシの設定を反映した接続元（プロキシがなければ直接の接続元）を 1 つだけ渡す。
+    private string? ForwardedClientIp(HttpContext context)
+    {
+        if (!options.ForwardClientIpToMcp || context.Connection.RemoteIpAddress is not { } address)
+        {
+            return null;
+        }
+
+        return (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
+    }
+
+    private sealed class KeyTransformer(string key, string? clientIp, string? session, string binding, SessionBinding sessions,
         bool convertResponse, JsonElement? requestId, HashSet<string>? listTools) : HttpTransformer
     {
+        // 監査用の結果の区分。応答を逐次で流すときは中身を見ないため unverified のまま。
+        public string ResultCategory { get; private set; } = "unverified";
+
         public override async ValueTask TransformRequestAsync(HttpContext context, HttpRequestMessage request,
             string destinationPrefix, CancellationToken cancellationToken)
         {
@@ -194,6 +243,11 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
                 request.Headers.AcceptEncoding.ParseAdd("identity");
             }
             request.Headers.TryAddWithoutValidation("X-API-Key", key);
+            if (clientIp is not null)
+            {
+                request.Headers.TryAddWithoutValidation("X-Forwarded-For", clientIp);
+            }
+
             if (session is not null)
             {
                 request.Headers.TryAddWithoutValidation("Mcp-Session-Id", session);
@@ -227,6 +281,11 @@ public sealed class McpProxy(IPleasanterUserStore users, BridgeOptions options, 
                     context.Response.ContentLength = 0;
                     return false;
                 }
+            }
+
+            if (json is not null)
+            {
+                ResultCategory = McpToolCallAudit.Classify(json);
             }
 
             var result = await base.TransformResponseAsync(context, response, cancellationToken);
