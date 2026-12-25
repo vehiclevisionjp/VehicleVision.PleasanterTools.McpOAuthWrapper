@@ -1,3 +1,4 @@
+using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -184,6 +185,26 @@ public static class SamlRules
     // DTD・外部実体を禁止し、アサーションがちょうど 1 つ（応答の直下）であることを要求する。暗号化されたアサーションは、
     // 復号用の鍵があるとき（allowEncrypted）だけ、応答の直下の 1 つを受け付ける（#463）。
     // 署名ラッピング（署名された要素とは別の偽のアサーションを挿入する攻撃）の入口を、検証の前に塞ぐ。
+    // 要求の無い応答（InResponseTo の無い Response。IdP 起点）か。案内ページ（#465）の振り分けにだけ使う。
+    // 署名は検証しないため、この結果を根拠にログインや状態の変更をしてはならない。ルートの要素だけを読み、値は返さない。
+    public static bool IsUnsolicitedResponse(string encodedResponse)
+    {
+        try
+        {
+            var xml = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(encodedResponse));
+            using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersFromEntities = 0, MaxCharactersInDocument = 1_000_000
+            });
+            return reader.MoveToContent() == XmlNodeType.Element && reader.LocalName == "Response"
+                && reader.NamespaceURI == "urn:oasis:names:tc:SAML:2.0:protocol" && reader.GetAttribute("InResponseTo") is null;
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException or XmlException)
+        {
+            return false;
+        }
+    }
+
     public static string? CheckStructure(string xml, bool allowEncrypted = false)
     {
         XDocument document;
