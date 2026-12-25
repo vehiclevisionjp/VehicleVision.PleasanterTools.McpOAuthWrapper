@@ -74,3 +74,17 @@ SAML の防御は XSD の検証ではない。DTD の禁止（`DtdProcessing.Pro
 - 再生防止の印が 5 分で消える（開始の Cookie は 15 分）：本 PR で、印の寿命を Cookie の寿命＋時計のずれ＋1 分へ直した。
 - 開始の Cookie を検証前に消す：本 PR で、RelayState の一致を確かめた後に消すよう直した。
 - 完了の票がブラウザーに結び付いていない、大文字小文字を区別しない対応付けの再確認、`AuthnInstant` の検証：OIDC モードと共通、または任意の強化。別の Issue で扱う。
+
+## SAML の IdP 起点の SLO（PR #469）の 3 件（#22、#23、#24）
+
+確認日：2026-12-25。ユーザーの明示承認（同日、チャットで「却下してマージ」）を得て、誤検知として個別に却下した。クエリ全体は無効化しない。
+根拠は実装者がコードを読んで確かめたもので、別の担当による見直しはしていない。実在の IdP での確認もしていない。
+
+### cs/web/missing-token-validation（#22、#23）：`SamlLogoutPost`・`SamlLogoutPostFor`
+
+SLO の受け口は IdP からの別サイトの POST で、アンチフォージェリのトークンを付けられない。ログインの Cookie は使わず、IdP が署名した LogoutRequest だけで動く。
+署名・Issuer・Destination・発行時刻・`NotOnOrAfter` を確かめ、同じ要求の再送は拒否する。
+
+### cs/xml/missing-validation（#24）：`SamlRules`
+
+DTD の禁止（`DtdProcessing.Prohibit`）、`XmlResolver = null`、文字数の上限（100,000）を指定して読み、内容は署名を検証してから使う。XSD の検証は防御に含めない（#12 と同じ考え方）。

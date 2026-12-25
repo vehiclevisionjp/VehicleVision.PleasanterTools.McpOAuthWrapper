@@ -42,6 +42,32 @@ public sealed class IdpUserResolver(BridgeOptions options, IPleasanterIdentitySt
         return row is null ? Fail("対応表の UserId がテナントの Users にない") : await CheckStateAsync(row, cancellationToken);
     }
 
+    // ログアウト（SLO。#464）の対象の利用者。ログインと同じ対応付けを使うが、利用できる状態かは問わない（無効にした利用者のトークンも失効させる）。
+    public async Task<IdentityRow?> FindForLogoutAsync(string value, IdpMatchOptions match, IReadOnlyDictionary<string, int> mappings,
+        CancellationToken cancellationToken)
+    {
+        if (mappings.Count > 0)
+        {
+            return mappings.TryGetValue(value, out var userId) ? await identities.FindByUserIdAsync(options.TenantId, userId, cancellationToken) : null;
+        }
+
+        var normalized = value.Trim();
+        if (match.StripEmailDomain)
+        {
+            var at = normalized.IndexOf('@');
+            if (at <= 0 || at != normalized.LastIndexOf('@'))
+            {
+                return null;
+            }
+
+            normalized = normalized[..at];
+        }
+
+        return normalized.Length is 0 or > MaxValueLength || normalized.Any(char.IsControl)
+            ? null
+            : await identities.FindAsync(options.TenantId, match.Column, match.ValuePrefix + normalized, match.CaseInsensitive, cancellationToken);
+    }
+
     public async Task<IdpResolveResult> ResolveAsync(IReadOnlyCollection<string> values, IdpMatchOptions match, CancellationToken cancellationToken)
     {
         // 1 つだけ、重複なく含まれること。複数の値があるときにどれかを選ぶと、なりすましの余地が生まれる。
